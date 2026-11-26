@@ -2,3 +2,19 @@ node_modules/
 .env
 *.log
 *.m4a
+# Environment variables
+.env
+.env.*
+
+# Google credentials
+photoupload/service-account.json
+photoupload/credentials.json
+photoupload/token.json
+
+# General credentials
+credentials.json
+service-account.json
+token.json
+
+# Dependencies
+node_modules/
