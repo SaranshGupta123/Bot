@@ -1517,7 +1517,42 @@ async function start() {
     console.error("❌ Unhandled promise rejection:", err);
   });
 
-  await Promise.all(clients.map((c) => c.login(c.botToken)));
+  const loginResults = await Promise.all(
+    clients.map(async (client) => {
+      const token = client.botToken;
+
+      const envName =
+        token === process.env.DISCORD_TOKEN
+          ? "DISCORD_TOKEN"
+          : Object.keys(process.env).find(
+              (key) =>
+                process.env[key] === token && /^DISCORD_TOKEN_\d+$/.test(key),
+            ) || "UNKNOWN_TOKEN";
+
+      try {
+        await client.login(token);
+
+        console.log(
+          `✅ Bot ${client.botIndex} logged in successfully (${envName})`,
+        );
+
+        return true;
+      } catch (error) {
+        console.error(
+          `❌ INVALID TOKEN: Bot ${client.botIndex} (${envName})`,
+          error.message,
+        );
+
+        return false;
+      }
+    }),
+  );
+
+  const failed = loginResults.filter((result) => !result).length;
+
+  console.log(
+    `\n📊 Login Summary: ${clients.length - failed}/${clients.length} bots connected.`,
+  );
 }
 
 start().catch((error) => {
