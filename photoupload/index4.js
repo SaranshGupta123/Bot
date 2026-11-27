@@ -29,6 +29,7 @@ for (const key of REQUIRED_ENV_VARS) {
 }
 
 const CONFIG = {
+  ALLOWED_GUILD_ID: "1018536363647303712",
   PORT: Number(process.env.PORT) || 3005,
   CACHE_DURATION_MS: 30 * 1000,
   DISPATCH_INTERVAL_MS: 1000,
@@ -686,6 +687,7 @@ async function checkChannelForInconsistencies(
 // ============================================================
 async function handleRebuildRequired(worker, task, drive) {
   const { guildId, folderGroup, allFiles } = task;
+  if (guildId !== CONFIG.ALLOWED_GUILD_ID) return;
   console.log(
     `👑 Bot ${worker.botIndex} [COMMANDER] received cleanup report. Ordering Workers to rebuild #${folderGroup.channelName}...`,
   );
@@ -704,6 +706,7 @@ async function handleRebuildRequired(worker, task, drive) {
 }
 
 async function handleCleanupStructure(worker, task) {
+  if (task.guildId !== CONFIG.ALLOWED_GUILD_ID) return;
   const guild = worker.guilds.cache.get(task.guildId);
   if (!guild) return;
 
@@ -799,6 +802,7 @@ async function handleCleanupStructure(worker, task) {
 
 async function handleVerifyChannel(worker, task, drive) {
   const { guildId } = task.data;
+  if (guildId !== CONFIG.ALLOWED_GUILD_ID) return;
   let { folderGroup } = task.data;
 
   // If triggered from UPLOAD with a single folder, resolve any sibling folders across Images/Videos/PDFs
@@ -872,6 +876,7 @@ async function handleVerifyChannel(worker, task, drive) {
 
 async function handleSyncFolder(worker, task, drive) {
   const { guildId, folderGroup, allFiles } = task.data;
+  if (guildId !== CONFIG.ALLOWED_GUILD_ID) return;
   const guild = worker.guilds.cache.get(guildId);
   if (!guild) return;
 
@@ -1027,7 +1032,7 @@ async function handleUpload(worker, task, drive) {
     worker.channels.cache.get(channelId) ||
     (await worker.channels.fetch(channelId).catch(() => null));
 
-  if (!channel) {
+  if (!channel || channel.guild?.id !== CONFIG.ALLOWED_GUILD_ID) {
     await decrementPendingUpload(null, messageId);
     return;
   }
@@ -1283,11 +1288,14 @@ function startTaskDispatcher(drive) {
 // SYNC CYCLE ORCHESTRATOR (USED BY CRON & !sync)
 // ============================================================
 async function queueSyncForGuilds(drive, guildIds) {
+  const allowedGuildIds = guildIds.filter((id) => id === CONFIG.ALLOWED_GUILD_ID);
+  if (allowedGuildIds.length === 0) return 0;
+
   // Always merge duplicate folders first so files group cleanly
   await mergeDuplicateFolders(drive);
   const folderGroups = await getGroupedSubfolders(drive);
 
-  for (const guildId of guildIds) {
+  for (const guildId of allowedGuildIds) {
     enqueueUnique(
       cleanerQueue,
       {
@@ -1428,8 +1436,9 @@ async function start() {
           setInterval(async () => {
             console.log("⏱️ Commander initiating automated Sync Cycle...");
             try {
-              const guildIds = Array.from(client.guilds.cache.keys());
-              await queueSyncForGuilds(drive, guildIds);
+              if (client.guilds.cache.has(CONFIG.ALLOWED_GUILD_ID)) {
+                await queueSyncForGuilds(drive, [CONFIG.ALLOWED_GUILD_ID]);
+              }
             } catch (err) {
               console.error("❌ Cron sync setup error:", err.message);
             }
@@ -1440,6 +1449,7 @@ async function start() {
 
     client.on("messageCreate", async (message) => {
       if (message.author.bot || !message.guild) return;
+      if (message.guild.id !== CONFIG.ALLOWED_GUILD_ID) return;
       if (client.botIndex !== 0) return;
 
       const trimmed = message.content.trim();
