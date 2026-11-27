@@ -1,0 +1,1730 @@
+require("dotenv").config();
+
+const fs = require("fs");
+const path = require("path");
+const http = require("http");
+const ms = require("ms");
+const Database = require("better-sqlite3");
+const {
+  Client,
+  GatewayIntentBits,
+  PermissionsBitField,
+  AuditLogEvent,
+  EmbedBuilder,
+  ChannelType,
+  Events,
+} = require("discord.js");
+
+// ============================================================================
+// CONFIG & CONSTANTS
+// ============================================================================
+
+const PREFIX = "%";
+const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.DISCORD_TOKEN1;
+const DASHBOARD_PORT = Number(process.env.DASHBOARD_PORT || 3001);
+const BAN_DISABLED_FILE = path.join(__dirname, "ban-disabled.json");
+
+let globalOwnerIDs = [];
+try {
+  const cfg = require("./config.js");
+  if (Array.isArray(cfg.ownerIDs)) globalOwnerIDs = cfg.ownerIDs;
+} catch {
+  globalOwnerIDs = [];
+}
+
+if (!BOT_TOKEN) {
+  console.error("❌ DISCORD_TOKEN is missing from .env");
+  process.exit(1);
+}
+
+const DEFAULT_MODULES = {
+  spam: true,       // Rapid message flooding & duplicate message spam
+  mentions: true,   // @everyone/@here or 5+ mentions abuse
+  links: true,      // Unauthorized Discord invite & phishing links
+  channels: true,   // Mass channel & category create/delete/update
+  roles: true,      // Mass role create/duplicate-role spam/delete/escalation
+  bans: true,       // Mass member bans
+  kicks: true,      // Mass member kicks
+  webhooks: true,   // Rogue webhook create/delete
+  bots: true,       // Unauthorized bot additions
+  guild: true,      // Unauthorized server name/settings tampering
+  emojis: true,     // Mass emoji/sticker create/delete
+};
+
+const DEFAULT_LIMITS = {
+  spamCount: 6,           // messages per window
+  spamWindowMs: 5000,
+  dupCount: 4,            // identical messages per window
+  mentionLimit: 5,        // mentions in a single message
+  channelLimit: 3,        // channel/category actions in 12s
+  roleLimit: 3,           // role actions (or duplicate roles) in 12s
+  banLimit: 3,            // bans in 15s
+  kickLimit: 3,           // kicks in 15s
+  webhookLimit: 2,        // webhook changes in 12s
+  emojiLimit: 4,          // emoji/sticker actions in 15s
+  actionWindowMs: 12000,
+};
+
+const DANGEROUS_PERMS = [
+  PermissionsBitField.Flags.Administrator,
+  PermissionsBitField.Flags.BanMembers,
+  PermissionsBitField.Flags.KickMembers,
+  PermissionsBitField.Flags.ManageGuild,
+  PermissionsBitField.Flags.ManageRoles,
+  PermissionsBitField.Flags.ManageChannels,
+  PermissionsBitField.Flags.ManageWebhooks,
+];
+
+const INVITE_LINK_REGEX =
+  /(?:https?:\/\/)?(?:www\.)?(?:discord\.(?:gg|io|me|li)|discordapp\.com\/invite|discord\.com\/invite)\/[a-zA-Z0-9-]+/i;
+const SCAM_LINK_REGEX =
+  /(?:free-?nitro|discord-?nitro|steamcommunlity|dlscord\.|discorcl\.|nitro-?gift|airdrop-?nitro)/i;
+
+// ============================================================================
+// SQLITE DATABASE (WAL MODE)
+// ============================================================================
+
+const db = new Database(path.join(__dirname, "antinuke.sqlite"));
+db.pragma("journal_mode = WAL");
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS guild_config (
+    guild_id TEXT PRIMARY KEY,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    log_channel_id TEXT,
+    punishment TEXT NOT NULL DEFAULT 'ban',
+    lockdown INTEGER NOT NULL DEFAULT 0,
+    modules_json TEXT NOT NULL,
+    limits_json TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS antinuke_whitelist (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    added_by TEXT,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS panel_whitelist (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    added_by TEXT,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+  );
+
+  CREATE TABLE IF NOT EXISTS security_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    executor_id TEXT,
+    executor_tag TEXT,
+    details TEXT NOT NULL,
+    punishment TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+`);
+
+function getGuildConfig(guildId) {
+  const row = db
+    .prepare("SELECT * FROM guild_config WHERE guild_id = ?")
+    .get(guildId);
+
+  if (!row) {
+    const modules = { ...DEFAULT_MODULES };
+    const limits = { ...DEFAULT_LIMITS };
+    db.prepare(
+      `INSERT INTO guild_config (guild_id, enabled, log_channel_id, punishment, lockdown, modules_json, limits_json)
+       VALUES (?, 1, NULL, 'ban', 0, ?, ?)`,
+    ).run(guildId, JSON.stringify(modules), JSON.stringify(limits));
+
+    return {
+      guildId,
+      enabled: true,
+      logChannelId: null,
+      punishment: "ban",
+      lockdown: false,
+      modules,
+      limits,
+    };
+  }
+
+  let modules = { ...DEFAULT_MODULES };
+  let limits = { ...DEFAULT_LIMITS };
+  try {
+    modules = { ...DEFAULT_MODULES, ...JSON.parse(row.modules_json) };
+  } catch {}
+  try {
+    limits = { ...DEFAULT_LIMITS, ...JSON.parse(row.limits_json) };
+  } catch {}
+
+  return {
+    guildId,
+    enabled: Boolean(row.enabled),
+    logChannelId: row.log_channel_id || null,
+    punishment: row.punishment || "ban",
+    lockdown: Boolean(row.lockdown),
+    modules,
+    limits,
+  };
+}
+
+function saveGuildConfig(config) {
+  db.prepare(
+    `INSERT INTO guild_config (guild_id, enabled, log_channel_id, punishment, lockdown, modules_json, limits_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(guild_id) DO UPDATE SET
+       enabled = excluded.enabled,
+       log_channel_id = excluded.log_channel_id,
+       punishment = excluded.punishment,
+       lockdown = excluded.lockdown,
+       modules_json = excluded.modules_json,
+       limits_json = excluded.limits_json`,
+  ).run(
+    config.guildId,
+    config.enabled ? 1 : 0,
+    config.logChannelId || null,
+    config.punishment || "ban",
+    config.lockdown ? 1 : 0,
+    JSON.stringify(config.modules),
+    JSON.stringify(config.limits),
+  );
+}
+
+function getAntinukeWhitelist(guildId) {
+  return db
+    .prepare("SELECT user_id, added_by, added_at FROM antinuke_whitelist WHERE guild_id = ?")
+    .all(guildId);
+}
+
+function isAntinukeWhitelisted(guild, userId) {
+  if (!guild || !userId) return false;
+  if (userId === client.user?.id) return true;
+  if (userId === guild.ownerId) return true;
+  if (globalOwnerIDs.includes(userId)) return true;
+
+  const row = db
+    .prepare(
+      "SELECT 1 FROM antinuke_whitelist WHERE guild_id = ? AND user_id = ?",
+    )
+    .get(guild.id, userId);
+  return Boolean(row);
+}
+
+function addAntinukeWhitelist(guildId, userId, addedBy) {
+  db.prepare(
+    `INSERT OR IGNORE INTO antinuke_whitelist (guild_id, user_id, added_by, added_at)
+     VALUES (?, ?, ?, ?)`,
+  ).run(guildId, userId, addedBy, new Date().toISOString());
+}
+
+function removeAntinukeWhitelist(guildId, userId) {
+  return (
+    db
+      .prepare("DELETE FROM antinuke_whitelist WHERE guild_id = ? AND user_id = ?")
+      .run(guildId, userId).changes > 0
+  );
+}
+
+function getPanelWhitelist(guildId) {
+  return db
+    .prepare("SELECT user_id, added_by, added_at FROM panel_whitelist WHERE guild_id = ?")
+    .all(guildId);
+}
+
+function isPanelWhitelisted(guildId, ownerId, userId) {
+  if (!userId) return false;
+  if (ownerId && userId === ownerId) return true;
+  if (globalOwnerIDs.includes(userId)) return true;
+
+  const row = db
+    .prepare("SELECT 1 FROM panel_whitelist WHERE guild_id = ? AND user_id = ?")
+    .get(guildId, userId);
+  return Boolean(row);
+}
+
+function addPanelWhitelist(guildId, userId, addedBy) {
+  db.prepare(
+    `INSERT OR IGNORE INTO panel_whitelist (guild_id, user_id, added_by, added_at)
+     VALUES (?, ?, ?, ?)`,
+  ).run(guildId, userId, addedBy, new Date().toISOString());
+}
+
+function removePanelWhitelist(guildId, userId) {
+  return (
+    db
+      .prepare("DELETE FROM panel_whitelist WHERE guild_id = ? AND user_id = ?")
+      .run(guildId, userId).changes > 0
+  );
+}
+
+function recordSecurityLog(guildId, action, executor, details, punishment) {
+  db.prepare(
+    `INSERT INTO security_logs (guild_id, action, executor_id, executor_tag, details, punishment, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    guildId,
+    action,
+    executor?.id || null,
+    executor?.tag || executor?.username || "Unknown",
+    details,
+    punishment,
+    new Date().toISOString(),
+  );
+
+  // Keep latest 100 logs per guild
+  db.prepare(
+    `DELETE FROM security_logs WHERE guild_id = ? AND id NOT IN (
+       SELECT id FROM security_logs WHERE guild_id = ? ORDER BY id DESC LIMIT 100
+     )`,
+  ).run(guildId, guildId);
+}
+
+function getRecentLogs(guildId, limit = 20) {
+  return db
+    .prepare(
+      "SELECT * FROM security_logs WHERE guild_id = ? ORDER BY id DESC LIMIT ?",
+    )
+    .all(guildId, Math.min(Math.max(limit, 1), 50));
+}
+
+// Sync with ban.js per-server disabled list
+function getBanDisabledSet() {
+  try {
+    if (!fs.existsSync(BAN_DISABLED_FILE)) return new Set();
+    const arr = JSON.parse(fs.readFileSync(BAN_DISABLED_FILE, "utf8"));
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function setBanDisabledForGuild(guildId, disabled) {
+  const set = getBanDisabledSet();
+  if (disabled) set.add(guildId);
+  else set.delete(guildId);
+  fs.writeFileSync(BAN_DISABLED_FILE, JSON.stringify([...set], null, 2));
+}
+
+// ============================================================================
+// DISCORD CLIENT
+// ============================================================================
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.GuildEmojisAndStickers,
+    GatewayIntentBits.GuildWebhooks,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.MessageContent,
+  ],
+});
+
+// ============================================================================
+// SLIDING-WINDOW RATE TRACKERS
+// ============================================================================
+
+// key -> array of timestamps
+const actionBuckets = new Map();
+// `${guildId}:${userId}` -> array of { ts, content, id, channelId }
+const spamTracker = new Map();
+// `${guildId}:${roleNameLower}` -> array of { ts, roleId }
+const duplicateRoleTracker = new Map();
+// prevent double-punishing within 8s
+const punishCooldown = new Map();
+
+function pushAction(key, windowMs) {
+  const now = Date.now();
+  const list = (actionBuckets.get(key) || []).filter((t) => now - t <= windowMs);
+  list.push(now);
+  actionBuckets.set(key, list);
+  return list.length;
+}
+
+// Periodic memory cleanup every 60s
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, list] of actionBuckets) {
+    const fresh = list.filter((t) => now - t <= 30000);
+    if (fresh.length) actionBuckets.set(k, fresh);
+    else actionBuckets.delete(k);
+  }
+  for (const [k, list] of spamTracker) {
+    const fresh = list.filter((m) => now - m.ts <= 15000);
+    if (fresh.length) spamTracker.set(k, fresh);
+    else spamTracker.delete(k);
+  }
+  for (const [k, list] of duplicateRoleTracker) {
+    const fresh = list.filter((r) => now - r.ts <= 20000);
+    if (fresh.length) duplicateRoleTracker.set(k, fresh);
+    else duplicateRoleTracker.delete(k);
+  }
+  for (const [k, ts] of punishCooldown) {
+    if (now - ts > 15000) punishCooldown.delete(k);
+  }
+}, 60000);
+
+// ============================================================================
+// AUDIT LOG & PUNISHMENT ENGINE
+// ============================================================================
+
+async function fetchAuditExecutor(guild, auditType, targetId = null) {
+  try {
+    const logs = await guild.fetchAuditLogs({ type: auditType, limit: 5 });
+    const now = Date.now();
+    const entry = logs.entries.find((e) => {
+      if (now - e.createdTimestamp > 8000) return false;
+      if (targetId && e.targetId && e.targetId !== targetId) return false;
+      return true;
+    });
+    return entry?.executor || null;
+  } catch {
+    return null;
+  }
+}
+
+async function sendSecurityLog(guild, config, title, executor, details, outcome) {
+  recordSecurityLog(guild.id, title, executor, details, outcome);
+
+  if (!config.logChannelId) return;
+  const ch = guild.channels.cache.get(config.logChannelId);
+  if (!ch || !ch.isTextBased()) return;
+
+  const embed = new EmbedBuilder()
+    .setColor(0xff1e4b)
+    .setTitle(`🛡️ Anti-Nuke Triggered — ${title}`)
+    .setDescription(details)
+    .addFields(
+      {
+        name: "👤 Executor",
+        value: executor ? `${executor} (\`${executor.id}\`)` : "Unknown",
+        inline: true,
+      },
+      {
+        name: "⚡ Action Taken",
+        value: outcome,
+        inline: true,
+      },
+    )
+    .setFooter({ text: `${guild.name} • BattamizDill Anti-Nuke Shield` })
+    .setTimestamp();
+
+  ch.send({ embeds: [embed] }).catch(() => {});
+}
+
+async function punishExecutor(guild, config, executor, title, details) {
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const coolKey = `${guild.id}:${executor.id}`;
+  if (punishCooldown.has(coolKey)) {
+    return;
+  }
+  punishCooldown.set(coolKey, Date.now());
+
+  const mode = config.punishment || "ban";
+  let outcome = "Logged only";
+
+  try {
+    const member = await guild.members.fetch(executor.id).catch(() => null);
+
+    if (mode === "ban") {
+      await guild.bans.create(executor.id, {
+        reason: `[Anti-Nuke] ${title}: ${details}`.slice(0, 480),
+      });
+      outcome = "🔨 Banned";
+    } else if (mode === "kick" && member?.kickable) {
+      await member.kick(`[Anti-Nuke] ${title}: ${details}`.slice(0, 480));
+      outcome = "👢 Kicked";
+    } else if (mode === "timeout" && member?.moderatable) {
+      await member.timeout(
+        60 * 60 * 1000,
+        `[Anti-Nuke] ${title}: ${details}`.slice(0, 480),
+      );
+      outcome = "⏱️ Timed out (1h)";
+    } else if (member) {
+      // Strip dangerous roles fallback
+      const dangerousRoles = member.roles.cache.filter(
+        (r) =>
+          r.id !== guild.id &&
+          !r.managed &&
+          r.editable &&
+          DANGEROUS_PERMS.some((p) => r.permissions.has(p)),
+      );
+      if (dangerousRoles.size > 0) {
+        await member.roles.remove(
+          dangerousRoles,
+          `[Anti-Nuke] Stripped dangerous roles (${title})`,
+        );
+        outcome = `🧹 Stripped ${dangerousRoles.size} dangerous role(s)`;
+      } else if (member.bannable) {
+        await guild.bans.create(executor.id, {
+          reason: `[Anti-Nuke] ${title}`,
+        });
+        outcome = "🔨 Banned (fallback)";
+      }
+    }
+  } catch (err) {
+    outcome = `⚠️ Failed (${err.message?.slice(0, 60) || "hierarchy"})`;
+  }
+
+  await sendSecurityLog(guild, config, title, executor, details, outcome);
+}
+
+async function applyLockdown(guild, lock) {
+  let changed = 0;
+  const everyone = guild.roles.everyone;
+
+  for (const ch of guild.channels.cache.values()) {
+    if (
+      ch.type !== ChannelType.GuildText &&
+      ch.type !== ChannelType.GuildAnnouncement
+    ) {
+      continue;
+    }
+    try {
+      await ch.permissionOverwrites.edit(
+        everyone,
+        { SendMessages: lock ? false : null },
+        { reason: `[Anti-Nuke] Server lockdown ${lock ? "enabled" : "lifted"}` },
+      );
+      changed++;
+    } catch {
+      // skip channels bot cannot edit
+    }
+  }
+  return changed;
+}
+
+// ============================================================================
+// 1. ANTI-SPAM, MASS MENTIONS & SCAM / INVITE LINK SHIELD
+// ============================================================================
+
+async function handleSpamProtection(message) {
+  const guild = message.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled) return;
+  if (isAntinukeWhitelisted(guild, message.author.id)) return;
+
+  const { modules, limits } = config;
+  const content = message.content || "";
+
+  // A. Mass Mentions (@everyone/@here abuse or >= mentionLimit mentions)
+  if (modules.mentions) {
+    const totalMentions =
+      message.mentions.users.size +
+      message.mentions.roles.size +
+      (message.mentions.everyone ? limits.mentionLimit : 0);
+
+    if (totalMentions >= limits.mentionLimit) {
+      await message.delete().catch(() => {});
+      try {
+        if (message.member?.moderatable) {
+          await message.member.timeout(
+            10 * 60 * 1000,
+            "[Anti-Nuke] Mass mention spam",
+          );
+        }
+      } catch {}
+      await sendSecurityLog(
+        guild,
+        config,
+        "Mass Mention Raid",
+        message.author,
+        `Blocked message in ${message.channel} with **${totalMentions}** mentions / everyone ping.`,
+        "🗑️ Deleted + ⏱️ 10m Timeout",
+      );
+      return;
+    }
+  }
+
+  // B. Scam / Phishing / Unauthorized Discord Invite Links
+  if (modules.links) {
+    const isScam = SCAM_LINK_REGEX.test(content);
+    const isInvite = INVITE_LINK_REGEX.test(content);
+    if (isScam || isInvite) {
+      await message.delete().catch(() => {});
+      if (isScam) {
+        await punishExecutor(
+          guild,
+          config,
+          message.author,
+          "Phishing / Scam Link",
+          `Posted suspected scam link in ${message.channel}.`,
+        );
+      } else {
+        const count = pushAction(
+          `inv:${guild.id}:${message.author.id}`,
+          30000,
+        );
+        if (count >= 3 && message.member?.moderatable) {
+          await message.member
+            .timeout(15 * 60 * 1000, "[Anti-Nuke] Repeated invite link spam")
+            .catch(() => {});
+          await sendSecurityLog(
+            guild,
+            config,
+            "Invite Link Spam",
+            message.author,
+            `Sent **${count}** unauthorized invite links in ${message.channel}.`,
+            "🗑️ Deleted + ⏱️ 15m Timeout",
+          );
+        }
+      }
+      return;
+    }
+  }
+
+  // C. Message Flood & Duplicate Spam
+  if (modules.spam) {
+    const key = `${guild.id}:${message.author.id}`;
+    const now = Date.now();
+    const recent = (spamTracker.get(key) || []).filter(
+      (m) => now - m.ts <= Math.max(limits.spamWindowMs, 8000),
+    );
+    recent.push({
+      ts: now,
+      content: content.trim().toLowerCase(),
+      id: message.id,
+      channelId: message.channel.id,
+    });
+    spamTracker.set(key, recent);
+
+    const inBurst = recent.filter((m) => now - m.ts <= limits.spamWindowMs);
+    const sameContent = content.trim()
+      ? recent.filter((m) => m.content === content.trim().toLowerCase())
+      : [];
+
+    if (
+      inBurst.length >= limits.spamCount ||
+      sameContent.length >= limits.dupCount
+    ) {
+      const reason =
+        sameContent.length >= limits.dupCount
+          ? `Duplicate message spam (${sameContent.length}x identical messages)`
+          : `Message flood (${inBurst.length} messages in ${limits.spamWindowMs / 1000}s)`;
+
+      spamTracker.delete(key);
+
+      // Bulk delete recent spam messages in this channel
+      try {
+        const idsToDelete = recent
+          .filter((m) => m.channelId === message.channel.id)
+          .map((m) => m.id);
+        if (idsToDelete.length > 1) {
+          await message.channel.bulkDelete(idsToDelete, true).catch(() => {});
+        } else {
+          await message.delete().catch(() => {});
+        }
+      } catch {}
+
+      try {
+        if (message.member?.moderatable) {
+          await message.member.timeout(10 * 60 * 1000, `[Anti-Nuke] ${reason}`);
+        }
+      } catch {}
+
+      await sendSecurityLog(
+        guild,
+        config,
+        "Message Spam / Flood",
+        message.author,
+        `${reason} in ${message.channel}.`,
+        "🗑️ Purged Spam + ⏱️ 10m Timeout",
+      );
+    }
+  }
+}
+
+// ============================================================================
+// 2. ANTI-CHANNEL & CATEGORY NUKE
+// ============================================================================
+
+client.on(Events.ChannelCreate, async (channel) => {
+  const guild = channel.guild;
+  if (!guild) return;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.channels) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.ChannelCreate,
+    channel.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const isCategory = channel.type === ChannelType.GuildCategory;
+  const count = pushAction(
+    `chcreate:${guild.id}:${executor.id}`,
+    config.limits.actionWindowMs,
+  );
+
+  if (count >= config.limits.channelLimit) {
+    // Delete the spam-created channel/category
+    await channel.delete("[Anti-Nuke] Mass channel/category creation").catch(() => {});
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      isCategory ? "Mass Category Create" : "Mass Channel Create",
+      `Created **${count}** ${isCategory ? "categories" : "channels"} within ${config.limits.actionWindowMs / 1000}s (latest: \`#${channel.name}\`).`,
+    );
+  }
+});
+
+client.on(Events.ChannelDelete, async (channel) => {
+  const guild = channel.guild;
+  if (!guild) return;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.channels) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.ChannelDelete,
+    channel.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const isCategory = channel.type === ChannelType.GuildCategory;
+  const count = pushAction(
+    `chdel:${guild.id}:${executor.id}`,
+    config.limits.actionWindowMs,
+  );
+
+  if (count >= config.limits.channelLimit) {
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      isCategory ? "Mass Category Delete" : "Mass Channel Delete",
+      `Deleted **${count}** ${isCategory ? "categories" : "channels"} within ${config.limits.actionWindowMs / 1000}s (latest: \`#${channel.name}\`).`,
+    );
+  }
+});
+
+client.on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
+  const guild = newChannel.guild;
+  if (!guild) return;
+  if (oldChannel.name === newChannel.name) return;
+
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.channels) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.ChannelUpdate,
+    newChannel.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const count = pushAction(
+    `chupd:${guild.id}:${executor.id}`,
+    config.limits.actionWindowMs,
+  );
+
+  if (count >= config.limits.channelLimit + 1) {
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      "Mass Channel Rename / Tamper",
+      `Renamed **${count}** channels rapidly (latest: \`${oldChannel.name}\` → \`${newChannel.name}\`).`,
+    );
+  }
+});
+
+// ============================================================================
+// 3. ANTI-ROLE NUKE, DUPLICATE ROLE SPAM & PERMISSION ESCALATION
+// ============================================================================
+
+client.on(Events.GuildRoleCreate, async (role) => {
+  const guild = role.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.roles) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.RoleCreate,
+    role.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const now = Date.now();
+  const count = pushAction(
+    `rolecreate:${guild.id}:${executor.id}`,
+    config.limits.actionWindowMs,
+  );
+
+  // Track duplicate role names specifically (e.g. creating multiple roles of the same name/type)
+  const dupKey = `${guild.id}:${role.name.toLowerCase()}`;
+  const dups = (duplicateRoleTracker.get(dupKey) || []).filter(
+    (r) => now - r.ts <= 15000,
+  );
+  dups.push({ ts: now, roleId: role.id });
+  duplicateRoleTracker.set(dupKey, dups);
+
+  if (count >= config.limits.roleLimit || dups.length >= 2) {
+    // Delete spam/duplicate roles
+    await role.delete("[Anti-Nuke] Mass / duplicate role creation").catch(() => {});
+    if (dups.length >= 2) {
+      for (const item of dups) {
+        const r = guild.roles.cache.get(item.roleId);
+        if (r && r.deletable) {
+          await r.delete("[Anti-Nuke] Duplicate role spam cleanup").catch(() => {});
+        }
+      }
+      duplicateRoleTracker.delete(dupKey);
+    }
+
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      dups.length >= 2 ? "Duplicate Role Creation Spam" : "Mass Role Create",
+      `Created **${count}** role(s) rapidly (role: \`${role.name}\`). Rogue roles deleted.`,
+    );
+  }
+});
+
+client.on(Events.GuildRoleDelete, async (role) => {
+  const guild = role.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.roles) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.RoleDelete,
+    role.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const count = pushAction(
+    `roledel:${guild.id}:${executor.id}`,
+    config.limits.actionWindowMs,
+  );
+
+  if (count >= config.limits.roleLimit) {
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      "Mass Role Delete",
+      `Deleted **${count}** roles within ${config.limits.actionWindowMs / 1000}s (latest: \`${role.name}\`).`,
+    );
+  }
+});
+
+client.on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
+  const guild = newRole.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.roles) return;
+
+  const newlyAddedDangerous = DANGEROUS_PERMS.filter(
+    (perm) => !oldRole.permissions.has(perm) && newRole.permissions.has(perm),
+  );
+  if (newlyAddedDangerous.length === 0) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.RoleUpdate,
+    newRole.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  // Revert dangerous permission escalation immediately
+  try {
+    await newRole.setPermissions(
+      oldRole.permissions,
+      "[Anti-Nuke] Reverted unauthorized dangerous permission escalation",
+    );
+  } catch {}
+
+  await punishExecutor(
+    guild,
+    config,
+    executor,
+    "Dangerous Role Permission Escalation",
+    `Attempted to grant dangerous permissions to role \`${newRole.name}\`. Permissions reverted.`,
+  );
+});
+
+client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
+  const guild = newMember.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.roles) return;
+
+  const addedRoles = newMember.roles.cache.filter(
+    (r) => !oldMember.roles.cache.has(r.id),
+  );
+  if (addedRoles.size === 0) return;
+
+  const dangerousAdded = addedRoles.filter((r) =>
+    DANGEROUS_PERMS.some((p) => r.permissions.has(p)),
+  );
+  if (dangerousAdded.size === 0) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.MemberRoleUpdate,
+    newMember.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  // Strip the unauthorized dangerous role(s) from the target member
+  try {
+    await newMember.roles.remove(
+      dangerousAdded,
+      "[Anti-Nuke] Unauthorized dangerous role grant",
+    );
+  } catch {}
+
+  await punishExecutor(
+    guild,
+    config,
+    executor,
+    "Unauthorized Admin/Dangerous Role Grant",
+    `Granted dangerous role(s) (${dangerousAdded.map((r) => r.name).join(", ")}) to ${newMember.user.tag}. Roles reverted.`,
+  );
+});
+
+// ============================================================================
+// 4. ANTI-MASS BAN, ANTI-MASS KICK & ANTI-BOT-ADD
+// ============================================================================
+
+client.on(Events.GuildBanAdd, async (ban) => {
+  const guild = ban.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.bans) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.MemberBanAdd,
+    ban.user.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const count = pushAction(`ban:${guild.id}:${executor.id}`, 15000);
+  if (count >= config.limits.banLimit) {
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      "Mass Member Ban",
+      `Banned **${count}** members in 15s (latest target: \`${ban.user.tag}\`).`,
+    );
+  }
+});
+
+client.on(Events.GuildMemberRemove, async (member) => {
+  const guild = member.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.kicks) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.MemberKick,
+    member.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const count = pushAction(`kick:${guild.id}:${executor.id}`, 15000);
+  if (count >= config.limits.kickLimit) {
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      "Mass Member Kick",
+      `Kicked **${count}** members in 15s (latest target: \`${member.user.tag}\`).`,
+    );
+  }
+});
+
+client.on(Events.GuildMemberAdd, async (member) => {
+  if (!member.user.bot) return;
+  const guild = member.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.bots) return;
+  if (isAntinukeWhitelisted(guild, member.id)) return;
+
+  const executor = await fetchAuditExecutor(
+    guild,
+    AuditLogEvent.BotAdd,
+    member.id,
+  );
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  // Kick/Ban the unauthorized bot immediately
+  try {
+    await guild.bans.create(member.id, {
+      reason: `[Anti-Nuke] Unauthorized bot added by ${executor.tag}`,
+    });
+  } catch {
+    await member.kick("[Anti-Nuke] Unauthorized bot").catch(() => {});
+  }
+
+  await punishExecutor(
+    guild,
+    config,
+    executor,
+    "Unauthorized Bot Addition",
+    `Added unwhitelisted bot **${member.user.tag}** (\`${member.id}\`). Bot removed.`,
+  );
+});
+
+// ============================================================================
+// 5. ANTI-WEBHOOK NUKE, GUILD TAMPER & EMOJI/STICKER NUKE
+// ============================================================================
+
+client.on(Events.WebhooksUpdate, async (channel) => {
+  const guild = channel.guild;
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.webhooks) return;
+
+  const executor =
+    (await fetchAuditExecutor(guild, AuditLogEvent.WebhookCreate)) ||
+    (await fetchAuditExecutor(guild, AuditLogEvent.WebhookDelete));
+
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const count = pushAction(
+    `webhook:${guild.id}:${executor.id}`,
+    config.limits.actionWindowMs,
+  );
+
+  // Clean up rogue webhooks created by this executor in the channel
+  try {
+    const webhooks = await channel.fetchWebhooks();
+    for (const wh of webhooks.values()) {
+      if (wh.owner?.id === executor.id) {
+        await wh.delete("[Anti-Nuke] Unauthorized webhook").catch(() => {});
+      }
+    }
+  } catch {}
+
+  if (count >= config.limits.webhookLimit) {
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      "Webhook Nuke / Spam",
+      `Triggered **${count}** unauthorized webhook change(s) in ${channel}. Rogue webhooks deleted.`,
+    );
+  }
+});
+
+client.on(Events.GuildUpdate, async (oldGuild, newGuild) => {
+  const config = getGuildConfig(newGuild.id);
+  if (!config.enabled || !config.modules.guild) return;
+
+  const nameChanged = oldGuild.name !== newGuild.name;
+  const vanityChanged = oldGuild.vanityURLCode !== newGuild.vanityURLCode;
+  if (!nameChanged && !vanityChanged) return;
+
+  const executor = await fetchAuditExecutor(
+    newGuild,
+    AuditLogEvent.GuildUpdate,
+  );
+  if (!executor || isAntinukeWhitelisted(newGuild, executor.id)) return;
+
+  if (nameChanged) {
+    await newGuild
+      .setName(oldGuild.name, "[Anti-Nuke] Reverted unauthorized server rename")
+      .catch(() => {});
+  }
+
+  await punishExecutor(
+    newGuild,
+    config,
+    executor,
+    "Server Settings Tampering",
+    `Unauthorized server update (${nameChanged ? `renamed "${oldGuild.name}" → "${newGuild.name}"` : "vanity/settings changed"}).`,
+  );
+});
+
+async function handleEmojiOrStickerEvent(guild, auditType, label) {
+  const config = getGuildConfig(guild.id);
+  if (!config.enabled || !config.modules.emojis) return;
+
+  const executor = await fetchAuditExecutor(guild, auditType);
+  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+
+  const count = pushAction(`emoji:${guild.id}:${executor.id}`, 15000);
+  if (count >= config.limits.emojiLimit) {
+    await punishExecutor(
+      guild,
+      config,
+      executor,
+      `Mass ${label}`,
+      `Performed **${count}** ${label.toLowerCase()} actions in 15 seconds.`,
+    );
+  }
+}
+
+client.on(Events.GuildEmojiDelete, (emoji) =>
+  handleEmojiOrStickerEvent(emoji.guild, AuditLogEvent.EmojiDelete, "Emoji Delete"),
+);
+client.on(Events.GuildEmojiCreate, (emoji) =>
+  handleEmojiOrStickerEvent(emoji.guild, AuditLogEvent.EmojiCreate, "Emoji Create"),
+);
+client.on(Events.GuildStickerDelete, (sticker) =>
+  handleEmojiOrStickerEvent(sticker.guild, AuditLogEvent.StickerDelete, "Sticker Delete"),
+);
+client.on(Events.GuildStickerCreate, (sticker) =>
+  handleEmojiOrStickerEvent(sticker.guild, AuditLogEvent.StickerCreate, "Sticker Create"),
+);
+
+// ============================================================================
+// 6. MESSAGE HANDLER (SPAM SHIELD + %antinuke COMMANDS)
+// ============================================================================
+
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot || !message.guild) return;
+
+  // Always run spam/raid shield first for non-whitelisted users
+  await handleSpamProtection(message);
+
+  const trimmed = message.content.trim();
+  if (!trimmed.toLowerCase().startsWith(`${PREFIX}antinuke`)) return;
+
+  const args = trimmed.slice(`${PREFIX}antinuke`.length).trim().split(/\s+/).filter(Boolean);
+  const sub = (args[0] || "").toLowerCase();
+  const guild = message.guild;
+  const config = getGuildConfig(guild.id);
+
+  const isServerOwner =
+    message.author.id === guild.ownerId ||
+    globalOwnerIDs.includes(message.author.id);
+  const isAdmin = Boolean(
+    message.member?.permissions.has(PermissionsBitField.Flags.Administrator),
+  );
+  const isWhitelisted = isAntinukeWhitelisted(guild, message.author.id);
+
+  if (!isServerOwner && !isAdmin && !isWhitelisted) {
+    return message.reply(
+      "❌ You need **Administrator** permission (or Server Owner approval) to use `%antinuke`.",
+    );
+  }
+
+  // Help / overview if no subcommand
+  if (!sub || sub === "help") {
+    const embed = new EmbedBuilder()
+      .setColor(0xff1e4b)
+      .setTitle("🛡️ BattamizDill Anti-Nuke Command Center")
+      .setDescription(
+        [
+          "`%antinuke setup #channel` — Set security logs channel & enable shield",
+          "`%antinuke on | off` — Enable or disable Anti-Nuke in this server",
+          "`%antinuke status` — View active protections, limits & whitelist",
+          "`%antinuke punish <ban|kick|strip|timeout>` — Set nuker punishment",
+          "`%antinuke toggle <module> <on|off>` — Toggle spam, mentions, links, channels, roles, bans, kicks, webhooks, bots, guild, emojis",
+          "`%antinuke lockdown <on|off>` — Lock or unlock all text channels",
+          "`%antinuke whitelist add|remove|list|addbots|removebots [@user]` — Manage Anti-Nuke whitelist (**Owner Only**)",
+          "`%antinuke panel add|remove|list [@user|userId]` — Whitelist an admin to access the Website Dashboard Panel (**Owner Only**)",
+          "`%antinuke logs [1-20]` — View recent blocked nuke attempts",
+          "`%antinuke dc|t|b|k @user [duration/reason]` — Rapid moderation actions",
+        ].join("\n"),
+      )
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+
+  // %antinuke setup #channel
+  if (sub === "setup") {
+    const ch = message.mentions.channels.first();
+    if (!ch || !ch.isTextBased()) {
+      return message.reply(
+        "⚠️ Please mention a text channel.\n**Example:** `%antinuke setup #security-logs`",
+      );
+    }
+    config.logChannelId = ch.id;
+    config.enabled = true;
+    saveGuildConfig(config);
+    return message.reply(
+      `✅ **Anti-Nuke Shield armed!** Security logs set to ${ch}.\nServer Owner is auto-whitelisted. Use \`%antinuke panel add @admin\` to grant Website Panel access.`,
+    );
+  }
+
+  // %antinuke on | off
+  if (sub === "on" || sub === "off") {
+    if (!isServerOwner) {
+      return message.reply("❌ Only the **Server Owner** can turn Anti-Nuke on or off.");
+    }
+    config.enabled = sub === "on";
+    saveGuildConfig(config);
+    return message.reply(
+      config.enabled
+        ? "🟢 **Anti-Nuke Shield is now ENABLED** for this server."
+        : "🔴 **Anti-Nuke Shield is now DISABLED** for this server.",
+    );
+  }
+
+  // %antinuke punish <ban|kick|strip|timeout>
+  if (sub === "punish") {
+    if (!isServerOwner) {
+      return message.reply("❌ Only the **Server Owner** can change punishment mode.");
+    }
+    const mode = (args[1] || "").toLowerCase();
+    if (!["ban", "kick", "strip", "timeout"].includes(mode)) {
+      return message.reply(
+        "⚠️ Usage: `%antinuke punish <ban|kick|strip|timeout>`",
+      );
+    }
+    config.punishment = mode;
+    saveGuildConfig(config);
+    return message.reply(`✅ Anti-Nuke punishment set to **${mode.toUpperCase()}**.`);
+  }
+
+  // %antinuke toggle <module> <on|off>
+  if (sub === "toggle") {
+    const mod = (args[1] || "").toLowerCase();
+    const state = (args[2] || "").toLowerCase();
+    if (!(mod in DEFAULT_MODULES) || !["on", "off"].includes(state)) {
+      return message.reply(
+        `⚠️ Usage: \`%antinuke toggle <${Object.keys(DEFAULT_MODULES).join("|")}> <on|off>\``,
+      );
+    }
+    config.modules[mod] = state === "on";
+    saveGuildConfig(config);
+    return message.reply(
+      `✅ Module **${mod}** is now **${state.toUpperCase()}**.`,
+    );
+  }
+
+  // %antinuke lockdown <on|off>
+  if (sub === "lockdown") {
+    const state = (args[1] || "").toLowerCase();
+    if (!["on", "off"].includes(state)) {
+      return message.reply("⚠️ Usage: `%antinuke lockdown on|off`");
+    }
+    const lock = state === "on";
+    config.lockdown = lock;
+    saveGuildConfig(config);
+    const count = await applyLockdown(guild, lock);
+    return message.reply(
+      lock
+        ? `🔒 **Emergency Lockdown ENABLED** across **${count}** text channel(s).`
+        : `🔓 **Lockdown LIFTED** across **${count}** text channel(s).`,
+    );
+  }
+
+  // %antinuke status
+  if (sub === "status") {
+    const wl = getAntinukeWhitelist(guild.id);
+    const panelWl = getPanelWhitelist(guild.id);
+    const modList = Object.entries(config.modules)
+      .map(([k, v]) => `${v ? "🟢" : "🔴"} \`${k}\``)
+      .join(" • ");
+
+    const embed = new EmbedBuilder()
+      .setColor(config.enabled ? 0x00e5ff : 0xff1e4b)
+      .setTitle(`🛡️ Anti-Nuke Status — ${guild.name}`)
+      .addFields(
+        {
+          name: "Shield",
+          value: config.enabled ? "🟢 Active" : "🔴 Disabled",
+          inline: true,
+        },
+        {
+          name: "Punishment",
+          value: `\`${config.punishment.toUpperCase()}\``,
+          inline: true,
+        },
+        {
+          name: "Lockdown",
+          value: config.lockdown ? "🔒 ON" : "🔓 OFF",
+          inline: true,
+        },
+        {
+          name: "Logs Channel",
+          value: config.logChannelId ? `<#${config.logChannelId}>` : "*Not set*",
+          inline: true,
+        },
+        {
+          name: "Anti-Nuke Whitelist",
+          value: `${wl.length} user(s) + Owner`,
+          inline: true,
+        },
+        {
+          name: "Website Panel Whitelist",
+          value: `${panelWl.length} admin(s) + Owner`,
+          inline: true,
+        },
+        { name: "Protection Modules", value: modList },
+      )
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+
+  // %antinuke logs [count]
+  if (sub === "logs") {
+    const n = Math.min(Math.max(parseInt(args[1], 10) || 10, 1), 20);
+    const logs = getRecentLogs(guild.id, n);
+    if (!logs.length) {
+      return message.reply("✅ No security incidents logged in this server.");
+    }
+    const lines = logs.map(
+      (l) =>
+        `• **${l.action}** — \`${l.executor_tag}\` → ${l.punishment} (<t:${Math.floor(new Date(l.created_at).getTime() / 1000)}:R>)`,
+    );
+    const embed = new EmbedBuilder()
+      .setColor(0xff1e4b)
+      .setTitle(`📜 Last ${logs.length} Anti-Nuke Event(s)`)
+      .setDescription(lines.join("\n").slice(0, 4000))
+      .setTimestamp();
+    return message.reply({ embeds: [embed] });
+  }
+
+  // %antinuke whitelist add|remove|list|addbots|removebots
+  if (sub === "whitelist") {
+    const action = (args[1] || "").toLowerCase();
+    if (action === "list") {
+      const wl = getAntinukeWhitelist(guild.id);
+      const list = wl.length
+        ? wl.map((w) => `• <@${w.user_id}> (\`${w.user_id}\`)`).join("\n")
+        : "*No extra users whitelisted (Server Owner is always whitelisted).*";
+      return message.reply(`🛡️ **Anti-Nuke Whitelist:**\n${list}`);
+    }
+
+    if (!isServerOwner) {
+      return message.reply(
+        "❌ Only the **Server Owner** can modify the Anti-Nuke whitelist.",
+      );
+    }
+
+    if (action === "addbots") {
+      await guild.members.fetch().catch(() => {});
+      let added = 0;
+      for (const m of guild.members.cache.values()) {
+        if (m.user.bot) {
+          addAntinukeWhitelist(guild.id, m.id, message.author.id);
+          added++;
+        }
+      }
+      return message.reply(`✅ Whitelisted **${added}** bot(s) in this server.`);
+    }
+
+    if (action === "removebots") {
+      await guild.members.fetch().catch(() => {});
+      let removed = 0;
+      for (const m of guild.members.cache.values()) {
+        if (m.user.bot && removeAntinukeWhitelist(guild.id, m.id)) {
+          removed++;
+        }
+      }
+      return message.reply(
+        `✅ Removed **${removed}** bot(s) from the Anti-Nuke whitelist.`,
+      );
+    }
+
+    const targetId =
+      message.mentions.users.first()?.id || (args[2] || "").replace(/\D/g, "");
+    if (!/^\d{17,20}$/.test(targetId)) {
+      return message.reply(
+        "⚠️ Usage: `%antinuke whitelist <add|remove|list|addbots|removebots> [@user|userId]`",
+      );
+    }
+
+    if (action === "add") {
+      addAntinukeWhitelist(guild.id, targetId, message.author.id);
+      return message.reply(
+        `✅ Added <@${targetId}> to the Anti-Nuke whitelist.`,
+      );
+    }
+    if (action === "remove") {
+      removeAntinukeWhitelist(guild.id, targetId);
+      return message.reply(
+        `✅ Removed <@${targetId}> from the Anti-Nuke whitelist.`,
+      );
+    }
+    return message.reply(
+      "⚠️ Usage: `%antinuke whitelist <add|remove|list|addbots|removebots> [@user|userId]`",
+    );
+  }
+
+  // %antinuke panel add|remove|list (Owner whitelists admins for Website Dashboard Panel)
+  if (sub === "panel") {
+    const action = (args[1] || "").toLowerCase();
+    if (action === "list") {
+      const list = getPanelWhitelist(guild.id);
+      const body = list.length
+        ? list.map((w) => `• <@${w.user_id}> (\`${w.user_id}\`)`).join("\n")
+        : "*Only the Server Owner currently has Website Panel access.*";
+      return message.reply(`🌐 **Website Dashboard Panel Whitelist:**\n${body}`);
+    }
+
+    if (!isServerOwner) {
+      return message.reply(
+        "❌ Only the **Server Owner** can grant or revoke Website Panel access.",
+      );
+    }
+
+    const targetId =
+      message.mentions.users.first()?.id || (args[2] || "").replace(/\D/g, "");
+    if (!/^\d{17,20}$/.test(targetId)) {
+      return message.reply(
+        "⚠️ Usage: `%antinuke panel <add|remove|list> [@user|userId]`",
+      );
+    }
+
+    if (action === "add") {
+      addPanelWhitelist(guild.id, targetId, message.author.id);
+      return message.reply(
+        `✅ Granted Website Panel access to <@${targetId}> for **${guild.name}**.`,
+      );
+    }
+    if (action === "remove") {
+      removePanelWhitelist(guild.id, targetId);
+      return message.reply(
+        `🚫 Revoked Website Panel access from <@${targetId}> for **${guild.name}**.`,
+      );
+    }
+    return message.reply(
+      "⚠️ Usage: `%antinuke panel <add|remove|list> [@user|userId]`",
+    );
+  }
+
+  // Rapid Moderation Actions: dc, t, b, k
+  if (["dc", "t", "b", "k"].includes(sub)) {
+    const targetMember =
+      message.mentions.members.first() ||
+      (args[1]
+        ? await guild.members.fetch(args[1].replace(/\D/g, "")).catch(() => null)
+        : null);
+
+    if (!targetMember) {
+      return message.reply(
+        `⚠️ Please mention a valid user. Example: \`%antinuke ${sub} @User\``,
+      );
+    }
+
+    if (sub === "dc") {
+      if (!targetMember.voice?.channel) {
+        return message.reply("⚠️ That user is not in a voice channel.");
+      }
+      await targetMember.voice.disconnect(`Disconnected by ${message.author.tag}`);
+      return message.reply(`🔇 Disconnected **${targetMember.user.tag}** from voice chat.`);
+    }
+
+    if (sub === "t") {
+      const durationStr = args[2] || "10m";
+      const durationMs = ms(durationStr);
+      if (!durationMs || durationMs < 1000 || durationMs > 28 * 24 * 60 * 60 * 1000) {
+        return message.reply("⚠️ Provide a valid duration like `10m`, `1h`, or `1d`.");
+      }
+      await targetMember.timeout(
+        durationMs,
+        `Timed out by ${message.author.tag} via Anti-Nuke`,
+      );
+      return message.reply(
+        `⏱️ Timed out **${targetMember.user.tag}** for **${durationStr}**.`,
+      );
+    }
+
+    if (sub === "b") {
+      const reason = args.slice(2).join(" ") || `Banned by ${message.author.tag}`;
+      await guild.bans.create(targetMember.id, { reason });
+      return message.reply(`🔨 Banned **${targetMember.user.tag}**.`);
+    }
+
+    if (sub === "k") {
+      const reason = args.slice(2).join(" ") || `Kicked by ${message.author.tag}`;
+      await targetMember.kick(reason);
+      return message.reply(`👢 Kicked **${targetMember.user.tag}**.`);
+    }
+  }
+});
+
+// ============================================================================
+// 7. BUILT-IN WEBSITE DASHBOARD REST API (Discord OAuth Verification)
+// ============================================================================
+
+const oauthCache = new Map(); // token -> { user, guilds, exp }
+
+async function verifyDiscordUser(authHeader) {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+
+  const cached = oauthCache.get(token);
+  if (cached && cached.exp > Date.now()) {
+    return cached;
+  }
+
+  try {
+    const [userRes, guildsRes] = await Promise.all([
+      fetch("https://discord.com/api/v10/users/@me", {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      fetch("https://discord.com/api/v10/users/@me/guilds", {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    ]);
+
+    if (!userRes.ok || !guildsRes.ok) return null;
+    const user = await userRes.json();
+    const guilds = await guildsRes.json();
+    if (!user?.id || !Array.isArray(guilds)) return null;
+
+    const entry = { user, guilds, exp: Date.now() + 45_000 };
+    oauthCache.set(token, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Cache-Control": "no-store",
+  });
+  res.end(JSON.stringify(data));
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = "";
+    req.on("data", (chunk) => {
+      raw += chunk;
+      if (raw.length > 100_000) reject(new Error("Body too large"));
+    });
+    req.on("end", () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (e) {
+        reject(e);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+const apiServer = http.createServer(async (req, res) => {
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    });
+    return res.end();
+  }
+
+  const url = new URL(req.url, `http://localhost:${DASHBOARD_PORT}`);
+  const pathname = url.pathname;
+
+  if (pathname === "/api/health" && req.method === "GET") {
+    return sendJson(res, 200, {
+      ok: true,
+      botTag: client.user?.tag || null,
+      guildsCount: client.guilds.cache.size,
+    });
+  }
+
+  // All remaining routes require a verified Discord OAuth Bearer token
+  const auth = await verifyDiscordUser(req.headers.authorization);
+  if (!auth) {
+    return sendJson(res, 401, { error: "Invalid or expired Discord session" });
+  }
+
+  const adminGuilds = auth.guilds.filter((g) => {
+    try {
+      return g.owner || (BigInt(g.permissions) & 0x8n) === 0x8n;
+    } catch {
+      return Boolean(g.owner);
+    }
+  });
+
+  // GET /api/guilds — List all Discord servers where the user is Owner or Admin
+  if (pathname === "/api/guilds" && req.method === "GET") {
+    const banDisabled = getBanDisabledSet();
+    const list = adminGuilds.map((g) => {
+      const botGuild = client.guilds.cache.get(g.id);
+      const isOwner = Boolean(g.owner || botGuild?.ownerId === auth.user.id);
+      const whitelisted = isPanelWhitelisted(
+        g.id,
+        botGuild?.ownerId || (g.owner ? auth.user.id : null),
+        auth.user.id,
+      );
+
+      return {
+        id: g.id,
+        name: g.name,
+        icon: g.icon,
+        isOwner,
+        botPresent: Boolean(botGuild),
+        memberCount: botGuild?.memberCount || null,
+        isPanelWhitelisted: whitelisted,
+        banStopped: banDisabled.has(g.id),
+      };
+    });
+
+    return sendJson(res, 200, { user: auth.user, guilds: list });
+  }
+
+  // Guild-specific routes: /api/guilds/:guildId/(panel|config|whitelist)
+  const match = pathname.match(/^\/api\/guilds\/(\d{17,20})\/(panel|config|whitelist)$/);
+  if (!match) {
+    return sendJson(res, 404, { error: "Not found" });
+  }
+
+  const [, guildId, action] = match;
+  const userGuild = adminGuilds.find((g) => g.id === guildId);
+  if (!userGuild) {
+    return sendJson(res, 403, { error: "You are not an Administrator in this server" });
+  }
+
+  const botGuild = client.guilds.cache.get(guildId);
+  if (!botGuild) {
+    return sendJson(res, 404, {
+      error: "Bot is not in this server yet — invite the bot first",
+    });
+  }
+
+  const isOwner =
+    Boolean(userGuild.owner) ||
+    botGuild.ownerId === auth.user.id ||
+    globalOwnerIDs.includes(auth.user.id);
+  const hasPanelAccess = isPanelWhitelisted(guildId, botGuild.ownerId, auth.user.id);
+
+  if (!hasPanelAccess) {
+    return sendJson(res, 403, {
+      error: "Owner whitelist required",
+      needsOwnerWhitelist: true,
+      ownerCommand: `%antinuke panel add ${auth.user.id}`,
+    });
+  }
+
+  // GET /api/guilds/:guildId/panel
+  if (action === "panel" && req.method === "GET") {
+    const config = getGuildConfig(guildId);
+    const channels = botGuild.channels.cache
+      .filter((c) => c.type === ChannelType.GuildText)
+      .map((c) => ({ id: c.id, name: c.name }));
+
+    return sendJson(res, 200, {
+      guild: {
+        id: botGuild.id,
+        name: botGuild.name,
+        ownerId: botGuild.ownerId,
+        memberCount: botGuild.memberCount,
+      },
+      isOwner,
+      config,
+      banStopped: getBanDisabledSet().has(guildId),
+      antinukeWhitelist: getAntinukeWhitelist(guildId),
+      panelWhitelist: getPanelWhitelist(guildId),
+      channels,
+      logs: getRecentLogs(guildId, 20),
+    });
+  }
+
+  // POST /api/guilds/:guildId/config
+  if (action === "config" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const config = getGuildConfig(guildId);
+
+      if (typeof body.enabled === "boolean") config.enabled = body.enabled;
+      if (
+        typeof body.punishment === "string" &&
+        ["ban", "kick", "strip", "timeout"].includes(body.punishment)
+      ) {
+        config.punishment = body.punishment;
+      }
+      if (typeof body.logChannelId === "string" || body.logChannelId === null) {
+        config.logChannelId = body.logChannelId || null;
+      }
+      if (body.modules && typeof body.modules === "object") {
+        for (const key of Object.keys(DEFAULT_MODULES)) {
+          if (typeof body.modules[key] === "boolean") {
+            config.modules[key] = body.modules[key];
+          }
+        }
+      }
+      if (body.limits && typeof body.limits === "object") {
+        for (const key of Object.keys(DEFAULT_LIMITS)) {
+          const val = Number(body.limits[key]);
+          if (Number.isFinite(val) && val >= 1 && val <= 60000) {
+            config.limits[key] = val;
+          }
+        }
+      }
+      if (typeof body.lockdown === "boolean" && body.lockdown !== config.lockdown) {
+        config.lockdown = body.lockdown;
+        await applyLockdown(botGuild, config.lockdown);
+      }
+      if (typeof body.banStopped === "boolean") {
+        setBanDisabledForGuild(guildId, body.banStopped);
+      }
+
+      saveGuildConfig(config);
+      return sendJson(res, 200, {
+        ok: true,
+        config,
+        banStopped: getBanDisabledSet().has(guildId),
+      });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // POST /api/guilds/:guildId/whitelist (Server Owner Only)
+  if (action === "whitelist" && req.method === "POST") {
+    if (!isOwner) {
+      return sendJson(res, 403, {
+        error: "Only the Server Owner can edit whitelists",
+      });
+    }
+
+    try {
+      const body = await readJsonBody(req);
+      const listType = body.type; // "panel" | "antinuke"
+      const op = body.op; // "add" | "remove"
+      const userId = String(body.userId || "").replace(/\D/g, "");
+
+      if (!["panel", "antinuke"].includes(listType) || !["add", "remove"].includes(op)) {
+        return sendJson(res, 400, { error: "Invalid whitelist operation" });
+      }
+      if (!/^\d{17,20}$/.test(userId)) {
+        return sendJson(res, 400, { error: "Provide a valid 17–20 digit Discord User ID" });
+      }
+
+      if (listType === "panel") {
+        if (op === "add") addPanelWhitelist(guildId, userId, auth.user.id);
+        else removePanelWhitelist(guildId, userId);
+      } else {
+        if (op === "add") addAntinukeWhitelist(guildId, userId, auth.user.id);
+        else removeAntinukeWhitelist(guildId, userId);
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        antinukeWhitelist: getAntinukeWhitelist(guildId),
+        panelWhitelist: getPanelWhitelist(guildId),
+      });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  return sendJson(res, 405, { error: "Method not allowed" });
+});
+
+// ============================================================================
+// STARTUP
+// ============================================================================
+
+client.once(Events.ClientReady, (c) => {
+  console.log(`🛡️ Anti-Nuke Shield online as ${c.user.tag} across ${c.guilds.cache.size} server(s)`);
+  apiServer.listen(DASHBOARD_PORT, () => {
+    console.log(`🌐 Bot Dashboard API running on http://localhost:${DASHBOARD_PORT}`);
+  });
+});
+
+client.login(BOT_TOKEN);
