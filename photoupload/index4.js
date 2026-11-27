@@ -30,18 +30,21 @@ for (const key of REQUIRED_ENV_VARS) {
 
 const CONFIG = {
   ALLOWED_GUILD_ID: "1018536363647303712",
+  PREFIX: "%",
   PORT: Number(process.env.PORT) || 3005,
-  CACHE_DURATION_MS: 30 * 1000,
-  DISPATCH_INTERVAL_MS: 1000,
+  API_CACHE_TTL_MS: 60 * 1000,
+  FOLDER_CACHE_TTL_MS: 90 * 1000,
+  DISPATCH_INTERVAL_MS: 250,
   DEDUPE_INTERVAL_MS: 60 * 60 * 1000,
   SYNC_INTERVAL_MS: 30 * 60 * 1000,
   FOLDER_LOCK_TTL_MS: 15 * 1000,
-  DOWNLOAD_TIMEOUT_MS: 60 * 1000,
+  DOWNLOAD_TIMEOUT_MS: 45 * 1000,
+  DRIVE_CONCURRENCY: 6,
   DISCORD_UPLOAD_LIMIT_BYTES:
     (Number(process.env.DISCORD_UPLOAD_LIMIT_MB) || 24) * 1024 * 1024,
-  MAX_ATTACHMENTS_PER_BATCH: 5,
-  BATCH_DELAY_MS: 3500,
-  LARGE_FILE_DELAY_MS: 2000,
+  MAX_ATTACHMENTS_PER_BATCH: 10, // Discord allows up to 10 attachments per message
+  BATCH_DELAY_MS: 1100, // Discord.js manages rate limits automatically
+  LARGE_FILE_DELAY_MS: 800,
   MAX_CHANNELS_PER_CATEGORY: 48,
   CATEGORY_PREFIX: "Google Drive Sync",
   UPLOAD_CHANNEL_NAME: "uploads",
@@ -101,17 +104,28 @@ const clients = ALL_TOKENS.map((token, index) => {
 });
 
 // ============================================================
-// TASK QUEUES & CONCURRENCY TRACKERS
+// TASK QUEUES, CACHES & CONCURRENCY TRACKERS
 // ============================================================
 const commanderQueue = [];
 const cleanerQueue = [];
 const workerQueue = [];
 
-const queuedTaskKeys = new Set(); // Prevents duplicate queued tasks
-const activeSyncs = new Set(); // Key: `${guildId}:${safeChannelName}`
-const pendingUploadDownloads = new Map(); // Key: messageId -> remaining attachments
-const folderCreationLocks = new Map(); // Key: `${parentFolderId}_${folderName}`
-const categoryCreationLocks = new Map(); // Key: guildId
+const queuedTaskKeys = new Set();
+const activeSyncs = new Set(); // `${guildId}:${safeChannelName}`
+const pendingUploadDownloads = new Map(); // messageId -> remaining attachments
+const folderCreationLocks = new Map(); // `${parentFolderId}_${folderName}` -> Promise<string>
+const categoryCreationLocks = new Map(); // guildId -> Promise<CategoryChannel>
+const channelCreationLocks = new Map(); // `${guildId}:${safeName}` -> Promise<TextChannel>
+
+// Fast in-memory caches to eliminate repetitive Drive API scans
+const folderIdCache = new Map(); // `${parentId}:${nameLower}` -> { id, exp }
+const md5Cache = new Map(); // md5Hex -> { id, name, parents, exp }
+let groupedSubfoldersCache = { data: null, exp: 0 };
+let activeDriveInstance = null;
+
+function invalidateFolderCaches() {
+  groupedSubfoldersCache = { data: null, exp: 0 };
+}
 
 function enqueueUnique(queue, task, dedupeKey) {
   if (dedupeKey) {
@@ -120,6 +134,7 @@ function enqueueUnique(queue, task, dedupeKey) {
     task._dedupeKey = dedupeKey;
   }
   queue.push(task);
+  triggerDispatchSoon();
   return true;
 }
 
@@ -127,6 +142,78 @@ function releaseTaskKey(task) {
   if (task._dedupeKey) {
     queuedTaskKeys.delete(task._dedupeKey);
   }
+}
+
+let dispatchScheduled = false;
+function triggerDispatchSoon() {
+  if (dispatchScheduled || !activeDriveInstance) return;
+  dispatchScheduled = true;
+  setImmediate(() => {
+    dispatchScheduled = false;
+    if (!activeDriveInstance) return;
+    dispatchFromQueue(commanderQueue, "COMMANDER", activeDriveInstance);
+    dispatchFromQueue(cleanerQueue, "CLEANER", activeDriveInstance);
+    dispatchFromQueue(workerQueue, "WORKER", activeDriveInstance);
+  });
+}
+
+// ============================================================
+// RELIABILITY HELPERS (EXPONENTIAL BACKOFF + CONCURRENCY POOL)
+// ============================================================
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetryableError(err) {
+  const code = err?.code || err?.response?.status || err?.status;
+  if ([408, 429, 500, 502, 503, 504].includes(Number(code))) return true;
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    msg.includes("rate limit") ||
+    msg.includes("quota") ||
+    msg.includes("econnreset") ||
+    msg.includes("etimedout") ||
+    msg.includes("socket hang up") ||
+    msg.includes("timeout") ||
+    msg.includes("fetch failed")
+  );
+}
+
+async function withRetry(fn, label = "operation", maxAttempts = 4) {
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (attempt === maxAttempts || !isRetryableError(err)) {
+        throw err;
+      }
+      const backoffMs = Math.min(8000, 500 * Math.pow(2, attempt - 1)) + Math.floor(Math.random() * 250);
+      console.warn(
+        `🔁 Retry ${attempt}/${maxAttempts - 1} for ${label} in ${backoffMs}ms (${err.message})`,
+      );
+      await delay(backoffMs);
+    }
+  }
+  throw lastErr;
+}
+
+async function mapWithConcurrency(items, concurrency, workerFn) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+
+  async function runner() {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await workerFn(items[idx], idx);
+    }
+  }
+
+  const runners = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    () => runner(),
+  );
+  await Promise.all(runners);
+  return results;
 }
 
 // ============================================================
@@ -166,7 +253,6 @@ async function authorize() {
     redirect_uris ? redirect_uris[0] : "urn:ietf:wg:oauth:2.0:oob",
   );
 
-  // Persist refreshed tokens automatically
   oAuth2Client.on("tokens", (newTokens) => {
     saveOAuthTokens(newTokens);
   });
@@ -211,8 +297,6 @@ async function authorize() {
 // ============================================================
 // GENERAL HELPERS
 // ============================================================
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 function escapeDriveQuery(value) {
   return String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
@@ -266,22 +350,26 @@ async function safeEdit(message, content) {
   try {
     await message.edit(content);
   } catch {
-    // Message may have been deleted or channel unavailable
+    // Message may have been deleted
   }
 }
 
 // ============================================================
-// GOOGLE DRIVE HELPERS
+// GOOGLE DRIVE HELPERS (WITH RETRIES & CACHING)
 // ============================================================
 async function listDriveFiles(drive, params) {
   const items = [];
   let pageToken = null;
   do {
-    const res = await drive.files.list({
-      pageSize: 1000,
-      ...params,
-      pageToken,
-    });
+    const res = await withRetry(
+      () =>
+        drive.files.list({
+          pageSize: 1000,
+          ...params,
+          pageToken,
+        }),
+      "drive.files.list",
+    );
     if (Array.isArray(res.data.files)) {
       items.push(...res.data.files);
     }
@@ -302,14 +390,19 @@ async function getMediaFilesInFolders(
   folderIds,
   fields = "id, name, size, webViewLink",
 ) {
+  const lists = await mapWithConcurrency(
+    folderIds,
+    CONFIG.DRIVE_CONCURRENCY,
+    (folderId) =>
+      listDriveFiles(drive, {
+        q: `'${escapeDriveQuery(folderId)}' in parents and ${MEDIA_MIME_QUERY} and trashed=false`,
+        fields: `nextPageToken, files(${fields})`,
+      }),
+  );
+
   const seenIds = new Set();
   const combined = [];
-
-  for (const folderId of folderIds) {
-    const files = await listDriveFiles(drive, {
-      q: `'${escapeDriveQuery(folderId)}' in parents and ${MEDIA_MIME_QUERY} and trashed=false`,
-      fields: `nextPageToken, files(${fields})`,
-    });
+  for (const files of lists) {
     for (const file of files) {
       if (!seenIds.has(file.id)) {
         seenIds.add(file.id);
@@ -317,16 +410,18 @@ async function getMediaFilesInFolders(
       }
     }
   }
-
   return combined;
 }
 
-/**
- * Groups subfolders across Images, Videos, and PDFs by their Discord channel name
- * so folders sharing a name across media types sync cleanly into one channel
- * instead of wiping each other.
- */
-async function getGroupedSubfolders(drive) {
+async function getGroupedSubfolders(drive, forceRefresh = false) {
+  if (
+    !forceRefresh &&
+    groupedSubfoldersCache.data &&
+    groupedSubfoldersCache.exp > Date.now()
+  ) {
+    return groupedSubfoldersCache.data;
+  }
+
   const folderLists = await Promise.all(
     BASE_FOLDERS.map((base) => getAllSubfolders(drive, base.id)),
   );
@@ -347,7 +442,12 @@ async function getGroupedSubfolders(drive) {
     }
   }
 
-  return Array.from(groupMap.values());
+  const groups = Array.from(groupMap.values());
+  groupedSubfoldersCache = {
+    data: groups,
+    exp: Date.now() + CONFIG.FOLDER_CACHE_TTL_MS,
+  };
+  return groups;
 }
 
 async function resolveFolderGroupByName(drive, folderName, fallbackFolderId) {
@@ -355,10 +455,11 @@ async function resolveFolderGroupByName(drive, folderName, fallbackFolderId) {
   const groups = await getGroupedSubfolders(drive);
   const existing = groups.find((g) => g.channelName === targetChannelName);
   if (existing) {
-    if (fallbackFolderId && !existing.folderIds.includes(fallbackFolderId)) {
-      existing.folderIds.push(fallbackFolderId);
+    const folderIds = [...existing.folderIds];
+    if (fallbackFolderId && !folderIds.includes(fallbackFolderId)) {
+      folderIds.push(fallbackFolderId);
     }
-    return existing;
+    return { ...existing, folderIds };
   }
   return {
     channelName: targetChannelName,
@@ -367,54 +468,77 @@ async function resolveFolderGroupByName(drive, folderName, fallbackFolderId) {
   };
 }
 
-// Memory-locked folder creation to prevent duplicate folders on concurrent uploads
+// Fast cached + memory-locked folder creation
 async function getOrCreateFolder(drive, folderName, parentFolderId) {
-  const lockKey = `${parentFolderId}_${folderName.toLowerCase()}`;
+  const cacheKey = `${parentFolderId}:${folderName.toLowerCase()}`;
+  const cached = folderIdCache.get(cacheKey);
+  if (cached && cached.exp > Date.now()) {
+    return cached.id;
+  }
 
-  if (folderCreationLocks.has(lockKey)) {
-    return folderCreationLocks.get(lockKey);
+  if (folderCreationLocks.has(cacheKey)) {
+    return folderCreationLocks.get(cacheKey);
   }
 
   const creationPromise = (async () => {
     const safeFolderName = escapeDriveQuery(folderName);
-    const res = await drive.files.list({
-      q: `mimeType='application/vnd.google-apps.folder' and name='${safeFolderName}' and '${escapeDriveQuery(parentFolderId)}' in parents and trashed=false`,
-      fields: "files(id, name)",
-      spaces: "drive",
-      pageSize: 10,
-    });
+    const res = await withRetry(
+      () =>
+        drive.files.list({
+          q: `mimeType='application/vnd.google-apps.folder' and name='${safeFolderName}' and '${escapeDriveQuery(parentFolderId)}' in parents and trashed=false`,
+          fields: "files(id, name)",
+          spaces: "drive",
+          pageSize: 10,
+        }),
+      `lookup folder ${folderName}`,
+    );
 
     if (res.data.files && res.data.files.length > 0) {
       return res.data.files[0].id;
     }
 
-    const folder = await drive.files.create({
-      resource: {
-        name: folderName,
-        mimeType: "application/vnd.google-apps.folder",
-        parents: [parentFolderId],
-      },
-      fields: "id",
-    });
+    const folder = await withRetry(
+      () =>
+        drive.files.create({
+          resource: {
+            name: folderName,
+            mimeType: "application/vnd.google-apps.folder",
+            parents: [parentFolderId],
+          },
+          fields: "id",
+        }),
+      `create folder ${folderName}`,
+    );
+    invalidateFolderCaches();
     return folder.data.id;
   })();
 
-  folderCreationLocks.set(lockKey, creationPromise);
+  folderCreationLocks.set(cacheKey, creationPromise);
 
   try {
     const folderId = await creationPromise;
-    setTimeout(
-      () => folderCreationLocks.delete(lockKey),
-      CONFIG.FOLDER_LOCK_TTL_MS,
-    );
+    folderIdCache.set(cacheKey, {
+      id: folderId,
+      exp: Date.now() + CONFIG.FOLDER_CACHE_TTL_MS,
+    });
+    setTimeout(() => folderCreationLocks.delete(cacheKey), CONFIG.FOLDER_LOCK_TTL_MS);
     return folderId;
   } catch (err) {
-    folderCreationLocks.delete(lockKey);
+    folderCreationLocks.delete(cacheKey);
     throw err;
   }
 }
 
-// Merges duplicate folders with the same name within each base folder
+async function downloadDriveFileBuffer(drive, file) {
+  return withRetry(async () => {
+    const res = await drive.files.get(
+      { fileId: file.id, alt: "media" },
+      { responseType: "arraybuffer", timeout: CONFIG.DOWNLOAD_TIMEOUT_MS },
+    );
+    return Buffer.from(res.data);
+  }, `download ${file.name}`);
+}
+
 async function mergeDuplicateFolders(drive) {
   console.log("📁 [CLEANER] Scanning for duplicate folders to merge...");
   try {
@@ -449,14 +573,18 @@ async function mergeDuplicateFolders(drive) {
           });
 
           let failedMoves = 0;
-          for (const file of files) {
+          await mapWithConcurrency(files, CONFIG.DRIVE_CONCURRENCY, async (file) => {
             try {
-              await drive.files.update({
-                fileId: file.id,
-                addParents: targetFolder.id,
-                removeParents: oldFolder.id,
-                fields: "id, parents",
-              });
+              await withRetry(
+                () =>
+                  drive.files.update({
+                    fileId: file.id,
+                    addParents: targetFolder.id,
+                    removeParents: oldFolder.id,
+                    fields: "id, parents",
+                  }),
+                `move ${file.id}`,
+              );
             } catch (moveErr) {
               failedMoves++;
               console.error(
@@ -464,12 +592,14 @@ async function mergeDuplicateFolders(drive) {
                 moveErr.message,
               );
             }
-          }
+          });
 
-          // Only delete the duplicate folder if every file was safely moved
           if (failedMoves === 0) {
             try {
-              await drive.files.delete({ fileId: oldFolder.id });
+              await withRetry(
+                () => drive.files.delete({ fileId: oldFolder.id }),
+                `delete duplicate folder ${name}`,
+              );
               mergedCount++;
             } catch (delErr) {
               console.error(
@@ -482,6 +612,7 @@ async function mergeDuplicateFolders(drive) {
       }
     }
 
+    if (mergedCount > 0) invalidateFolderCaches();
     console.log(
       `✅ [CLEANER] Folder merge complete. Removed ${mergedCount} duplicate folder(s).`,
     );
@@ -495,7 +626,7 @@ async function removeDuplicatesAcrossDrive(drive) {
   try {
     const allFiles = await listDriveFiles(drive, {
       q: "trashed=false and mimeType != 'application/vnd.google-apps.folder' and 'me' in owners",
-      fields: "nextPageToken, files(id, name, md5Checksum, createdTime)",
+      fields: "nextPageToken, files(id, name, md5Checksum, createdTime, parents)",
       spaces: "drive",
     });
 
@@ -506,32 +637,42 @@ async function removeDuplicatesAcrossDrive(drive) {
       fileMap.get(file.md5Checksum).push(file);
     }
 
-    let deletedCount = 0;
-    for (const files of fileMap.values()) {
-      if (files.length <= 1) continue;
-
+    const toDelete = [];
+    for (const [hash, files] of fileMap.entries()) {
       files.sort((a, b) => new Date(a.createdTime) - new Date(b.createdTime));
-      for (const file of files.slice(1)) {
-        try {
-          await drive.files.delete({ fileId: file.id });
-          deletedCount++;
-        } catch (err) {
-          console.error(
-            `⚠️ [CLEANER] Failed deleting duplicate file ${file.name} (${file.id}):`,
-            err.message,
-          );
-        }
+      // Warm MD5 cache with surviving canonical file
+      md5Cache.set(hash, {
+        id: files[0].id,
+        name: files[0].name,
+        parents: files[0].parents || [],
+        exp: Date.now() + 10 * 60 * 1000,
+      });
+      if (files.length > 1) {
+        toDelete.push(...files.slice(1));
       }
     }
+
+    let deletedCount = 0;
+    await mapWithConcurrency(toDelete, CONFIG.DRIVE_CONCURRENCY, async (file) => {
+      try {
+        await withRetry(
+          () => drive.files.delete({ fileId: file.id }),
+          `delete dup ${file.name}`,
+        );
+        deletedCount++;
+      } catch (err) {
+        console.error(
+          `⚠️ [CLEANER] Failed deleting duplicate file ${file.name} (${file.id}):`,
+          err.message,
+        );
+      }
+    });
 
     console.log(
       `✅ [CLEANER] File deduplication complete. Removed ${deletedCount} duplicate file(s) from Drive.\n`,
     );
   } catch (error) {
-    console.error(
-      "❌ [CLEANER] Error during Drive deduplication:",
-      error.message,
-    );
+    console.error("❌ [CLEANER] Error during Drive deduplication:", error.message);
   }
 }
 
@@ -603,29 +744,63 @@ function findSyncChannel(guild, safeName) {
   );
 }
 
-// ============================================================
-// STRICT SYNC SCANNER
-// ============================================================
-async function checkChannelForInconsistencies(
-  channel,
-  expectedNameCounts,
-  driveFileIds,
-  totalDriveFilesCount,
-) {
+async function getOrCreateSyncChannel(guild, safeName, displayFolderName) {
+  const existing = findSyncChannel(guild, safeName);
+  if (existing) return existing;
+
+  const lockKey = `${guild.id}:${safeName}`;
+  if (channelCreationLocks.has(lockKey)) {
+    return channelCreationLocks.get(lockKey);
+  }
+
+  const promise = (async () => {
+    const recheck = findSyncChannel(guild, safeName);
+    if (recheck) return recheck;
+
+    const category = await getAvailableCategory(guild);
+    return guild.channels.create({
+      name: safeName,
+      type: ChannelType.GuildText,
+      parent: category.id,
+      topic: `Syncing files from Google Drive folder: ${displayFolderName}`,
+    });
+  })();
+
+  channelCreationLocks.set(lockKey, promise);
   try {
-    let lastId;
+    return await promise;
+  } finally {
+    channelCreationLocks.delete(lockKey);
+  }
+}
+
+// ============================================================
+// FAST DELTA CHANNEL SCANNER (NO UNNECESSARY FULL CHANNEL WIPES!)
+// ============================================================
+async function scanChannelDelta(channel, allFiles) {
+  try {
+    const expectedNameCounts = new Map();
+    const expectedDriveIds = new Set();
+    for (const f of allFiles) {
+      const safeName = normalizeFileName(f.name);
+      expectedNameCounts.set(safeName, (expectedNameCounts.get(safeName) || 0) + 1);
+      expectedDriveIds.add(f.id);
+    }
+
     const foundNameCounts = new Map();
     const foundDriveLinks = new Set();
-    let needsWipe = false;
-    let totalDiscordFiles = 0;
+    let hasOrphansOrDuplicates = false;
+    let lastId;
 
-    while (!needsWipe) {
+    while (true) {
       const options = { limit: 100 };
       if (lastId) options.before = lastId;
 
-      const messages = await channel.messages.fetch(options);
+      const messages = await withRetry(
+        () => channel.messages.fetch(options),
+        `fetch messages #${channel.name}`,
+      );
       if (messages.size === 0) break;
-
       lastId = messages.lastKey();
 
       for (const [, msg] of messages) {
@@ -633,52 +808,159 @@ async function checkChannelForInconsistencies(
 
         for (const [, attachment] of msg.attachments) {
           const safeName = normalizeFileName(attachment.name);
-          const expectedCount = expectedNameCounts.get(safeName);
-
-          if (!expectedCount) {
-            needsWipe = true;
-            break;
+          const expectedCount = expectedNameCounts.get(safeName) || 0;
+          const nextCount = (foundNameCounts.get(safeName) || 0) + 1;
+          if (expectedCount === 0 || nextCount > expectedCount) {
+            hasOrphansOrDuplicates = true;
           }
-
-          const currentCount = (foundNameCounts.get(safeName) || 0) + 1;
-          if (currentCount > expectedCount) {
-            needsWipe = true;
-            break;
-          }
-
-          foundNameCounts.set(safeName, currentCount);
-          totalDiscordFiles++;
+          foundNameCounts.set(safeName, nextCount);
         }
-
-        if (needsWipe) break;
 
         const driveLinkMatch = msg.content.match(
           /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/,
         );
         if (driveLinkMatch) {
           const driveId = driveLinkMatch[1];
-          if (!driveFileIds.has(driveId) || foundDriveLinks.has(driveId)) {
-            needsWipe = true;
-            break;
+          if (!expectedDriveIds.has(driveId) || foundDriveLinks.has(driveId)) {
+            hasOrphansOrDuplicates = true;
           }
           foundDriveLinks.add(driveId);
-          totalDiscordFiles++;
         }
       }
     }
 
-    if (!needsWipe && totalDiscordFiles !== totalDriveFilesCount) {
-      needsWipe = true;
+    // Determine exact missing files so we ONLY upload what's missing!
+    const remainingFoundCounts = new Map(foundNameCounts);
+    const missingFiles = [];
+
+    for (const file of allFiles) {
+      if (foundDriveLinks.has(file.id)) continue;
+      const safeName = normalizeFileName(file.name);
+      const count = remainingFoundCounts.get(safeName) || 0;
+      if (count > 0) {
+        remainingFoundCounts.set(safeName, count - 1);
+      } else {
+        missingFiles.push(file);
+      }
     }
 
-    return { needsWipe, errored: false };
+    return {
+      errored: false,
+      hasOrphansOrDuplicates,
+      missingFiles,
+    };
   } catch (error) {
-    // Do NOT wipe a channel on transient Discord/network errors
     console.error(
-      `⚠️ Failed scanning #${channel.name} for inconsistencies (skipping wipe):`,
+      `⚠️ Failed delta scan for #${channel.name} (skipping):`,
       error.message,
     );
-    return { needsWipe: false, errored: true };
+    return { errored: true, hasOrphansOrDuplicates: false, missingFiles: [] };
+  }
+}
+
+// ============================================================
+// FAST PARALLEL BATCH UPLOADER TO DISCORD
+// ============================================================
+async function uploadDriveFilesToChannel(worker, channel, filesToUpload, drive) {
+  if (!filesToUpload || filesToUpload.length === 0) return;
+
+  const oversized = [];
+  const normalFiles = [];
+
+  for (const file of filesToUpload) {
+    const fileSize = parseInt(file.size || "0", 10);
+    if (fileSize > CONFIG.DISCORD_UPLOAD_LIMIT_BYTES) {
+      oversized.push(file);
+    } else {
+      normalFiles.push(file);
+    }
+  }
+
+  // Group normal files into optimal Discord batches (up to 10 files & <= 24MB each)
+  const batches = [];
+  let currentBatch = [];
+  let currentBytes = 0;
+
+  for (const file of normalFiles) {
+    const size = parseInt(file.size || "0", 10);
+    if (
+      currentBatch.length > 0 &&
+      (currentBytes + size > CONFIG.DISCORD_UPLOAD_LIMIT_BYTES ||
+        currentBatch.length >= CONFIG.MAX_ATTACHMENTS_PER_BATCH)
+    ) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentBytes = 0;
+    }
+    currentBatch.push(file);
+    currentBytes += size;
+  }
+  if (currentBatch.length > 0) batches.push(currentBatch);
+
+  // Download each batch in parallel (up to DRIVE_CONCURRENCY at once), then send reliably
+  for (const batch of batches) {
+    const downloaded = await mapWithConcurrency(
+      batch,
+      CONFIG.DRIVE_CONCURRENCY,
+      async (file) => {
+        try {
+          const buf = await downloadDriveFileBuffer(drive, file);
+          if (buf.length > CONFIG.DISCORD_UPLOAD_LIMIT_BYTES) {
+            oversized.push(file);
+            return null;
+          }
+          return {
+            attachment: buf,
+            name: normalizeFileName(file.name),
+          };
+        } catch (err) {
+          console.error(
+            `⚠️ Bot ${worker.botIndex} failed downloading ${file.name}:`,
+            err.message,
+          );
+          return null;
+        }
+      },
+    );
+
+    const ready = downloaded.filter(Boolean);
+    if (ready.length === 0) continue;
+
+    try {
+      await withRetry(
+        () => channel.send({ files: ready }),
+        `send batch to #${channel.name}`,
+      );
+    } catch (err) {
+      console.error(
+        `⚠️ Batch send failed in #${channel.name} (${err.message}) — falling back to single-file sends...`,
+      );
+      for (const single of ready) {
+        await withRetry(
+          () => channel.send({ files: [single] }),
+          `send ${single.name} to #${channel.name}`,
+          2,
+        ).catch((singleErr) =>
+          console.error(`❌ Failed single file ${single.name}:`, singleErr.message),
+        );
+      }
+    }
+
+    if (batches.length > 1) {
+      await delay(CONFIG.BATCH_DELAY_MS);
+    }
+  }
+
+  for (const file of oversized) {
+    await withRetry(
+      () =>
+        channel.send(
+          `⚠️ **${normalizeFileName(file.name)}** is too large (>24MB). Link: ${file.webViewLink}`,
+        ),
+      `send large file link #${channel.name}`,
+      2,
+    ).catch(() => {});
+    await delay(CONFIG.LARGE_FILE_DELAY_MS);
   }
 }
 
@@ -686,20 +968,24 @@ async function checkChannelForInconsistencies(
 // TASK HANDLERS
 // ============================================================
 async function handleRebuildRequired(worker, task, drive) {
-  const { guildId, folderGroup, allFiles } = task;
+  const { guildId, folderGroup, allFiles, deltaFiles } = task;
   if (guildId !== CONFIG.ALLOWED_GUILD_ID) return;
-  console.log(
-    `👑 Bot ${worker.botIndex} [COMMANDER] received cleanup report. Ordering Workers to rebuild #${folderGroup.channelName}...`,
-  );
 
   const filesToSync =
-    allFiles ?? (await getMediaFilesInFolders(drive, folderGroup.folderIds));
+    deltaFiles ??
+    allFiles ??
+    (await getMediaFilesInFolders(drive, folderGroup.folderIds));
 
   enqueueUnique(
     workerQueue,
     {
       type: "SYNC_FOLDER",
-      data: { guildId, folderGroup, allFiles: filesToSync },
+      data: {
+        guildId,
+        folderGroup,
+        allFiles: filesToSync,
+        isDelta: Boolean(deltaFiles),
+      },
     },
     `SYNC_FOLDER:${guildId}:${folderGroup.channelName}`,
   );
@@ -726,7 +1012,7 @@ async function handleCleanupStructure(worker, task) {
     if (duplicateCats.length <= 1) continue;
 
     console.log(
-      `💥 Bot ${worker.botIndex} found duplicate category name: ${name}. Merging extras.`,
+      `💥 Bot ${worker.botIndex} merging duplicate category: ${name}`,
     );
     const primaryCat = duplicateCats[0];
 
@@ -775,25 +1061,22 @@ async function handleCleanupStructure(worker, task) {
     }
 
     console.log(
-      `💥 Bot ${worker.botIndex} found duplicate channels for #${name}. Wiping all to force clean rebuild.`,
+      `💥 Bot ${worker.botIndex} found duplicate channels for #${name}. Cleaning extras.`,
     );
-    for (const ch of duplicateChans) {
+    for (const ch of duplicateChans.slice(1)) {
       await ch.delete().catch(() => {});
     }
 
     if (task.folderGroups) {
-      const matchingGroup = task.folderGroups.find(
-        (g) => g.channelName === name,
-      );
+      const matchingGroup = task.folderGroups.find((g) => g.channelName === name);
       if (matchingGroup) {
         enqueueUnique(
-          commanderQueue,
+          cleanerQueue,
           {
-            type: "REBUILD_REQUIRED",
-            guildId: task.guildId,
-            folderGroup: matchingGroup,
+            type: "VERIFY_CHANNEL",
+            data: { guildId: task.guildId, folderGroup: matchingGroup },
           },
-          `REBUILD:${task.guildId}:${matchingGroup.channelName}`,
+          `VERIFY:${task.guildId}:${matchingGroup.channelName}`,
         );
       }
     }
@@ -801,11 +1084,10 @@ async function handleCleanupStructure(worker, task) {
 }
 
 async function handleVerifyChannel(worker, task, drive) {
-  const { guildId } = task.data;
+  const { guildId, forceRebuild = false } = task.data;
   if (guildId !== CONFIG.ALLOWED_GUILD_ID) return;
-  let { folderGroup } = task.data;
 
-  // If triggered from UPLOAD with a single folder, resolve any sibling folders across Images/Videos/PDFs
+  let { folderGroup } = task.data;
   if (!folderGroup && task.data.folder) {
     folderGroup = await resolveFolderGroupByName(
       drive,
@@ -825,42 +1107,8 @@ async function handleVerifyChannel(worker, task, drive) {
   const allFiles = await getMediaFilesInFolders(drive, folderGroup.folderIds);
   const channel = findSyncChannel(guild, folderGroup.channelName);
 
-  let needsRebuild = false;
-
-  if (channel) {
-    const expectedNameCounts = new Map();
-    const driveFileIds = new Set();
-
-    for (const f of allFiles) {
-      const safeFileName = normalizeFileName(f.name);
-      expectedNameCounts.set(
-        safeFileName,
-        (expectedNameCounts.get(safeFileName) || 0) + 1,
-      );
-      driveFileIds.add(f.id);
-    }
-
-    const scanResult = await checkChannelForInconsistencies(
-      channel,
-      expectedNameCounts,
-      driveFileIds,
-      allFiles.length,
-    );
-
-    if (scanResult.errored) return;
-
-    if (scanResult.needsWipe) {
-      console.log(
-        `💥 Bot ${worker.botIndex} detected missing/duplicate files in #${channel.name}. Wiping channel for fresh rebuild.`,
-      );
-      await channel.delete().catch(() => {});
-      needsRebuild = true;
-    }
-  } else {
-    needsRebuild = true;
-  }
-
-  if (needsRebuild) {
+  // Case 1: Channel doesn't exist yet → create & upload all files
+  if (!channel) {
     enqueueUnique(
       commanderQueue,
       {
@@ -871,126 +1119,96 @@ async function handleVerifyChannel(worker, task, drive) {
       },
       `REBUILD:${guildId}:${folderGroup.channelName}`,
     );
+    return;
+  }
+
+  // Case 2: Explicit full rebuild requested (!resync)
+  if (forceRebuild) {
+    await channel.delete().catch(() => {});
+    enqueueUnique(
+      commanderQueue,
+      {
+        type: "REBUILD_REQUIRED",
+        guildId,
+        folderGroup,
+        allFiles,
+      },
+      `REBUILD:${guildId}:${folderGroup.channelName}`,
+    );
+    return;
+  }
+
+  // Case 3: Fast Delta Check!
+  const scan = await scanChannelDelta(channel, allFiles);
+  if (scan.errored) return;
+
+  // If orphaned/deleted files exist in Discord, wipe & cleanly rebuild
+  if (scan.hasOrphansOrDuplicates) {
+    console.log(
+      `💥 Bot ${worker.botIndex} detected orphaned/duplicate files in #${channel.name}. Rebuilding cleanly...`,
+    );
+    await channel.delete().catch(() => {});
+    enqueueUnique(
+      commanderQueue,
+      {
+        type: "REBUILD_REQUIRED",
+        guildId,
+        folderGroup,
+        allFiles,
+      },
+      `REBUILD:${guildId}:${folderGroup.channelName}`,
+    );
+    return;
+  }
+
+  // FAST PATH: Only upload missing files incrementally — ZERO channel deletion!
+  if (scan.missingFiles.length > 0) {
+    console.log(
+      `⚡ Bot ${worker.botIndex} delta-syncing ${scan.missingFiles.length} missing file(s) into #${channel.name}...`,
+    );
+    enqueueUnique(
+      commanderQueue,
+      {
+        type: "REBUILD_REQUIRED",
+        guildId,
+        folderGroup,
+        deltaFiles: scan.missingFiles,
+      },
+      `REBUILD:${guildId}:${folderGroup.channelName}`,
+    );
   }
 }
 
 async function handleSyncFolder(worker, task, drive) {
-  const { guildId, folderGroup, allFiles } = task.data;
+  const { guildId, folderGroup, allFiles, isDelta = false } = task.data;
   if (guildId !== CONFIG.ALLOWED_GUILD_ID) return;
+
   const guild = worker.guilds.cache.get(guildId);
   if (!guild) return;
 
   const safeName = folderGroup.channelName;
   const syncKey = `${guildId}:${safeName}`;
 
-  if (activeSyncs.has(syncKey)) {
-    console.log(
-      `⚠️ Bot ${worker.botIndex} skipping #${safeName} (already being synced).`,
-    );
-    return;
-  }
-
+  if (activeSyncs.has(syncKey)) return;
   activeSyncs.add(syncKey);
 
   try {
-    if (findSyncChannel(guild, safeName)) return;
+    const channel = await getOrCreateSyncChannel(guild, safeName, folderGroup.name);
+    if (!allFiles || allFiles.length === 0) return;
 
     console.log(
-      `🏗️ Bot ${worker.botIndex} [WORKER] creating and syncing #${safeName}...`,
+      `⚡ Bot ${worker.botIndex} [WORKER] ${isDelta ? "delta-uploading" : "syncing"} ${allFiles.length} file(s) → #${safeName}`,
     );
 
-    const category = await getAvailableCategory(guild);
-    const channel = await guild.channels.create({
-      name: safeName,
-      type: ChannelType.GuildText,
-      parent: category.id,
-      topic: `Syncing files from Google Drive folder: ${folderGroup.name}`,
-    });
-
-    if (allFiles.length === 0) return;
-
-    await channel
-      .send(
-        `🔄 Bot ${worker.botIndex} is performing a clean sync of **${allFiles.length}** file(s) for **${folderGroup.name}**...`,
-      )
-      .catch(() => {});
-
-    let currentAttachments = [];
-    let currentBatchSize = 0;
-
-    const cleanupStreams = (attachments) => {
-      for (const item of attachments) {
-        if (item.attachment && typeof item.attachment.destroy === "function") {
-          item.attachment.destroy();
-        }
-      }
-    };
-
-    const sendBatch = async () => {
-      if (currentAttachments.length === 0) return;
-      const batch = currentAttachments;
-      currentAttachments = [];
-      currentBatchSize = 0;
-
-      try {
-        await channel.send({ files: batch });
-      } catch (err) {
-        console.error(
-          `⚠️ Bot ${worker.botIndex} failed sending batch to #${safeName}:`,
-          err.message,
-        );
-        cleanupStreams(batch);
-      }
-
-      await delay(CONFIG.BATCH_DELAY_MS);
-    };
-
-    for (const file of allFiles) {
-      const fileSize = parseInt(file.size || "0", 10);
-
-      if (fileSize > CONFIG.DISCORD_UPLOAD_LIMIT_BYTES) {
-        await channel
-          .send(
-            `⚠️ **${normalizeFileName(file.name)}** is too large (>25MB). Link: ${file.webViewLink}`,
-          )
-          .catch(() => {});
-        await delay(CONFIG.LARGE_FILE_DELAY_MS);
-        continue;
-      }
-
-      if (
-        currentBatchSize + fileSize > CONFIG.DISCORD_UPLOAD_LIMIT_BYTES ||
-        currentAttachments.length >= CONFIG.MAX_ATTACHMENTS_PER_BATCH
-      ) {
-        await sendBatch();
-      }
-
-      try {
-        const res = await drive.files.get(
-          { fileId: file.id, alt: "media" },
-          { responseType: "stream" },
-        );
-        // Prevent uncaught stream error from crashing the process
-        res.data.on("error", (streamErr) => {
-          console.error(
-            `⚠️ Drive stream error for ${file.name}:`,
-            streamErr.message,
-          );
-        });
-        currentAttachments.push({
-          attachment: res.data,
-          name: normalizeFileName(file.name),
-        });
-        currentBatchSize += fileSize;
-      } catch (err) {
-        console.error(
-          `⚠️ Bot ${worker.botIndex} failed fetching ${file.name} from Drive:`,
-          err.message,
-        );
-      }
+    if (!isDelta) {
+      await channel
+        .send(
+          `🔄 Bot ${worker.botIndex} syncing **${allFiles.length}** file(s) for **${folderGroup.name}**...`,
+        )
+        .catch(() => {});
     }
 
-    await sendBatch();
+    await uploadDriveFilesToChannel(worker, channel, allFiles, drive);
   } finally {
     activeSyncs.delete(syncKey);
   }
@@ -1014,7 +1232,7 @@ async function decrementPendingUpload(channel, messageId) {
       await originalMessage.delete();
     }
   } catch {
-    // Original message may already be deleted
+    // Original message already deleted
   }
 }
 
@@ -1042,31 +1260,32 @@ async function handleUpload(worker, task, drive) {
 
   try {
     statusMsg = await channel.send(
-      `👷 **Bot ${worker.botIndex}** [WORKER] accepted upload task for \`${attachmentName}\`...`,
+      `⚡ **Bot ${worker.botIndex}** processing \`${attachmentName}\`...`,
     );
 
-    const baseFolderId = getBaseFolderIdForAttachment(
-      contentType,
-      attachmentName,
-    );
-    const targetFolderId = requestedFolderName
-      ? await getOrCreateFolder(drive, requestedFolderName, baseFolderId)
-      : baseFolderId;
-
-    await safeEdit(
-      statusMsg,
-      `⏳ **Bot ${worker.botIndex}** downloading \`${attachmentName}\` to check for duplicates...`,
-    );
+    // Run folder lookup & Discord attachment download IN PARALLEL!
+    const baseFolderId = getBaseFolderIdForAttachment(contentType, attachmentName);
+    const targetFolderPromise = requestedFolderName
+      ? getOrCreateFolder(drive, requestedFolderName, baseFolderId)
+      : Promise.resolve(baseFolderId);
 
     let fileBuffer;
+    let targetFolderId;
     try {
-      const response = await fetch(attachmentUrl, {
-        signal: AbortSignal.timeout(CONFIG.DOWNLOAD_TIMEOUT_MS),
-      });
-      if (!response.ok) {
-        throw new Error(`Download failed with HTTP ${response.status}`);
-      }
-      fileBuffer = Buffer.from(await response.arrayBuffer());
+      const [resolvedFolderId, downloadedBuf] = await Promise.all([
+        targetFolderPromise,
+        withRetry(async () => {
+          const response = await fetch(attachmentUrl, {
+            signal: AbortSignal.timeout(CONFIG.DOWNLOAD_TIMEOUT_MS),
+          });
+          if (!response.ok) {
+            throw new Error(`Download failed with HTTP ${response.status}`);
+          }
+          return Buffer.from(await response.arrayBuffer());
+        }, `fetch attachment ${attachmentName}`),
+      ]);
+      targetFolderId = resolvedFolderId;
+      fileBuffer = downloadedBuf;
     } finally {
       downloaded = true;
       await decrementPendingUpload(channel, messageId);
@@ -1077,25 +1296,32 @@ async function handleUpload(worker, task, drive) {
       .update(fileBuffer)
       .digest("hex");
 
-    const safeAttachmentName = escapeDriveQuery(attachmentName);
-    const sameNameFiles = await listDriveFiles(drive, {
-      q: `name='${safeAttachmentName}' and trashed=false`,
-      fields: "nextPageToken, files(id, name, md5Checksum, parents)",
-      pageSize: 100,
-    });
+    // 1. Check ultra-fast in-memory MD5 cache first!
+    let duplicateFile = null;
+    const cachedMd5 = md5Cache.get(incomingFileHash);
+    if (cachedMd5 && cachedMd5.exp > Date.now()) {
+      duplicateFile = cachedMd5;
+    }
 
-    let duplicateFile = sameNameFiles.find(
-      (f) => f.md5Checksum === incomingFileHash,
-    );
-
+    // 2. Fallback: Check target folder + same-name files in parallel
     if (!duplicateFile) {
-      const targetFolderFiles = await listDriveFiles(drive, {
-        q: `'${escapeDriveQuery(targetFolderId)}' in parents and trashed=false`,
-        fields: "nextPageToken, files(id, name, md5Checksum, parents)",
-      });
-      duplicateFile = targetFolderFiles.find(
-        (f) => f.md5Checksum === incomingFileHash,
-      );
+      const safeAttachmentName = escapeDriveQuery(attachmentName);
+      const [sameNameFiles, targetFolderFiles] = await Promise.all([
+        listDriveFiles(drive, {
+          q: `name='${safeAttachmentName}' and trashed=false`,
+          fields: "nextPageToken, files(id, name, md5Checksum, parents)",
+          pageSize: 100,
+        }),
+        listDriveFiles(drive, {
+          q: `'${escapeDriveQuery(targetFolderId)}' in parents and trashed=false`,
+          fields: "nextPageToken, files(id, name, md5Checksum, parents)",
+        }),
+      ]);
+
+      duplicateFile =
+        sameNameFiles.find((f) => f.md5Checksum === incomingFileHash) ||
+        targetFolderFiles.find((f) => f.md5Checksum === incomingFileHash) ||
+        null;
     }
 
     if (duplicateFile) {
@@ -1107,22 +1333,28 @@ async function handleUpload(worker, task, drive) {
       if (currentParentId === targetFolderId) {
         await safeEdit(
           statusMsg,
-          `⚠️ **Skipped!** Bot ${worker.botIndex} found a duplicate already in \`${requestedFolderName}\`: \`${duplicateFile.name}\`.`,
+          `⚠️ **Skipped!** Duplicate already in \`${requestedFolderName}\`: \`${duplicateFile.name}\`.`,
         );
         return;
       }
 
       if (currentParentId) {
-        await safeEdit(
-          statusMsg,
-          `🔄 **Bot ${worker.botIndex}** found this file in another folder. Moving it to \`${requestedFolderName}\`...`,
+        await withRetry(
+          () =>
+            drive.files.update({
+              fileId: duplicateFile.id,
+              addParents: targetFolderId,
+              removeParents: duplicateFile.parents.join(","),
+              fields: "id, parents",
+            }),
+          `move duplicate ${attachmentName}`,
         );
 
-        await drive.files.update({
-          fileId: duplicateFile.id,
-          addParents: targetFolderId,
-          removeParents: duplicateFile.parents.join(","),
-          fields: "id, parents",
+        md5Cache.set(incomingFileHash, {
+          id: duplicateFile.id,
+          name: duplicateFile.name,
+          parents: [targetFolderId],
+          exp: Date.now() + 10 * 60 * 1000,
         });
 
         let oldFolderName = "unknown";
@@ -1141,59 +1373,81 @@ async function handleUpload(worker, task, drive) {
             },
             `VERIFY:${channel.guild.id}:${channelNameConverter(oldFolderName)}`,
           );
-        } catch {
-          // Old parent may be inaccessible
-        }
+        } catch {}
 
-        enqueueUnique(
-          cleanerQueue,
-          {
-            type: "VERIFY_CHANNEL",
-            data: {
-              guildId: channel.guild.id,
-              folder: { id: targetFolderId, name: requestedFolderName },
-            },
-          },
-          `VERIFY:${channel.guild.id}:${channelNameConverter(requestedFolderName)}`,
+        // Mirror immediately into destination channel without full wipe!
+        const destChannel = await getOrCreateSyncChannel(
+          channel.guild,
+          channelNameConverter(requestedFolderName),
+          requestedFolderName,
         );
+        if (fileBuffer.length <= CONFIG.DISCORD_UPLOAD_LIMIT_BYTES) {
+          await withRetry(
+            () =>
+              destChannel.send({
+                files: [
+                  { attachment: fileBuffer, name: normalizeFileName(attachmentName) },
+                ],
+              }),
+            `mirror moved file to #${destChannel.name}`,
+          ).catch(() => {});
+        }
 
         await safeEdit(
           statusMsg,
-          `✅ **Bot ${worker.botIndex}** moved \`${attachmentName}\` from \`${oldFolderName}\` to \`${requestedFolderName}\`! Channels will sync shortly.`,
+          `✅ **Moved** \`${attachmentName}\` from \`${oldFolderName}\` → \`${requestedFolderName}\` and synced to ${destChannel}!`,
         );
         return;
       }
     }
 
-    await safeEdit(
-      statusMsg,
-      `☁️ **Bot ${worker.botIndex}** uploading \`${attachmentName}\` to Google Drive...`,
-    );
+    // Upload to Google Drive AND directly mirror our in-memory buffer to the Discord sync channel IN PARALLEL!
+    const safeChannelName = channelNameConverter(requestedFolderName);
+    const [file, syncChannel] = await Promise.all([
+      withRetry(
+        () =>
+          drive.files.create({
+            resource: { name: attachmentName, parents: [targetFolderId] },
+            media: {
+              mimeType: contentType || "application/octet-stream",
+              body: Readable.from(fileBuffer),
+            },
+            fields: "id, name, webViewLink",
+          }),
+        `upload ${attachmentName} to Drive`,
+      ),
+      getOrCreateSyncChannel(channel.guild, safeChannelName, requestedFolderName),
+    ]);
 
-    const file = await drive.files.create({
-      resource: { name: attachmentName, parents: [targetFolderId] },
-      media: {
-        mimeType: contentType || "application/octet-stream",
-        body: Readable.from(fileBuffer),
-      },
-      fields: "id, name, webViewLink",
+    md5Cache.set(incomingFileHash, {
+      id: file.data.id,
+      name: file.data.name,
+      parents: [targetFolderId],
+      exp: Date.now() + 10 * 60 * 1000,
     });
 
-    enqueueUnique(
-      cleanerQueue,
-      {
-        type: "VERIFY_CHANNEL",
-        data: {
-          guildId: channel.guild.id,
-          folder: { id: targetFolderId, name: requestedFolderName },
-        },
-      },
-      `VERIFY:${channel.guild.id}:${channelNameConverter(requestedFolderName)}`,
-    );
+    // Post directly from RAM — ZERO re-download from Drive and ZERO channel wipe!
+    if (fileBuffer.length <= CONFIG.DISCORD_UPLOAD_LIMIT_BYTES) {
+      await withRetry(
+        () =>
+          syncChannel.send({
+            files: [
+              { attachment: fileBuffer, name: normalizeFileName(attachmentName) },
+            ],
+          }),
+        `mirror ${attachmentName} to #${syncChannel.name}`,
+      );
+    } else {
+      await syncChannel
+        .send(
+          `⚠️ **${normalizeFileName(attachmentName)}** is too large (>24MB). Link: ${file.data.webViewLink}`,
+        )
+        .catch(() => {});
+    }
 
     await safeEdit(
       statusMsg,
-      `✅ **Bot ${worker.botIndex}** successfully uploaded to Drive!\n🔗 <${file.data.webViewLink}>`,
+      `✅ **Bot ${worker.botIndex}** uploaded \`${attachmentName}\` to Drive & synced to ${syncChannel}!\n🔗 <${file.data.webViewLink}>`,
     );
   } catch (uploadError) {
     if (!downloaded) {
@@ -1244,7 +1498,7 @@ async function executeTask(worker, task, drive) {
 }
 
 // ============================================================
-// TASK DISPATCHER (NO DOUBLE-BOOKING)
+// FAST TASK DISPATCHER (IMMEDIATE WAKE + NO DOUBLE-BOOKING)
 // ============================================================
 function pickIdleClient(preferredRole) {
   const readyIdle = clients.filter((c) => !c.isBusy && c.isReady());
@@ -1253,8 +1507,6 @@ function pickIdleClient(preferredRole) {
     return readyIdle.find((c) => c.botIndex === 0) || null;
   }
 
-  // Prefer matching role, then fall back to any other non-commander idle bot,
-  // and finally Commander if running in single-bot mode.
   return (
     readyIdle.find((c) => c.role === preferredRole) ||
     readyIdle.find((c) => c.botIndex !== 0) ||
@@ -1272,11 +1524,13 @@ function dispatchFromQueue(queue, preferredRole, drive) {
     bot.isBusy = true;
     executeTask(bot, task, drive).finally(() => {
       bot.isBusy = false;
+      triggerDispatchSoon();
     });
   }
 }
 
 function startTaskDispatcher(drive) {
+  activeDriveInstance = drive;
   return setInterval(() => {
     dispatchFromQueue(commanderQueue, "COMMANDER", drive);
     dispatchFromQueue(cleanerQueue, "CLEANER", drive);
@@ -1285,15 +1539,16 @@ function startTaskDispatcher(drive) {
 }
 
 // ============================================================
-// SYNC CYCLE ORCHESTRATOR (USED BY CRON & !sync)
+// SYNC CYCLE ORCHESTRATOR (FAST DELTA BY DEFAULT)
 // ============================================================
-async function queueSyncForGuilds(drive, guildIds) {
+async function queueSyncForGuilds(drive, guildIds, { mergeFolders = false } = {}) {
   const allowedGuildIds = guildIds.filter((id) => id === CONFIG.ALLOWED_GUILD_ID);
   if (allowedGuildIds.length === 0) return 0;
 
-  // Always merge duplicate folders first so files group cleanly
-  await mergeDuplicateFolders(drive);
-  const folderGroups = await getGroupedSubfolders(drive);
+  if (mergeFolders) {
+    await mergeDuplicateFolders(drive);
+  }
+  const folderGroups = await getGroupedSubfolders(drive, true);
 
   for (const guildId of allowedGuildIds) {
     enqueueUnique(
@@ -1322,7 +1577,7 @@ async function queueSyncForGuilds(drive, guildIds) {
 }
 
 // ============================================================
-// EXPRESS API SERVER LOGIC
+// FAST PARALLEL EXPRESS API SERVER
 // ============================================================
 let cachedFoldersData = {};
 let lastCacheTime = 0;
@@ -1331,35 +1586,38 @@ let inFlightApiFetch = null;
 async function fetchFoldersForApi(drive) {
   const folderMap = {};
 
-  for (const base of BASE_FOLDERS) {
-    const subFolders = await getAllSubfolders(drive, base.id);
-    const baseFolderMeta = await drive.files
-      .get({ fileId: base.id, fields: "name" })
-      .catch(() => ({ data: { name: base.type } }));
+  const baseEntries = await Promise.all(
+    BASE_FOLDERS.map(async (base) => {
+      const [subFolders, baseFolderMeta] = await Promise.all([
+        getAllSubfolders(drive, base.id),
+        drive.files
+          .get({ fileId: base.id, fields: "name" })
+          .catch(() => ({ data: { name: base.type } })),
+      ]);
 
-    subFolders.unshift({
-      id: base.id,
-      name: baseFolderMeta.data.name || base.type,
+      return [
+        { id: base.id, name: baseFolderMeta.data.name || base.type },
+        ...subFolders,
+      ];
+    }),
+  );
+
+  const allFolders = baseEntries.flat();
+
+  await mapWithConcurrency(allFolders, CONFIG.DRIVE_CONCURRENCY, async (folder) => {
+    const folderFiles = await listDriveFiles(drive, {
+      q: `'${escapeDriveQuery(folder.id)}' in parents and ${MEDIA_MIME_QUERY} and trashed=false`,
+      fields:
+        "nextPageToken, files(id, name, mimeType, webContentLink, webViewLink, createdTime)",
+      pageSize: 200,
     });
 
-    for (const folder of subFolders) {
-      const folderFiles = await listDriveFiles(drive, {
-        q: `'${escapeDriveQuery(folder.id)}' in parents and ${MEDIA_MIME_QUERY} and trashed=false`,
-        fields:
-          "nextPageToken, files(id, name, mimeType, webContentLink, webViewLink, createdTime)",
-        pageSize: 100,
-      });
-
-      if (folderFiles.length > 0) {
-        if (!folderMap[folder.name]) {
-          folderMap[folder.name] = [];
-        }
-        folderMap[folder.name].push(...folderFiles);
-      }
+    if (folderFiles.length > 0) {
+      if (!folderMap[folder.name]) folderMap[folder.name] = [];
+      folderMap[folder.name].push(...folderFiles);
     }
-  }
+  });
 
-  // Sort merged folder entries newest first
   for (const files of Object.values(folderMap)) {
     files.sort((a, b) => new Date(b.createdTime) - new Date(a.createdTime));
   }
@@ -1370,20 +1628,42 @@ async function fetchFoldersForApi(drive) {
 }
 
 function startApiServer(drive) {
-  app.get("/api/files", async (req, res) => {
+  app.get("/api/health", (_req, res) => {
+    const readyBots = clients.filter((c) => c.isReady()).length;
+    res.json({
+      ok: true,
+      allowedGuildId: CONFIG.ALLOWED_GUILD_ID,
+      readyBots,
+      totalBots: clients.length,
+      queues: {
+        commander: commanderQueue.length,
+        cleaner: cleanerQueue.length,
+        worker: workerQueue.length,
+      },
+      activeSyncs: activeSyncs.size,
+      md5CacheSize: md5Cache.size,
+    });
+  });
+
+  app.get("/api/files", async (_req, res) => {
     try {
       const now = Date.now();
-      if (
-        Object.keys(cachedFoldersData).length > 0 &&
-        now - lastCacheTime < CONFIG.CACHE_DURATION_MS
-      ) {
+      const hasCache = Object.keys(cachedFoldersData).length > 0;
+      const isFresh = now - lastCacheTime < CONFIG.API_CACHE_TTL_MS;
+
+      if (hasCache && isFresh) {
         return res.json(cachedFoldersData);
       }
 
+      // Stale-while-revalidate: serve cached data instantly while refreshing in background
       if (!inFlightApiFetch) {
         inFlightApiFetch = fetchFoldersForApi(drive).finally(() => {
           inFlightApiFetch = null;
         });
+      }
+
+      if (hasCache) {
+        return res.json(cachedFoldersData);
       }
 
       const data = await inFlightApiFetch;
@@ -1407,7 +1687,7 @@ function startApiServer(drive) {
 // ============================================================
 async function start() {
   console.log(
-    `🚀 Starting ${clients.length} Discord bot(s) in Role-Based Task Queue Mode...\n`,
+    `🚀 Starting ${clients.length} Discord bot(s) in High-Speed Delta Queue Mode (Server: ${CONFIG.ALLOWED_GUILD_ID})...\n`,
   );
 
   const auth = await authorize();
@@ -1434,10 +1714,12 @@ async function start() {
 
         intervals.push(
           setInterval(async () => {
-            console.log("⏱️ Commander initiating automated Sync Cycle...");
+            console.log("⏱️ Commander initiating automated Delta Sync Cycle...");
             try {
               if (client.guilds.cache.has(CONFIG.ALLOWED_GUILD_ID)) {
-                await queueSyncForGuilds(drive, [CONFIG.ALLOWED_GUILD_ID]);
+                await queueSyncForGuilds(drive, [CONFIG.ALLOWED_GUILD_ID], {
+                  mergeFolders: true,
+                });
               }
             } catch (err) {
               console.error("❌ Cron sync setup error:", err.message);
@@ -1454,23 +1736,76 @@ async function start() {
 
       const trimmed = message.content.trim();
 
-      // !sync command
-      if (trimmed === "!sync") {
+      // %status command — inspect live worker pool & queues
+      if (trimmed === `${CONFIG.PREFIX}status`) {
+        const ready = clients.filter((c) => c.isReady()).length;
+        const busy = clients.filter((c) => c.isBusy).length;
+        return message.reply(
+          `⚡ **PhotoUpload Speed Status**\n` +
+            `• Bots Online: **${ready}/${clients.length}** (${busy} busy)\n` +
+            `• Queues: Commander **${commanderQueue.length}** · Cleaner **${cleanerQueue.length}** · Worker **${workerQueue.length}**\n` +
+            `• Active Folder Syncs: **${activeSyncs.size}** · MD5 Cache: **${md5Cache.size}** entries`,
+        );
+      }
+
+      // %sync command — fast incremental delta sync (no unnecessary channel wipes!)
+      if (trimmed === `${CONFIG.PREFIX}sync`) {
         const statusMsg = await message.reply(
-          "🔄 Commander Bot is merging duplicate folders & assessing validation tasks...",
+          "⚡ Starting fast delta sync (only missing files will be uploaded)...",
         );
         try {
-          const count = await queueSyncForGuilds(drive, [message.guild.id]);
+          const count = await queueSyncForGuilds(drive, [message.guild.id], {
+            mergeFolders: true,
+          });
           await safeEdit(
             statusMsg,
-            `✅ **${count} Strict Sync Task(s)** deployed! Cleaner Bots will purge bad data, then report to Commander to organize Worker rebuilds.`,
+            `✅ **${count} Fast Delta Sync Task(s)** queued! Missing files will sync in parallel without wiping clean channels.`,
           );
         } catch (err) {
-          console.error("❌ !sync failed:", err.message);
+          console.error("❌ %sync failed:", err.message);
           await safeEdit(
             statusMsg,
             "❌ Commander Bot failed to fetch folders for sync.",
           );
+        }
+        return;
+      }
+
+      // %resync <folder-name> — force full wipe & clean rebuild of ONE specific channel
+      if (trimmed.startsWith(`${CONFIG.PREFIX}resync `)) {
+        const targetName = trimmed.slice(`${CONFIG.PREFIX}resync `.length).trim();
+        if (!targetName) {
+          return message.reply(`Usage: \`${CONFIG.PREFIX}resync <folder-name>\``);
+        }
+        const statusMsg = await message.reply(
+          `🔄 Forcing clean rebuild for \`${targetName}\`...`,
+        );
+        try {
+          const group = await resolveFolderGroupByName(drive, targetName, null);
+          if (!group.folderIds.length) {
+            return safeEdit(
+              statusMsg,
+              `❌ No Google Drive folder found matching \`${targetName}\`.`,
+            );
+          }
+          enqueueUnique(
+            cleanerQueue,
+            {
+              type: "VERIFY_CHANNEL",
+              data: {
+                guildId: message.guild.id,
+                folderGroup: group,
+                forceRebuild: true,
+              },
+            },
+            `FORCE_VERIFY:${message.guild.id}:${group.channelName}`,
+          );
+          await safeEdit(
+            statusMsg,
+            `✅ Queued full rebuild for **#${group.channelName}**.`,
+          );
+        } catch (err) {
+          await safeEdit(statusMsg, `❌ Resync failed: ${err.message}`);
         }
         return;
       }
@@ -1506,6 +1841,7 @@ async function start() {
       if (tasksToPush.length > 0) {
         pendingUploadDownloads.set(message.id, tasksToPush.length);
         workerQueue.push(...tasksToPush);
+        triggerDispatchSoon();
       } else if (message.deletable) {
         await message.delete().catch(() => {});
       }
@@ -1541,18 +1877,15 @@ async function start() {
 
       try {
         await client.login(token);
-
         console.log(
           `✅ Bot ${client.botIndex} logged in successfully (${envName})`,
         );
-
         return true;
       } catch (error) {
         console.error(
           `❌ INVALID TOKEN: Bot ${client.botIndex} (${envName})`,
           error.message,
         );
-
         return false;
       }
     }),

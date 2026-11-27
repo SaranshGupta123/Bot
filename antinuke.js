@@ -1505,6 +1505,32 @@ function readJsonBody(req) {
   });
 }
 
+async function enrichWhitelistEntries(guild, entries) {
+  const results = [];
+  for (const row of entries) {
+    let username = null;
+    let avatar = null;
+    let isBot = false;
+    const cachedMember = guild.members.cache.get(row.user_id);
+    if (cachedMember?.user) {
+      username = cachedMember.user.tag || cachedMember.user.username;
+      avatar = cachedMember.user.displayAvatarURL({ size: 64 });
+      isBot = Boolean(cachedMember.user.bot);
+    } else {
+      try {
+        const u = await client.users.fetch(row.user_id);
+        username = u.tag || u.username;
+        avatar = u.displayAvatarURL({ size: 64 });
+        isBot = Boolean(u.bot);
+      } catch {
+        username = null;
+      }
+    }
+    results.push({ ...row, username, avatar, isBot });
+  }
+  return results;
+}
+
 const apiServer = http.createServer(async (req, res) => {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
@@ -1519,10 +1545,24 @@ const apiServer = http.createServer(async (req, res) => {
   const pathname = url.pathname;
 
   if (pathname === "/api/health" && req.method === "GET") {
+    let totalMembers = 0;
+    for (const g of client.guilds.cache.values()) {
+      totalMembers += g.memberCount || 0;
+    }
+    const incidentsRow = db
+      .prepare("SELECT COUNT(*) AS total FROM security_logs")
+      .get();
+
     return sendJson(res, 200, {
       ok: true,
       botTag: client.user?.tag || null,
+      botId: client.user?.id || null,
+      botAvatar: client.user?.displayAvatarURL({ size: 128 }) || null,
       guildsCount: client.guilds.cache.size,
+      totalMembers,
+      pingMs: Math.max(0, Math.round(client.ws.ping || 0)),
+      uptimeSec: Math.floor(process.uptime()),
+      blockedIncidentsTotal: incidentsRow?.total || 0,
     });
   }
 
@@ -1551,14 +1591,19 @@ const apiServer = http.createServer(async (req, res) => {
         botGuild?.ownerId || (g.owner ? auth.user.id : null),
         auth.user.id,
       );
+      const cfg = botGuild ? getGuildConfig(g.id) : null;
 
       return {
         id: g.id,
         name: g.name,
         icon: g.icon,
+        features: Array.isArray(g.features) ? g.features : [],
         isOwner,
         botPresent: Boolean(botGuild),
         memberCount: botGuild?.memberCount || null,
+        boostTier: botGuild?.premiumTier ?? 0,
+        shieldArmed: cfg ? Boolean(cfg.enabled) : null,
+        lockdownActive: cfg ? Boolean(cfg.lockdown) : false,
         isPanelWhitelisted: whitelisted,
         banStopped: banDisabled.has(g.id),
       };
@@ -1567,8 +1612,10 @@ const apiServer = http.createServer(async (req, res) => {
     return sendJson(res, 200, { user: auth.user, guilds: list });
   }
 
-  // Guild-specific routes: /api/guilds/:guildId/(panel|config|whitelist)
-  const match = pathname.match(/^\/api\/guilds\/(\d{17,20})\/(panel|config|whitelist)$/);
+  // Guild-specific routes: /api/guilds/:guildId/(panel|config|whitelist|test-log|quick-action)
+  const match = pathname.match(
+    /^\/api\/guilds\/(\d{17,20})\/(panel|config|whitelist|test-log|quick-action)$/,
+  );
   if (!match) {
     return sendJson(res, 404, { error: "Not found" });
   }
@@ -1604,23 +1651,71 @@ const apiServer = http.createServer(async (req, res) => {
   if (action === "panel" && req.method === "GET") {
     const config = getGuildConfig(guildId);
     const channels = botGuild.channels.cache
-      .filter((c) => c.type === ChannelType.GuildText)
-      .map((c) => ({ id: c.id, name: c.name }));
+      .filter(
+        (c) =>
+          c.type === ChannelType.GuildText ||
+          c.type === ChannelType.GuildAnnouncement,
+      )
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        parentName: c.parent?.name || null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const categoryCount = botGuild.channels.cache.filter(
+      (c) => c.type === ChannelType.GuildCategory,
+    ).size;
+
+    const roles = botGuild.roles.cache
+      .filter((r) => r.id !== botGuild.id)
+      .sort((a, b) => b.position - a.position)
+      .slice(0, 25)
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        color: r.hexColor,
+        isDangerous: DANGEROUS_PERMS.some((p) => r.permissions.has(p)),
+      }));
+
+    let ownerTag = botGuild.ownerId;
+    try {
+      const ownerMember = await botGuild.fetchOwner();
+      ownerTag = ownerMember.user.tag || ownerMember.user.username;
+    } catch {}
+
+    const botCount = botGuild.members.cache.filter((m) => m.user.bot).size;
+
+    const [antinukeWhitelist, panelWhitelist] = await Promise.all([
+      enrichWhitelistEntries(botGuild, getAntinukeWhitelist(guildId)),
+      enrichWhitelistEntries(botGuild, getPanelWhitelist(guildId)),
+    ]);
 
     return sendJson(res, 200, {
       guild: {
         id: botGuild.id,
         name: botGuild.name,
+        icon: botGuild.icon,
         ownerId: botGuild.ownerId,
+        ownerTag,
         memberCount: botGuild.memberCount,
+        botCount,
+        roleCount: Math.max(0, botGuild.roles.cache.size - 1),
+        channelCount: botGuild.channels.cache.size,
+        categoryCount,
+        boostTier: botGuild.premiumTier || 0,
+        boostCount: botGuild.premiumSubscriptionCount || 0,
+        vanityURLCode: botGuild.vanityURLCode || null,
+        createdAt: botGuild.createdAt?.toISOString() || null,
       },
       isOwner,
       config,
       banStopped: getBanDisabledSet().has(guildId),
-      antinukeWhitelist: getAntinukeWhitelist(guildId),
-      panelWhitelist: getPanelWhitelist(guildId),
+      antinukeWhitelist,
+      panelWhitelist,
       channels,
-      logs: getRecentLogs(guildId, 20),
+      roles,
+      logs: getRecentLogs(guildId, 30),
     });
   }
 
@@ -1685,7 +1780,29 @@ const apiServer = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const listType = body.type; // "panel" | "antinuke"
-      const op = body.op; // "add" | "remove"
+      const op = body.op; // "add" | "remove" | "addbots"
+
+      if (listType === "antinuke" && op === "addbots") {
+        await botGuild.members.fetch().catch(() => {});
+        let added = 0;
+        for (const m of botGuild.members.cache.values()) {
+          if (m.user.bot) {
+            addAntinukeWhitelist(guildId, m.id, auth.user.id);
+            added++;
+          }
+        }
+        const [antinukeWhitelist, panelWhitelist] = await Promise.all([
+          enrichWhitelistEntries(botGuild, getAntinukeWhitelist(guildId)),
+          enrichWhitelistEntries(botGuild, getPanelWhitelist(guildId)),
+        ]);
+        return sendJson(res, 200, {
+          ok: true,
+          addedBots: added,
+          antinukeWhitelist,
+          panelWhitelist,
+        });
+      }
+
       const userId = String(body.userId || "").replace(/\D/g, "");
 
       if (!["panel", "antinuke"].includes(listType) || !["add", "remove"].includes(op)) {
@@ -1703,11 +1820,115 @@ const apiServer = http.createServer(async (req, res) => {
         else removeAntinukeWhitelist(guildId, userId);
       }
 
+      const [antinukeWhitelist, panelWhitelist] = await Promise.all([
+        enrichWhitelistEntries(botGuild, getAntinukeWhitelist(guildId)),
+        enrichWhitelistEntries(botGuild, getPanelWhitelist(guildId)),
+      ]);
+
       return sendJson(res, 200, {
         ok: true,
-        antinukeWhitelist: getAntinukeWhitelist(guildId),
-        panelWhitelist: getPanelWhitelist(guildId),
+        antinukeWhitelist,
+        panelWhitelist,
       });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // POST /api/guilds/:guildId/test-log — Send verification embed to #security-logs
+  if (action === "test-log" && req.method === "POST") {
+    const config = getGuildConfig(guildId);
+    if (!config.logChannelId) {
+      return sendJson(res, 400, {
+        error: "Select a Security Logs channel first before sending a test alert.",
+      });
+    }
+    const ch = botGuild.channels.cache.get(config.logChannelId);
+    if (!ch || !ch.isTextBased()) {
+      return sendJson(res, 404, { error: "Configured log channel not found or inaccessible." });
+    }
+    const embed = new EmbedBuilder()
+      .setColor(0x00e5ff)
+      .setTitle("🛡️ Anti-Nuke Dashboard Connection Verified")
+      .setDescription(
+        `Test alert triggered from the **BattamizDill Web Control Panel** by **${auth.user.username}**.`,
+      )
+      .addFields(
+        { name: "Shield Status", value: config.enabled ? "🟢 Armed" : "🔴 Off", inline: true },
+        { name: "Punishment", value: `\`${config.punishment.toUpperCase()}\``, inline: true },
+      )
+      .setTimestamp();
+
+    await ch.send({ embeds: [embed] });
+    recordSecurityLog(
+      guildId,
+      "Dashboard Test Alert",
+      { id: auth.user.id, username: auth.user.username },
+      `Verified #${ch.name} log webhook from web panel.`,
+      "✅ Delivered",
+    );
+    return sendJson(res, 200, { ok: true, logs: getRecentLogs(guildId, 30) });
+  }
+
+  // POST /api/guilds/:guildId/quick-action — Ban or Timeout by User ID from Web Panel
+  if (action === "quick-action" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const op = String(body.op || "").toLowerCase();
+      const targetId = String(body.userId || "").replace(/\D/g, "");
+      const reason =
+        String(body.reason || "").trim().slice(0, 200) ||
+        `Web Panel action by ${auth.user.username}`;
+
+      if (!/^\d{17,20}$/.test(targetId)) {
+        return sendJson(res, 400, { error: "Provide a valid 17–20 digit Discord User ID." });
+      }
+      if (targetId === botGuild.ownerId) {
+        return sendJson(res, 403, { error: "Cannot moderate the Server Owner." });
+      }
+
+      if (op === "ban") {
+        await botGuild.bans.create(targetId, { reason });
+        recordSecurityLog(
+          guildId,
+          "Web Panel ID Ban",
+          { id: auth.user.id, username: auth.user.username },
+          `Banned User ID \`${targetId}\` (${reason})`,
+          "🔨 Banned",
+        );
+        return sendJson(res, 200, {
+          ok: true,
+          message: `Banned user ${targetId}`,
+          logs: getRecentLogs(guildId, 30),
+        });
+      }
+
+      if (op === "timeout") {
+        const durationStr = String(body.duration || "10m");
+        const durationMs = ms(durationStr);
+        if (!durationMs || durationMs < 1000 || durationMs > 28 * 24 * 60 * 60 * 1000) {
+          return sendJson(res, 400, { error: "Invalid timeout duration (use e.g. 10m, 1h, 1d)." });
+        }
+        const member = await botGuild.members.fetch(targetId).catch(() => null);
+        if (!member) {
+          return sendJson(res, 404, { error: "Member not found in this server." });
+        }
+        await member.timeout(durationMs, reason);
+        recordSecurityLog(
+          guildId,
+          "Web Panel Timeout",
+          { id: auth.user.id, username: auth.user.username },
+          `Timed out ${member.user.tag} for ${durationStr} (${reason})`,
+          `⏱️ ${durationStr} Timeout`,
+        );
+        return sendJson(res, 200, {
+          ok: true,
+          message: `Timed out ${member.user.tag} for ${durationStr}`,
+          logs: getRecentLogs(guildId, 30),
+        });
+      }
+
+      return sendJson(res, 400, { error: "Unsupported quick action" });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
     }
