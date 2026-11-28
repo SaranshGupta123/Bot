@@ -496,22 +496,31 @@ async function getGroupedSubfolders(drive, forceRefresh = false) {
   }
 
   const folderLists = await Promise.all(
-    BASE_FOLDERS.map((base) => getAllSubfolders(drive, base.id)),
+    BASE_FOLDERS.map(async (base) => ({
+      type: base.type,
+      folders: await getAllSubfolders(drive, base.id),
+    })),
   );
 
   const groupMap = new Map();
-  for (const folder of folderLists.flat()) {
-    const channelName = channelNameConverter(folder.name);
-    if (!groupMap.has(channelName)) {
-      groupMap.set(channelName, {
-        channelName,
-        name: folder.name,
-        folderIds: [],
-      });
-    }
-    const group = groupMap.get(channelName);
-    if (!group.folderIds.includes(folder.id)) {
-      group.folderIds.push(folder.id);
+  for (const { type, folders } of folderLists) {
+    for (const folder of folders) {
+      const channelName = channelNameConverter(folder.name);
+      if (!groupMap.has(channelName)) {
+        groupMap.set(channelName, {
+          channelName,
+          name: folder.name,
+          folderIds: [],
+          baseTypes: [],
+        });
+      }
+      const group = groupMap.get(channelName);
+      if (!group.folderIds.includes(folder.id)) {
+        group.folderIds.push(folder.id);
+      }
+      if (!group.baseTypes.includes(type)) {
+        group.baseTypes.push(type);
+      }
     }
   }
 
@@ -539,6 +548,155 @@ async function resolveFolderGroupByName(drive, folderName, fallbackFolderId) {
     name: folderName,
     folderIds: fallbackFolderId ? [fallbackFolderId] : [],
   };
+}
+
+async function resolveSyncTargets(drive, guild, rawInput, currentChannel = null) {
+  const input = (rawInput || "").trim();
+  const allGroups = await getGroupedSubfolders(drive, true);
+  if (!input) {
+    return { mode: "all", label: "all folders", groups: allGroups };
+  }
+
+  const lower = input.toLowerCase();
+
+  // 1. Shortcut: "here" → sync current Discord channel
+  if (lower === "here" && currentChannel) {
+    const targetSafe = currentChannel.name.toLowerCase();
+    const match = allGroups.find((g) => g.channelName === targetSafe);
+    return {
+      mode: "channel",
+      label: `#${currentChannel.name}`,
+      groups: match ? [match] : [],
+    };
+  }
+
+  // 2. Discord channel mention <#123456>
+  const mentionMatch = input.match(/^<#(\d+)>$/);
+  if (mentionMatch) {
+    const ch = guild.channels.cache.get(mentionMatch[1]);
+    if (ch) {
+      const match = allGroups.find((g) => g.channelName === ch.name.toLowerCase());
+      return {
+        mode: "channel",
+        label: `#${ch.name}`,
+        groups: match ? [match] : [],
+      };
+    }
+  }
+
+  // 3. Explicit prefix: category:/cat: or channel: or folder:
+  const explicitCat = input.match(/^(?:category|cat)\s*:\s*(.+)$/i);
+  const explicitCh = input.match(/^(?:channel|ch)\s*:\s*(.+)$/i);
+  const explicitFolder = input.match(/^(?:folder|dir)\s*:\s*(.+)$/i);
+  const cleanTerm = (
+    explicitCat?.[1] ||
+    explicitCh?.[1] ||
+    explicitFolder?.[1] ||
+    input
+  ).trim();
+  const cleanLower = cleanTerm.toLowerCase();
+  const cleanSafe = channelNameConverter(cleanTerm.replace(/^#/, ""));
+
+  // 4. Discord Category match (by ID, exact name, or partial name if category: prefix used)
+  if (!explicitCh && !explicitFolder) {
+    const categories = Array.from(
+      guild.channels.cache
+        .filter((c) => c.type === ChannelType.GuildCategory)
+        .values(),
+    );
+    const matchedCat =
+      categories.find((c) => c.id === cleanTerm || c.name.toLowerCase() === cleanLower) ||
+      (explicitCat
+        ? categories.find((c) => c.name.toLowerCase().includes(cleanLower))
+        : null);
+
+    if (matchedCat) {
+      const catChannelNames = new Set(
+        guild.channels.cache
+          .filter(
+            (c) =>
+              c.parentId === matchedCat.id && c.type === ChannelType.GuildText,
+          )
+          .map((c) => c.name.toLowerCase()),
+      );
+      const groups = allGroups.filter((g) => catChannelNames.has(g.channelName));
+      return {
+        mode: "category",
+        label: `category **${matchedCat.name}**`,
+        groups,
+      };
+    }
+  }
+
+  // 5. Discord Channel ID match
+  if (/^\d{17,20}$/.test(cleanTerm)) {
+    const ch = guild.channels.cache.get(cleanTerm);
+    if (ch && ch.type === ChannelType.GuildText) {
+      const match = allGroups.find((g) => g.channelName === ch.name.toLowerCase());
+      return {
+        mode: "channel",
+        label: `#${ch.name}`,
+        groups: match ? [match] : [],
+      };
+    }
+  }
+
+  // 6. Exact Folder Name or Discord Channel Name match
+  const exactMatch = allGroups.find(
+    (g) =>
+      g.name.toLowerCase() === cleanLower || g.channelName === cleanSafe,
+  );
+  if (exactMatch) {
+    return {
+      mode: explicitCh ? "channel" : "folder",
+      label: `**${exactMatch.name}** (#${exactMatch.channelName})`,
+      groups: [exactMatch],
+    };
+  }
+
+  // 7. Google Drive base category type (images / photos / videos / pdfs)
+  if (!explicitCh && !explicitFolder) {
+    const driveTypeMap = {
+      image: "Images",
+      images: "Images",
+      photo: "Images",
+      photos: "Images",
+      video: "Videos",
+      videos: "Videos",
+      pdf: "PDFs",
+      pdfs: "PDFs",
+    };
+    const baseType = driveTypeMap[cleanLower];
+    if (baseType) {
+      const groups = allGroups.filter(
+        (g) => Array.isArray(g.baseTypes) && g.baseTypes.includes(baseType),
+      );
+      return {
+        mode: "drive-category",
+        label: `Drive category **${baseType}**`,
+        groups,
+      };
+    }
+  }
+
+  // 8. Partial match on folder name or channel name
+  const partialMatches = allGroups.filter(
+    (g) =>
+      g.name.toLowerCase().includes(cleanLower) ||
+      g.channelName.includes(cleanSafe),
+  );
+  if (partialMatches.length > 0) {
+    return {
+      mode: "folder",
+      label:
+        partialMatches.length === 1
+          ? `**${partialMatches[0].name}** (#${partialMatches[0].channelName})`
+          : `${partialMatches.length} matching folder(s) for \`${cleanTerm}\``,
+      groups: partialMatches,
+    };
+  }
+
+  return { mode: "none", label: cleanTerm, groups: [] };
 }
 
 // Fast cached + memory-locked folder creation
@@ -2568,65 +2726,132 @@ async function start() {
         return;
       }
 
-      // %sync command — smart sync (only deletes & rebuilds channels with genuinely new non-duplicate files)
-      if (trimmed === `${CONFIG.PREFIX}sync`) {
+      // %sync [folder | #channel | category | images/videos/pdfs | here] — smart sync
+      if (trimmed === `${CONFIG.PREFIX}sync` || trimmed.startsWith(`${CONFIG.PREFIX}sync `)) {
         ensureSearchChannel(message.guild).catch(() => {});
+        const targetArg = trimmed.slice(`${CONFIG.PREFIX}sync`.length).trim();
+
+        if (!targetArg) {
+          const statusMsg = await message.reply(
+            "⚡ Starting smart sync for **all folders** (only folders with new non-duplicate files will rebuild)...",
+          );
+          try {
+            const count = await queueSyncForGuilds(drive, [message.guild.id], {
+              mergeFolders: true,
+            });
+            await safeEdit(
+              statusMsg,
+              `✅ **${count} Smart Sync Task(s)** queued! Channels with all files already present will NOT be wiped.`,
+            );
+          } catch (err) {
+            console.error("❌ %sync failed:", err.message);
+            await safeEdit(
+              statusMsg,
+              "❌ Commander Bot failed to fetch folders for sync.",
+            );
+          }
+          return;
+        }
+
         const statusMsg = await message.reply(
-          "⚡ Starting smart sync (only folders with new non-duplicate files will rebuild)...",
+          `⚡ Looking up sync target \`${targetArg}\`...`,
         );
         try {
-          const count = await queueSyncForGuilds(drive, [message.guild.id], {
-            mergeFolders: true,
-          });
+          const resolved = await resolveSyncTargets(
+            drive,
+            message.guild,
+            targetArg,
+            message.channel,
+          );
+          if (resolved.groups.length === 0) {
+            return safeEdit(
+              statusMsg,
+              `❌ No folder, channel, or category found matching \`${targetArg}\`.\n` +
+                `💡 Examples: \`${CONFIG.PREFIX}sync Rahul\`, \`${CONFIG.PREFIX}sync #rahul\`, \`${CONFIG.PREFIX}sync Google Drive Sync\`, \`${CONFIG.PREFIX}sync images\`, \`${CONFIG.PREFIX}sync here\``,
+            );
+          }
+          for (const group of resolved.groups) {
+            enqueueUnique(
+              cleanerQueue,
+              {
+                type: "VERIFY_CHANNEL",
+                data: { guildId: message.guild.id, folderGroup: group },
+              },
+              `VERIFY:${message.guild.id}:${group.channelName}`,
+            );
+          }
+          const preview = resolved.groups
+            .slice(0, 8)
+            .map((g) => `\`#${g.channelName}\``)
+            .join(", ");
+          const extra =
+            resolved.groups.length > 8
+              ? ` +${resolved.groups.length - 8} more`
+              : "";
           await safeEdit(
             statusMsg,
-            `✅ **${count} Smart Sync Task(s)** queued! Channels with all files already present will NOT be wiped.`,
+            `✅ Queued smart sync for ${resolved.label} (**${resolved.groups.length}** channel(s): ${preview}${extra}).\n` +
+              `ℹ️ Only channels with genuinely new non-duplicate files will delete & re-upload.`,
           );
         } catch (err) {
-          console.error("❌ %sync failed:", err.message);
-          await safeEdit(
-            statusMsg,
-            "❌ Commander Bot failed to fetch folders for sync.",
-          );
+          console.error("❌ Targeted %sync failed:", err.message);
+          await safeEdit(statusMsg, `❌ Targeted sync failed: \`${err.message}\``);
         }
         return;
       }
 
-      // %resync <folder-name> — force full wipe & clean rebuild of ONE specific channel
-      if (trimmed.startsWith(`${CONFIG.PREFIX}resync `)) {
-        const targetName = trimmed.slice(`${CONFIG.PREFIX}resync `.length).trim();
-        if (!targetName) {
-          return message.reply(`Usage: \`${CONFIG.PREFIX}resync <folder-name>\``);
+      // %resync <folder | #channel | category | images/videos/pdfs | here> — force wipe & clean rebuild
+      if (trimmed === `${CONFIG.PREFIX}resync` || trimmed.startsWith(`${CONFIG.PREFIX}resync `)) {
+        const targetArg = trimmed.slice(`${CONFIG.PREFIX}resync`.length).trim();
+        if (!targetArg) {
+          return message.reply(
+            `Usage: \`${CONFIG.PREFIX}resync <folder-name | #channel | category-name | here>\``,
+          );
         }
         const statusMsg = await message.reply(
-          `🔄 Forcing clean rebuild for \`${targetName}\`...`,
+          `🔄 Looking up rebuild target \`${targetArg}\`...`,
         );
         try {
-          const group = await resolveFolderGroupByName(drive, targetName, null);
-          if (!group.folderIds.length) {
+          const resolved = await resolveSyncTargets(
+            drive,
+            message.guild,
+            targetArg,
+            message.channel,
+          );
+          if (resolved.groups.length === 0) {
             return safeEdit(
               statusMsg,
-              `❌ No Google Drive folder found matching \`${targetName}\`.`,
+              `❌ No Google Drive folder, channel, or category found matching \`${targetArg}\`.`,
             );
           }
-          enqueueUnique(
-            cleanerQueue,
-            {
-              type: "VERIFY_CHANNEL",
-              data: {
-                guildId: message.guild.id,
-                folderGroup: group,
-                forceRebuild: true,
+          for (const group of resolved.groups) {
+            enqueueUnique(
+              cleanerQueue,
+              {
+                type: "VERIFY_CHANNEL",
+                data: {
+                  guildId: message.guild.id,
+                  folderGroup: group,
+                  forceRebuild: true,
+                },
               },
-            },
-            `FORCE_VERIFY:${message.guild.id}:${group.channelName}`,
-          );
+              `FORCE_VERIFY:${message.guild.id}:${group.channelName}`,
+            );
+          }
+          const preview = resolved.groups
+            .slice(0, 8)
+            .map((g) => `\`#${g.channelName}\``)
+            .join(", ");
+          const extra =
+            resolved.groups.length > 8
+              ? ` +${resolved.groups.length - 8} more`
+              : "";
           await safeEdit(
             statusMsg,
-            `✅ Queued full rebuild for **#${group.channelName}**.`,
+            `✅ Queued full clean rebuild for ${resolved.label} (**${resolved.groups.length}** channel(s): ${preview}${extra}).`,
           );
         } catch (err) {
-          await safeEdit(statusMsg, `❌ Resync failed: ${err.message}`);
+          await safeEdit(statusMsg, `❌ Resync failed: \`${err.message}\``);
         }
         return;
       }
