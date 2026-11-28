@@ -5,8 +5,15 @@ const path = require("path");
 const readline = require("readline");
 const crypto = require("crypto");
 const { Readable } = require("stream");
+const { spawn } = require("child_process");
 
-const { Client, GatewayIntentBits, ChannelType } = require("discord.js");
+const {
+  Client,
+  GatewayIntentBits,
+  ChannelType,
+  EmbedBuilder,
+  AttachmentBuilder,
+} = require("discord.js");
 const { google } = require("googleapis");
 const express = require("express");
 const cors = require("cors");
@@ -48,6 +55,7 @@ const CONFIG = {
   MAX_CHANNELS_PER_CATEGORY: 48,
   CATEGORY_PREFIX: "Google Drive Sync",
   UPLOAD_CHANNEL_NAME: "uploads",
+  SEARCH_CHANNEL_NAME: "search",
   DEFAULT_UPLOAD_FOLDER: "random",
   MAX_BOT_TOKENS: 30,
 };
@@ -975,6 +983,518 @@ async function uploadDriveFilesToChannel(worker, channel, filesToUpload, drive) 
 }
 
 // ============================================================
+// VISUAL PHOTO SEARCH & PERSON RECOGNITION ENGINE (#search)
+// ============================================================
+const PHOTO_INDEX_FILE = path.join(__dirname, "photo-search-index.json");
+let photoSearchIndex = { files: {}, lastIndexedAt: 0 };
+let indexingInFlight = null;
+
+try {
+  if (fs.existsSync(PHOTO_INDEX_FILE)) {
+    const parsed = JSON.parse(fs.readFileSync(PHOTO_INDEX_FILE, "utf8"));
+    if (parsed && typeof parsed.files === "object") {
+      photoSearchIndex = parsed;
+    }
+  }
+} catch {
+  photoSearchIndex = { files: {}, lastIndexedAt: 0 };
+}
+
+function savePhotoSearchIndex() {
+  try {
+    const tmp = `${PHOTO_INDEX_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(photoSearchIndex));
+    fs.renameSync(tmp, PHOTO_INDEX_FILE);
+  } catch (err) {
+    console.error("⚠️ Failed saving photo-search-index.json:", err.message);
+  }
+}
+
+function decodeImageToRgbGrid(imageBuffer, width = 9, height = 8) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn("ffmpeg", [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-i",
+      "pipe:0",
+      "-frames:v",
+      "1",
+      "-vf",
+      `scale=${width}:${height}:flags=area`,
+      "-f",
+      "rawvideo",
+      "-pix_fmt",
+      "rgb24",
+      "pipe:1",
+    ]);
+
+    const chunks = [];
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        proc.kill("SIGKILL");
+        reject(new Error("ffmpeg fingerprint decode timeout"));
+      }
+    }, 10000);
+
+    proc.stdout.on("data", (c) => chunks.push(c));
+    proc.on("error", (err) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
+    proc.on("close", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const raw = Buffer.concat(chunks);
+      const expected = width * height * 3;
+      if (code !== 0 || raw.length < expected) {
+        return reject(new Error(`ffmpeg decode failed (code ${code}, bytes ${raw.length})`));
+      }
+      resolve(raw.subarray(0, expected));
+    });
+
+    proc.stdin.on("error", () => {});
+    proc.stdin.end(imageBuffer);
+  });
+}
+
+async function extractVisualFingerprint(imageBuffer) {
+  const W = 9;
+  const H = 8;
+  const rgb = await decodeImageToRgbGrid(imageBuffer, W, H);
+
+  // 1. Grayscale luminances for 64-bit dHash (9x8) & 64-bit aHash (8x8)
+  const gray = new Float32Array(W * H);
+  const hist = new Array(24).fill(0); // 8 bins each for R, G, B
+  const rgbVec = [];
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) * 3;
+      const r = rgb[idx];
+      const g = rgb[idx + 1];
+      const b = rgb[idx + 2];
+      gray[y * W + x] = 0.299 * r + 0.587 * g + 0.114 * b;
+
+      if (x < 8) {
+        hist[Math.min(7, r >> 5)] += 1;
+        hist[8 + Math.min(7, g >> 5)] += 1;
+        hist[16 + Math.min(7, b >> 5)] += 1;
+        // Compact quantized RGB vector (0..255) for spatial cosine similarity
+        rgbVec.push(r, g, b);
+      }
+    }
+  }
+
+  // 64-bit dHash hex (16 hex chars)
+  let dBits = "";
+  let sumGray = 0;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < 8; x++) {
+      const left = gray[y * W + x];
+      const right = gray[y * W + x + 1];
+      dBits += left > right ? "1" : "0";
+      sumGray += left;
+    }
+  }
+  const meanGray = sumGray / 64;
+  let aBits = "";
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < 8; x++) {
+      aBits += gray[y * W + x] >= meanGray ? "1" : "0";
+    }
+  }
+
+  const bitsToHex = (bits) => {
+    let hex = "";
+    for (let i = 0; i < bits.length; i += 4) {
+      hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    }
+    return hex;
+  };
+
+  // Normalize histogram to sum = 3 (1 per channel)
+  const normHist = hist.map((v) => Math.round((v / 64) * 1000) / 1000);
+
+  return {
+    dhash: bitsToHex(dBits),
+    ahash: bitsToHex(aBits),
+    rgbVec,
+    hist: normHist,
+  };
+}
+
+function hammingSimilarityHex(hexA, hexB) {
+  if (!hexA || !hexB || hexA.length !== hexB.length) return 0;
+  let diff = 0;
+  const totalBits = hexA.length * 4;
+  for (let i = 0; i < hexA.length; i++) {
+    let xor = parseInt(hexA[i], 16) ^ parseInt(hexB[i], 16);
+    while (xor) {
+      diff += xor & 1;
+      xor >>= 1;
+    }
+  }
+  return 1 - diff / totalBits;
+}
+
+function cosineSimilarity(vecA, vecB) {
+  if (!vecA || !vecB || vecA.length !== vecB.length) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < vecA.length; i++) {
+    dot += vecA[i] * vecB[i];
+    normA += vecA[i] * vecA[i];
+    normB += vecB[i] * vecB[i];
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom > 0 ? dot / denom : 0;
+}
+
+function histogramSimilarity(hA, hB) {
+  if (!hA || !hB || hA.length !== hB.length) return 0;
+  let inter = 0;
+  for (let i = 0; i < hA.length; i++) {
+    inter += Math.min(hA[i], hB[i]);
+  }
+  return Math.min(1, inter / 3);
+}
+
+function computeVisualSimilarity(fpA, fpB) {
+  const dSim = hammingSimilarityHex(fpA.dhash, fpB.dhash);
+  const aSim = hammingSimilarityHex(fpA.ahash, fpB.ahash);
+  const rgbSim = cosineSimilarity(fpA.rgbVec, fpB.rgbVec);
+  const hSim = histogramSimilarity(fpA.hist, fpB.hist);
+  return 0.45 * dSim + 0.15 * aSim + 0.25 * rgbSim + 0.15 * hSim;
+}
+
+async function fetchDriveImageThumbBuffer(drive, file) {
+  if (file.thumbnailLink) {
+    try {
+      // Request clean 256px thumbnail for super fast indexing
+      const thumbUrl = file.thumbnailLink.replace(/=s\d+$/, "=s256");
+      const res = await fetch(thumbUrl, { signal: AbortSignal.timeout(15000) });
+      if (res.ok) {
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.length > 200) return buf;
+      }
+    } catch {
+      // Fall back to Drive media download
+    }
+  }
+  return downloadDriveFileBuffer(drive, file);
+}
+
+async function ensurePhotoSearchIndex(drive, { forceRefresh = false, onProgress = null } = {}) {
+  if (indexingInFlight) return indexingInFlight;
+
+  const indexAgeMs = Date.now() - (photoSearchIndex.lastIndexedAt || 0);
+  if (
+    !forceRefresh &&
+    Object.keys(photoSearchIndex.files).length > 0 &&
+    indexAgeMs < 10 * 60 * 1000
+  ) {
+    return photoSearchIndex;
+  }
+
+  indexingInFlight = (async () => {
+    const folders = await getAllSubfolders(drive, process.env.IMAGE_FOLDER_ID);
+    const activeIds = new Set();
+    const toIndex = [];
+
+    await mapWithConcurrency(folders, CONFIG.DRIVE_CONCURRENCY, async (folder) => {
+      const files = await listDriveFiles(drive, {
+        q: `'${escapeDriveQuery(folder.id)}' in parents and mimeType contains 'image/' and trashed=false`,
+        fields: "nextPageToken, files(id, name, md5Checksum, thumbnailLink, webViewLink)",
+      });
+
+      for (const file of files) {
+        activeIds.add(file.id);
+        const existing = photoSearchIndex.files[file.id];
+        if (
+          !existing ||
+          existing.folderId !== folder.id ||
+          existing.personName !== folder.name ||
+          !existing.fp?.dhash
+        ) {
+          toIndex.push({ file, folder });
+        } else {
+          // Keep links fresh
+          existing.webViewLink = file.webViewLink || existing.webViewLink;
+          existing.thumbnailLink = file.thumbnailLink || existing.thumbnailLink;
+        }
+      }
+    });
+
+    // Prune deleted files from index
+    for (const id of Object.keys(photoSearchIndex.files)) {
+      if (!activeIds.has(id)) {
+        delete photoSearchIndex.files[id];
+      }
+    }
+
+    if (toIndex.length > 0) {
+      if (onProgress) {
+        await onProgress(
+          `🔍 Indexing **${toIndex.length}** new photo(s) across **${folders.length}** person folder(s)...`,
+        );
+      }
+
+      let done = 0;
+      await mapWithConcurrency(toIndex, CONFIG.DRIVE_CONCURRENCY, async ({ file, folder }) => {
+        try {
+          const buf = await fetchDriveImageThumbBuffer(drive, file);
+          const fp = await extractVisualFingerprint(buf);
+          photoSearchIndex.files[file.id] = {
+            id: file.id,
+            name: file.name,
+            folderId: folder.id,
+            personName: folder.name,
+            channelName: channelNameConverter(folder.name),
+            md5: file.md5Checksum || null,
+            webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
+            thumbnailLink: file.thumbnailLink || null,
+            fp,
+          };
+        } catch (err) {
+          console.warn(`⚠️ Could not fingerprint ${file.name}:`, err.message);
+        } finally {
+          done++;
+          if (onProgress && done % 30 === 0) {
+            await onProgress(
+              `🔍 Indexing photos: **${done}/${toIndex.length}** completed...`,
+            );
+          }
+        }
+      });
+    }
+
+    photoSearchIndex.lastIndexedAt = Date.now();
+    savePhotoSearchIndex();
+    return photoSearchIndex;
+  })().finally(() => {
+    indexingInFlight = null;
+  });
+
+  return indexingInFlight;
+}
+
+async function ensureSearchChannel(guild) {
+  if (!guild || guild.id !== CONFIG.ALLOWED_GUILD_ID) return null;
+  const existing = guild.channels.cache.find(
+    (c) =>
+      c.type === ChannelType.GuildText &&
+      c.name.toLowerCase() === CONFIG.SEARCH_CHANNEL_NAME,
+  );
+  if (existing) return existing;
+
+  try {
+    const ch = await guild.channels.create({
+      name: CONFIG.SEARCH_CHANNEL_NAME,
+      type: ChannelType.GuildText,
+      topic:
+        "🔍 Upload any photo here to search similar photos across your Google Drive folders and identify the person!",
+    });
+    await ch
+      .send(
+        `🔍 **Photo & Person Search Channel Ready!**\n` +
+          `• **Upload any photo** here to search across all your Google Drive folders and find **who the person is** + similar photos.\n` +
+          `• Optional: type a specific folder name with your photo to search only inside that folder.\n` +
+          `• Run \`${CONFIG.PREFIX}reindex\` anytime to refresh the visual search index.`,
+      )
+      .catch(() => {});
+    console.log(`✅ Created #${CONFIG.SEARCH_CHANNEL_NAME} channel in ${guild.name}`);
+    return ch;
+  } catch (err) {
+    console.error("❌ Could not create #search channel:", err.message);
+    return null;
+  }
+}
+
+async function handlePhotoSearchMessage(message, drive) {
+  const imageAttachment = message.attachments.find((a) => {
+    const ct = (a.contentType || "").toLowerCase();
+    const fn = (a.name || "").toLowerCase();
+    return ct.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|avif|tiff?)$/i.test(fn);
+  });
+  if (!imageAttachment) {
+    return message.reply(
+      "⚠️ Please upload an **image/photo** in `#search` to identify the person and find similar photos.",
+    );
+  }
+
+  const filterText = message.content.trim().toLowerCase();
+  const statusMsg = await message.reply(
+    "🔍 Analyzing uploaded photo and searching your Google Drive folders...",
+  );
+
+  try {
+    // 1. Download uploaded photo + ensure visual index is ready in parallel
+    const [queryBuf] = await Promise.all([
+      withRetry(async () => {
+        const res = await fetch(imageAttachment.url, {
+          signal: AbortSignal.timeout(CONFIG.DOWNLOAD_TIMEOUT_MS),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return Buffer.from(await res.arrayBuffer());
+      }, "download search query photo"),
+      ensurePhotoSearchIndex(drive, {
+        onProgress: (txt) => safeEdit(statusMsg, txt),
+      }),
+    ]);
+
+    const queryMd5 = crypto.createHash("md5").update(queryBuf).digest("hex");
+    const queryFp = await extractVisualFingerprint(queryBuf);
+
+    let candidates = Object.values(photoSearchIndex.files);
+    if (filterText) {
+      const narrowed = candidates.filter(
+        (c) =>
+          c.personName.toLowerCase().includes(filterText) ||
+          c.channelName.includes(channelNameConverter(filterText)),
+      );
+      if (narrowed.length > 0) candidates = narrowed;
+    }
+
+    if (candidates.length === 0) {
+      return safeEdit(
+        statusMsg,
+        "⚠️ No indexed photos found in your Google Drive `IMAGE_FOLDER_ID` yet. Upload photos to Drive or run `%reindex`.",
+      );
+    }
+
+    // 2. Score every candidate photo (Exact MD5 = 100%, else multi-metric visual similarity)
+    const scored = candidates.map((entry) => {
+      const isExact = Boolean(entry.md5 && entry.md5 === queryMd5);
+      const score = isExact ? 1.0 : computeVisualSimilarity(queryFp, entry.fp);
+      return { ...entry, isExact, score };
+    });
+
+    scored.sort((a, b) => b.score - a.score);
+
+    // 3. Group scores by Person (Folder Name)
+    const personMap = new Map();
+    for (const item of scored) {
+      if (!personMap.has(item.personName)) {
+        personMap.set(item.personName, {
+          personName: item.personName,
+          channelName: item.channelName,
+          bestScore: item.score,
+          hasExact: item.isExact,
+          matches: [],
+        });
+      }
+      const p = personMap.get(item.personName);
+      p.matches.push(item);
+      if (item.score > p.bestScore) p.bestScore = item.score;
+      if (item.isExact) p.hasExact = true;
+    }
+
+    const rankedPersons = Array.from(personMap.values())
+      .map((p) => {
+        const top3 = p.matches.slice(0, 3);
+        const avgTop3 =
+          top3.reduce((acc, m) => acc + m.score, 0) / top3.length;
+        // Blend best single photo match (75%) + folder consistency top-3 avg (25%)
+        const combined = p.hasExact ? 1.0 : 0.75 * p.bestScore + 0.25 * avgTop3;
+        return { ...p, combined };
+      })
+      .sort((a, b) => b.combined - a.combined);
+
+    const bestPerson = rankedPersons[0];
+    const topMatch = scored[0];
+    const bestPct = Math.round(bestPerson.bestScore * 100);
+
+    const confidenceLabel = bestPerson.hasExact
+      ? "🟢 100% Exact Photo Match"
+      : bestPct >= 86
+        ? "🟢 High Visual Match"
+        : bestPct >= 74
+          ? "🟡 Likely Similar Match"
+          : "🟠 Closest Possible Match";
+
+    const matchedChannel = findSyncChannel(message.guild, bestPerson.channelName);
+
+    const topPersonsText = rankedPersons
+      .slice(0, 3)
+      .map((p, i) => {
+        const ch = findSyncChannel(message.guild, p.channelName);
+        const chTag = ch ? ` (${ch})` : "";
+        return `**${i + 1}. ${p.personName}**${chTag} — **${Math.round(p.bestScore * 100)}%** (${p.matches.length} photo(s) scanned)`;
+      })
+      .join("\n");
+
+    const topPhotosText = scored
+      .slice(0, 5)
+      .map(
+        (m, i) =>
+          `${i + 1}. **[${m.personName}]** [\`${m.name}\`](${m.webViewLink}) — **${Math.round(m.score * 100)}%**${m.isExact ? " *(Exact)*" : ""}`,
+      )
+      .join("\n");
+
+    // Fetch thumbnail of #1 matched photo to display side-by-side inside the embed
+    const filesToAttach = [];
+    let thumbAttachmentName = null;
+    try {
+      const matchThumbBuf = await fetchDriveImageThumbBuffer(drive, topMatch);
+      thumbAttachmentName = "closest_match.jpg";
+      filesToAttach.push(
+        new AttachmentBuilder(matchThumbBuf, { name: thumbAttachmentName }),
+      );
+    } catch {}
+
+    const embed = new EmbedBuilder()
+      .setColor(bestPct >= 80 ? 0x00e5ff : 0xff1e4b)
+      .setTitle(`👤 Person Found: ${bestPerson.personName}`)
+      .setDescription(
+        `${confidenceLabel}\n` +
+          `📁 **Folder / Person:** **${bestPerson.personName}**` +
+          (matchedChannel ? ` • ${matchedChannel}` : "") +
+          `\n🔎 Scanned **${candidates.length}** photos across **${personMap.size}** folder(s).`,
+      )
+      .addFields(
+        {
+          name: "🏆 Top Matching Persons",
+          value: topPersonsText.slice(0, 1024),
+          inline: false,
+        },
+        {
+          name: "🖼️ Top Similar Photos in Google Drive",
+          value: topPhotosText.slice(0, 1024),
+          inline: false,
+        },
+      )
+      .setFooter({
+        text: `Requested by ${message.author.tag} • Use %reindex to refresh index`,
+      })
+      .setTimestamp();
+
+    if (thumbAttachmentName) {
+      embed.setThumbnail(`attachment://${thumbAttachmentName}`);
+    }
+
+    await statusMsg.edit({
+      content: null,
+      embeds: [embed],
+      files: filesToAttach,
+    });
+  } catch (err) {
+    console.error("❌ Photo search error:", err);
+    await safeEdit(
+      statusMsg,
+      `❌ Photo search failed: \`${err.message || "Unknown error"}\``,
+    );
+  }
+}
+
+// ============================================================
 // TASK HANDLERS
 // ============================================================
 async function handleRebuildRequired(worker, task, drive) {
@@ -1066,7 +1586,11 @@ async function handleCleanupStructure(worker, task) {
   }
 
   for (const [name, duplicateChans] of channelNameMap.entries()) {
-    if (duplicateChans.length <= 1 || name === CONFIG.UPLOAD_CHANNEL_NAME) {
+    if (
+      duplicateChans.length <= 1 ||
+      name === CONFIG.UPLOAD_CHANNEL_NAME ||
+      name === CONFIG.SEARCH_CHANNEL_NAME
+    ) {
       continue;
     }
 
@@ -1412,6 +1936,15 @@ async function handleUpload(worker, task, drive) {
           exp: Date.now() + 10 * 60 * 1000,
         });
 
+        // Keep #search visual index in sync when an image moves to a new person folder
+        if (photoSearchIndex.files[duplicateFile.id]) {
+          photoSearchIndex.files[duplicateFile.id].folderId = targetFolderId;
+          photoSearchIndex.files[duplicateFile.id].personName = requestedFolderName;
+          photoSearchIndex.files[duplicateFile.id].channelName =
+            channelNameConverter(requestedFolderName);
+          savePhotoSearchIndex();
+        }
+
         let oldFolderName = "unknown";
         try {
           const oldFolderMeta = await drive.files.get({
@@ -1465,6 +1998,26 @@ async function handleUpload(worker, task, drive) {
       parents: [targetFolderId],
       exp: Date.now() + 10 * 60 * 1000,
     });
+
+    // Auto-index new image directly from RAM for instant #search matching!
+    if ((contentType || "").toLowerCase().startsWith("image/")) {
+      extractVisualFingerprint(fileBuffer)
+        .then((fp) => {
+          photoSearchIndex.files[file.data.id] = {
+            id: file.data.id,
+            name: file.data.name,
+            folderId: targetFolderId,
+            personName: requestedFolderName,
+            channelName: channelNameConverter(requestedFolderName),
+            md5: incomingFileHash,
+            webViewLink: file.data.webViewLink,
+            thumbnailLink: null,
+            fp,
+          };
+          savePhotoSearchIndex();
+        })
+        .catch(() => {});
+    }
 
     scheduleFolderRebuild(channel.guild.id, requestedFolderName, targetFolderId);
 
@@ -1726,6 +2279,12 @@ async function start() {
       );
 
       if (client.botIndex === 0) {
+        // Automatically ensure the #search channel exists in your personal server
+        const personalGuild = client.guilds.cache.get(CONFIG.ALLOWED_GUILD_ID);
+        if (personalGuild) {
+          ensureSearchChannel(personalGuild).catch(() => {});
+        }
+
         intervals.push(
           setInterval(() => {
             console.log(
@@ -1759,22 +2318,46 @@ async function start() {
 
       const trimmed = message.content.trim();
 
-      // %status command — inspect live worker pool & queues
+      // %status command — inspect live worker pool, queues & search index
       if (trimmed === `${CONFIG.PREFIX}status`) {
         const ready = clients.filter((c) => c.isReady()).length;
         const busy = clients.filter((c) => c.isBusy).length;
+        const indexedCount = Object.keys(photoSearchIndex.files).length;
         return message.reply(
           `⚡ **PhotoUpload Speed Status**\n` +
             `• Bots Online: **${ready}/${clients.length}** (${busy} busy)\n` +
             `• Queues: Commander **${commanderQueue.length}** · Cleaner **${cleanerQueue.length}** · Worker **${workerQueue.length}**\n` +
-            `• Active Folder Syncs: **${activeSyncs.size}** · MD5 Cache: **${md5Cache.size}** entries`,
+            `• Active Folder Syncs: **${activeSyncs.size}** · MD5 Cache: **${md5Cache.size}**\n` +
+            `• \`#${CONFIG.SEARCH_CHANNEL_NAME}\` Visual Index: **${indexedCount}** photo(s)`,
         );
       }
 
-      // %sync command — fast incremental delta sync (no unnecessary channel wipes!)
-      if (trimmed === `${CONFIG.PREFIX}sync`) {
+      // %reindex command — force refresh of #search photo recognition index
+      if (trimmed === `${CONFIG.PREFIX}reindex`) {
         const statusMsg = await message.reply(
-          "⚡ Starting fast delta sync (only missing files will be uploaded)...",
+          "🔍 Refreshing `#search` visual photo index across all Google Drive folders...",
+        );
+        try {
+          await ensurePhotoSearchIndex(drive, {
+            forceRefresh: true,
+            onProgress: (txt) => safeEdit(statusMsg, txt),
+          });
+          const total = Object.keys(photoSearchIndex.files).length;
+          await safeEdit(
+            statusMsg,
+            `✅ Visual photo search index updated! **${total}** photo(s) ready for instant matching in \`#${CONFIG.SEARCH_CHANNEL_NAME}\`.`,
+          );
+        } catch (err) {
+          await safeEdit(statusMsg, `❌ Reindex failed: \`${err.message}\``);
+        }
+        return;
+      }
+
+      // %sync command — smart sync (only deletes & rebuilds channels with genuinely new non-duplicate files)
+      if (trimmed === `${CONFIG.PREFIX}sync`) {
+        ensureSearchChannel(message.guild).catch(() => {});
+        const statusMsg = await message.reply(
+          "⚡ Starting smart sync (only folders with new non-duplicate files will rebuild)...",
         );
         try {
           const count = await queueSyncForGuilds(drive, [message.guild.id], {
@@ -1782,7 +2365,7 @@ async function start() {
           });
           await safeEdit(
             statusMsg,
-            `✅ **${count} Fast Delta Sync Task(s)** queued! Missing files will sync in parallel without wiping clean channels.`,
+            `✅ **${count} Smart Sync Task(s)** queued! Channels with all files already present will NOT be wiped.`,
           );
         } catch (err) {
           console.error("❌ %sync failed:", err.message);
@@ -1835,9 +2418,15 @@ async function start() {
 
       if (message.attachments.size === 0) return;
 
+      // #search channel → identify person & similar photos across Google Drive folders!
+      if (message.channel.name.toLowerCase() === CONFIG.SEARCH_CHANNEL_NAME) {
+        await handlePhotoSearchMessage(message, drive);
+        return;
+      }
+
       if (message.channel.name !== CONFIG.UPLOAD_CHANNEL_NAME) {
         await message.reply(
-          `⚠️ Please upload files in the \`#${CONFIG.UPLOAD_CHANNEL_NAME}\` channel only.`,
+          `⚠️ Upload files in \`#${CONFIG.UPLOAD_CHANNEL_NAME}\` or search photos in \`#${CONFIG.SEARCH_CHANNEL_NAME}\`.`,
         );
         return;
       }
