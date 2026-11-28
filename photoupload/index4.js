@@ -56,6 +56,8 @@ const CONFIG = {
   CATEGORY_PREFIX: "Google Drive Sync",
   UPLOAD_CHANNEL_NAME: "uploads",
   SEARCH_CHANNEL_NAME: "search",
+  EXACT_VISUAL_THRESHOLD: 0.97,
+  EXACT_DHASH_THRESHOLD: 0.95,
   DEFAULT_UPLOAD_FOLDER: "random",
   MAX_BOT_TOKENS: 30,
 };
@@ -1175,25 +1177,47 @@ function computeVisualSimilarity(fpA, fpB) {
   return 0.45 * dSim + 0.15 * aSim + 0.25 * rgbSim + 0.15 * hSim;
 }
 
-async function fetchDriveImageThumbBuffer(drive, file) {
+function isExactVisualMatch(fpA, fpB, score) {
+  if (!fpA || !fpB || score < CONFIG.EXACT_VISUAL_THRESHOLD) return false;
+  return hammingSimilarityHex(fpA.dhash, fpB.dhash) >= CONFIG.EXACT_DHASH_THRESHOLD;
+}
+
+async function fetchDriveImageThumbBuffer(drive, file, abortSignal = null) {
+  if (abortSignal?.aborted) {
+    throw new Error("aborted");
+  }
   if (file.thumbnailLink) {
     try {
       // Request clean 256px thumbnail for super fast indexing
       const thumbUrl = file.thumbnailLink.replace(/=s\d+$/, "=s256");
-      const res = await fetch(thumbUrl, { signal: AbortSignal.timeout(15000) });
+      const timeoutSig = AbortSignal.timeout(15000);
+      const signal = abortSignal
+        ? AbortSignal.any([timeoutSig, abortSignal])
+        : timeoutSig;
+      const res = await fetch(thumbUrl, { signal });
       if (res.ok) {
         const buf = Buffer.from(await res.arrayBuffer());
         if (buf.length > 200) return buf;
       }
     } catch {
+      if (abortSignal?.aborted) throw new Error("aborted");
       // Fall back to Drive media download
     }
   }
+  if (abortSignal?.aborted) throw new Error("aborted");
   return downloadDriveFileBuffer(drive, file);
 }
 
-async function ensurePhotoSearchIndex(drive, { forceRefresh = false, onProgress = null } = {}) {
-  if (indexingInFlight) return indexingInFlight;
+async function ensurePhotoSearchIndex(
+  drive,
+  { forceRefresh = false, onProgress = null, earlyMatch = null } = {},
+) {
+  if (indexingInFlight) {
+    await indexingInFlight;
+    if (!earlyMatch) {
+      return { index: photoSearchIndex, earlyHit: null, stoppedEarly: false, checkedCount: 0, totalQueued: 0 };
+    }
+  }
 
   const indexAgeMs = Date.now() - (photoSearchIndex.lastIndexedAt || 0);
   if (
@@ -1201,22 +1225,62 @@ async function ensurePhotoSearchIndex(drive, { forceRefresh = false, onProgress 
     Object.keys(photoSearchIndex.files).length > 0 &&
     indexAgeMs < 10 * 60 * 1000
   ) {
-    return photoSearchIndex;
+    return { index: photoSearchIndex, earlyHit: null, stoppedEarly: false, checkedCount: 0, totalQueued: 0 };
   }
 
+  let earlyHit = null;
+  let checkedCount = 0;
+  let totalQueued = 0;
+
   indexingInFlight = (async () => {
-    const folders = await getAllSubfolders(drive, process.env.IMAGE_FOLDER_ID);
+    let folders = await getAllSubfolders(drive, process.env.IMAGE_FOLDER_ID);
+    const filterText = earlyMatch?.filterText || "";
+    if (filterText) {
+      const narrowedFolders = folders.filter(
+        (f) =>
+          f.name.toLowerCase().includes(filterText) ||
+          channelNameConverter(f.name).includes(channelNameConverter(filterText)),
+      );
+      if (narrowedFolders.length > 0) folders = narrowedFolders;
+    }
+
     const activeIds = new Set();
     const toIndex = [];
 
+    // Phase 1: List folders & immediately stop on exact MD5 match (zero thumbnail downloads needed!)
     await mapWithConcurrency(folders, CONFIG.DRIVE_CONCURRENCY, async (folder) => {
+      if (earlyHit) return;
+
       const files = await listDriveFiles(drive, {
         q: `'${escapeDriveQuery(folder.id)}' in parents and mimeType contains 'image/' and trashed=false`,
         fields: "nextPageToken, files(id, name, md5Checksum, thumbnailLink, webViewLink)",
       });
 
+      if (earlyHit) return;
+
       for (const file of files) {
+        if (earlyHit) break;
         activeIds.add(file.id);
+
+        // Instant exact MD5 hit directly from Google Drive metadata → STOP IMMEDIATELY!
+        if (earlyMatch?.md5 && file.md5Checksum && file.md5Checksum === earlyMatch.md5) {
+          checkedCount++;
+          const hitEntry = {
+            id: file.id,
+            name: file.name,
+            folderId: folder.id,
+            personName: folder.name,
+            channelName: channelNameConverter(folder.name),
+            md5: file.md5Checksum,
+            webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
+            thumbnailLink: file.thumbnailLink || null,
+            fp: photoSearchIndex.files[file.id]?.fp || earlyMatch.fp || null,
+          };
+          photoSearchIndex.files[file.id] = hitEntry;
+          earlyHit = { ...hitEntry, isExact: true, isExactVisual: false, score: 1.0 };
+          return;
+        }
+
         const existing = photoSearchIndex.files[file.id];
         if (
           !existing ||
@@ -1233,26 +1297,48 @@ async function ensurePhotoSearchIndex(drive, { forceRefresh = false, onProgress 
       }
     });
 
-    // Prune deleted files from index
-    for (const id of Object.keys(photoSearchIndex.files)) {
-      if (!activeIds.has(id)) {
-        delete photoSearchIndex.files[id];
+    // If exact MD5 hit was already found during folder listing, stop immediately!
+    if (earlyHit) {
+      savePhotoSearchIndex();
+      return {
+        index: photoSearchIndex,
+        earlyHit,
+        stoppedEarly: true,
+        checkedCount,
+        totalQueued: toIndex.length,
+      };
+    }
+
+    // Only prune deleted files if we scanned all folders (not filtered)
+    if (!filterText) {
+      for (const id of Object.keys(photoSearchIndex.files)) {
+        if (!activeIds.has(id)) {
+          delete photoSearchIndex.files[id];
+        }
       }
     }
 
+    totalQueued = toIndex.length;
+
+    // Phase 2: Index uncached photos & STOP IMMEDIATELY mid-scan if exact match is found!
     if (toIndex.length > 0) {
       if (onProgress) {
         await onProgress(
-          `🔍 Indexing **${toIndex.length}** new photo(s) across **${folders.length}** person folder(s)...`,
+          `🔍 Scanning **${toIndex.length}** new photo(s) across **${folders.length}** person folder(s) (stops immediately on exact match)...`,
         );
       }
 
       let done = 0;
+      const earlyAbort = new AbortController();
       await mapWithConcurrency(toIndex, CONFIG.DRIVE_CONCURRENCY, async ({ file, folder }) => {
+        if (earlyHit) return;
         try {
-          const buf = await fetchDriveImageThumbBuffer(drive, file);
+          const buf = await fetchDriveImageThumbBuffer(drive, file, earlyAbort.signal);
+          if (earlyHit) return;
           const fp = await extractVisualFingerprint(buf);
-          photoSearchIndex.files[file.id] = {
+          if (earlyHit) return;
+
+          const entry = {
             id: file.id,
             name: file.name,
             folderId: folder.id,
@@ -1263,22 +1349,51 @@ async function ensurePhotoSearchIndex(drive, { forceRefresh = false, onProgress 
             thumbnailLink: file.thumbnailLink || null,
             fp,
           };
+          photoSearchIndex.files[file.id] = entry;
+          checkedCount++;
+
+          if (earlyMatch) {
+            const md5Match = Boolean(earlyMatch.md5 && entry.md5 && entry.md5 === earlyMatch.md5);
+            const score = md5Match ? 1.0 : computeVisualSimilarity(earlyMatch.fp, fp);
+            if (md5Match || isExactVisualMatch(earlyMatch.fp, fp, score)) {
+              earlyHit = {
+                ...entry,
+                isExact: md5Match,
+                isExactVisual: !md5Match,
+                score,
+              };
+              earlyAbort.abort();
+              return;
+            }
+          }
         } catch (err) {
-          console.warn(`⚠️ Could not fingerprint ${file.name}:`, err.message);
+          if (!earlyHit && !earlyAbort.signal.aborted) {
+            console.warn(`⚠️ Could not fingerprint ${file.name}:`, err.message);
+          }
         } finally {
           done++;
-          if (onProgress && done % 30 === 0) {
+          if (!earlyHit && onProgress && done % 30 === 0) {
             await onProgress(
-              `🔍 Indexing photos: **${done}/${toIndex.length}** completed...`,
+              `🔍 Scanning photos: **${done}/${toIndex.length}** checked (will stop immediately on exact match)...`,
             );
           }
         }
       });
     }
 
-    photoSearchIndex.lastIndexedAt = Date.now();
+    // Only mark full index fresh when scan completed without stopping early or filtering
+    if (!earlyHit && !filterText) {
+      photoSearchIndex.lastIndexedAt = Date.now();
+    }
     savePhotoSearchIndex();
-    return photoSearchIndex;
+
+    return {
+      index: photoSearchIndex,
+      earlyHit,
+      stoppedEarly: Boolean(earlyHit),
+      checkedCount,
+      totalQueued,
+    };
   })().finally(() => {
     indexingInFlight = null;
   });
@@ -1306,6 +1421,7 @@ async function ensureSearchChannel(guild) {
       .send(
         `🔍 **Photo & Person Search Channel Ready!**\n` +
           `• **Upload any photo** here to search across all your Google Drive folders and find **who the person is** + similar photos.\n` +
+          `• Stops **immediately** the moment an exact match is found!\n` +
           `• Optional: type a specific folder name with your photo to search only inside that folder.\n` +
           `• Run \`${CONFIG.PREFIX}reindex\` anytime to refresh the visual search index.`,
       )
@@ -1316,6 +1432,50 @@ async function ensureSearchChannel(guild) {
     console.error("❌ Could not create #search channel:", err.message);
     return null;
   }
+}
+
+async function replyWithExactMatch(statusMsg, message, drive, hit, stopNote) {
+  const matchedChannel = findSyncChannel(message.guild, hit.channelName);
+  const pct = Math.round((hit.score || 1) * 100);
+
+  const filesToAttach = [];
+  let thumbAttachmentName = null;
+  try {
+    const matchThumbBuf = await fetchDriveImageThumbBuffer(drive, hit);
+    thumbAttachmentName = "exact_match.jpg";
+    filesToAttach.push(
+      new AttachmentBuilder(matchThumbBuf, { name: thumbAttachmentName }),
+    );
+  } catch {}
+
+  const embed = new EmbedBuilder()
+    .setColor(0x00ff88)
+    .setTitle(`👤 Person Found: ${hit.personName}`)
+    .setDescription(
+      `${hit.isExact ? "🟢 **100% Exact Photo Match**" : `🟢 **${pct}% Exact Visual Match**`} *(Stopped Early ⚡)*\n` +
+        `📁 **Folder / Person:** **${hit.personName}**` +
+        (matchedChannel ? ` • ${matchedChannel}` : "") +
+        `\n⚡ ${stopNote}`,
+    )
+    .addFields({
+      name: "🖼️ Exact Matched Photo in Google Drive",
+      value: `**[${hit.personName}]** [\`${hit.name}\`](${hit.webViewLink}) — **${pct}%**`,
+      inline: false,
+    })
+    .setFooter({
+      text: `Requested by ${message.author.tag} • Stopped immediately on exact match`,
+    })
+    .setTimestamp();
+
+  if (thumbAttachmentName) {
+    embed.setThumbnail(`attachment://${thumbAttachmentName}`);
+  }
+
+  await statusMsg.edit({
+    content: null,
+    embeds: [embed],
+    files: filesToAttach,
+  });
 }
 
 async function handlePhotoSearchMessage(message, drive) {
@@ -1332,37 +1492,81 @@ async function handlePhotoSearchMessage(message, drive) {
 
   const filterText = message.content.trim().toLowerCase();
   const statusMsg = await message.reply(
-    "🔍 Analyzing uploaded photo and searching your Google Drive folders...",
+    "🔍 Analyzing uploaded photo and searching (will stop immediately if exact match is found)...",
   );
 
   try {
-    // 1. Download uploaded photo + ensure visual index is ready in parallel
-    const [queryBuf] = await Promise.all([
-      withRetry(async () => {
-        const res = await fetch(imageAttachment.url, {
-          signal: AbortSignal.timeout(CONFIG.DOWNLOAD_TIMEOUT_MS),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return Buffer.from(await res.arrayBuffer());
-      }, "download search query photo"),
-      ensurePhotoSearchIndex(drive, {
-        onProgress: (txt) => safeEdit(statusMsg, txt),
-      }),
-    ]);
+    // 1. Download uploaded photo & extract fingerprint FIRST
+    const queryBuf = await withRetry(async () => {
+      const res = await fetch(imageAttachment.url, {
+        signal: AbortSignal.timeout(CONFIG.DOWNLOAD_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return Buffer.from(await res.arrayBuffer());
+    }, "download search query photo");
 
     const queryMd5 = crypto.createHash("md5").update(queryBuf).digest("hex");
     const queryFp = await extractVisualFingerprint(queryBuf);
 
-    let candidates = Object.values(photoSearchIndex.files);
-    if (filterText) {
-      const narrowed = candidates.filter(
+    const filterCandidates = (entries) => {
+      if (!filterText) return entries;
+      const narrowed = entries.filter(
         (c) =>
           c.personName.toLowerCase().includes(filterText) ||
           c.channelName.includes(channelNameConverter(filterText)),
       );
-      if (narrowed.length > 0) candidates = narrowed;
+      return narrowed.length > 0 ? narrowed : entries;
+    };
+
+    // 2. FAST EARLY-EXIT CHECK against already-indexed photos in RAM (zero Drive calls!)
+    const cachedCandidates = filterCandidates(Object.values(photoSearchIndex.files));
+    if (cachedCandidates.length > 0) {
+      // 2a. Instant exact MD5 match
+      for (let i = 0; i < cachedCandidates.length; i++) {
+        const entry = cachedCandidates[i];
+        if (entry.md5 && entry.md5 === queryMd5) {
+          return replyWithExactMatch(
+            statusMsg,
+            message,
+            drive,
+            { ...entry, isExact: true, isExactVisual: false, score: 1.0 },
+            `Found exact file match on photo **#${i + 1}/${cachedCandidates.length}** in cache — skipped remaining photos.`,
+          );
+        }
+      }
+
+      // 2b. Early-exit exact visual match (catches Discord/WhatsApp re-compressed copies!)
+      for (let i = 0; i < cachedCandidates.length; i++) {
+        const entry = cachedCandidates[i];
+        if (!entry.fp?.dhash) continue;
+        const score = computeVisualSimilarity(queryFp, entry.fp);
+        if (isExactVisualMatch(queryFp, entry.fp, score)) {
+          return replyWithExactMatch(
+            statusMsg,
+            message,
+            drive,
+            { ...entry, isExact: false, isExactVisual: true, score },
+            `Found exact visual match on photo **#${i + 1}/${cachedCandidates.length}** in cache — stopped immediately.`,
+          );
+        }
+      }
     }
 
+    // 3. Index/scan remaining Google Drive photos with MID-SCAN EARLY STOP!
+    const indexRes = await ensurePhotoSearchIndex(drive, {
+      earlyMatch: { md5: queryMd5, fp: queryFp, filterText },
+      onProgress: (txt) => safeEdit(statusMsg, txt),
+    });
+
+    if (indexRes?.earlyHit) {
+      const note =
+        indexRes.totalQueued > 0
+          ? `Stopped early after checking **${indexRes.checkedCount}/${indexRes.totalQueued}** new Drive photo(s).`
+          : `Found exact MD5 match directly in Google Drive metadata without downloading remaining photos.`;
+      return replyWithExactMatch(statusMsg, message, drive, indexRes.earlyHit, note);
+    }
+
+    const candidates = filterCandidates(Object.values(photoSearchIndex.files));
     if (candidates.length === 0) {
       return safeEdit(
         statusMsg,
@@ -1370,16 +1574,27 @@ async function handlePhotoSearchMessage(message, drive) {
       );
     }
 
-    // 2. Score every candidate photo (Exact MD5 = 100%, else multi-metric visual similarity)
-    const scored = candidates.map((entry) => {
+    // 4. Score candidates (still stopping immediately if an exact match appears!)
+    const scored = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const entry = candidates[i];
       const isExact = Boolean(entry.md5 && entry.md5 === queryMd5);
       const score = isExact ? 1.0 : computeVisualSimilarity(queryFp, entry.fp);
-      return { ...entry, isExact, score };
-    });
+      if (isExact || isExactVisualMatch(queryFp, entry.fp, score)) {
+        return replyWithExactMatch(
+          statusMsg,
+          message,
+          drive,
+          { ...entry, isExact, isExactVisual: !isExact, score },
+          `Stopped early on photo **#${i + 1}/${candidates.length}**.`,
+        );
+      }
+      scored.push({ ...entry, isExact: false, score });
+    }
 
     scored.sort((a, b) => b.score - a.score);
 
-    // 3. Group scores by Person (Folder Name)
+    // 5. Group scores by Person (Folder Name)
     const personMap = new Map();
     for (const item of scored) {
       if (!personMap.has(item.personName)) {
