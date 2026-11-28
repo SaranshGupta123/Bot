@@ -116,6 +116,69 @@ const pendingUploadDownloads = new Map(); // messageId -> remaining attachments
 const folderCreationLocks = new Map(); // `${parentFolderId}_${folderName}` -> Promise<string>
 const categoryCreationLocks = new Map(); // guildId -> Promise<CategoryChannel>
 const channelCreationLocks = new Map(); // `${guildId}:${safeName}` -> Promise<TextChannel>
+const pendingRebuildTimers = new Map(); // `${guildId}:${safeName}` -> Timeout
+
+// Persistent per-channel manifest of unique (non-duplicate MD5) files already synced
+const SYNC_STATE_FILE = path.join(__dirname, "channel-sync-state.json");
+let channelSyncState = {};
+try {
+  if (fs.existsSync(SYNC_STATE_FILE)) {
+    channelSyncState = JSON.parse(fs.readFileSync(SYNC_STATE_FILE, "utf8")) || {};
+  }
+} catch {
+  channelSyncState = {};
+}
+
+function saveChannelSyncState() {
+  try {
+    const tmp = `${SYNC_STATE_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(channelSyncState, null, 2));
+    fs.renameSync(tmp, SYNC_STATE_FILE);
+  } catch (err) {
+    console.error("⚠️ Failed saving channel-sync-state.json:", err.message);
+  }
+}
+
+function getFileUniqueKey(file) {
+  return file.md5Checksum ? `md5:${file.md5Checksum}` : `id:${file.id}`;
+}
+
+function dedupeDriveFilesByContent(files) {
+  const seenKeys = new Set();
+  const unique = [];
+  for (const f of files) {
+    const key = getFileUniqueKey(f);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    unique.push(f);
+  }
+  return unique;
+}
+
+function scheduleFolderRebuild(guildId, folderName, folderId) {
+  const safeName = channelNameConverter(folderName);
+  const timerKey = `${guildId}:${safeName}`;
+  if (pendingRebuildTimers.has(timerKey)) {
+    clearTimeout(pendingRebuildTimers.get(timerKey));
+  }
+  // Debounce 3.5s so multi-file uploads in #uploads trigger ONLY ONE clean rebuild
+  const timer = setTimeout(() => {
+    pendingRebuildTimers.delete(timerKey);
+    enqueueUnique(
+      cleanerQueue,
+      {
+        type: "VERIFY_CHANNEL",
+        data: {
+          guildId,
+          folder: { id: folderId, name: folderName },
+          forceRebuild: true,
+        },
+      },
+      `VERIFY_NEW:${guildId}:${safeName}`,
+    );
+  }, 3500);
+  pendingRebuildTimers.set(timerKey, timer);
+}
 
 // Fast in-memory caches to eliminate repetitive Drive API scans
 const folderIdCache = new Map(); // `${parentId}:${nameLower}` -> { id, exp }
@@ -388,7 +451,7 @@ async function getAllSubfolders(drive, parentId, extraFields = "modifiedTime") {
 async function getMediaFilesInFolders(
   drive,
   folderIds,
-  fields = "id, name, size, webViewLink",
+  fields = "id, name, size, md5Checksum, webViewLink",
 ) {
   const lists = await mapWithConcurrency(
     folderIds,
@@ -775,86 +838,33 @@ async function getOrCreateSyncChannel(guild, safeName, displayFolderName) {
 }
 
 // ============================================================
-// FAST DELTA CHANNEL SCANNER (NO UNNECESSARY FULL CHANNEL WIPES!)
+// ACCURATE CHANNEL MEDIA COUNTER (FOR FIRST-RUN BOOTSTRAP)
 // ============================================================
-async function scanChannelDelta(channel, allFiles) {
+async function countSyncedMediaInChannel(channel) {
   try {
-    const expectedNameCounts = new Map();
-    const expectedDriveIds = new Set();
-    for (const f of allFiles) {
-      const safeName = normalizeFileName(f.name);
-      expectedNameCounts.set(safeName, (expectedNameCounts.get(safeName) || 0) + 1);
-      expectedDriveIds.add(f.id);
-    }
-
-    const foundNameCounts = new Map();
-    const foundDriveLinks = new Set();
-    let hasOrphansOrDuplicates = false;
+    let total = 0;
     let lastId;
-
     while (true) {
       const options = { limit: 100 };
       if (lastId) options.before = lastId;
-
       const messages = await withRetry(
         () => channel.messages.fetch(options),
-        `fetch messages #${channel.name}`,
+        `count messages #${channel.name}`,
       );
       if (messages.size === 0) break;
       lastId = messages.lastKey();
-
       for (const [, msg] of messages) {
         if (!msg.author.bot) continue;
-
-        for (const [, attachment] of msg.attachments) {
-          const safeName = normalizeFileName(attachment.name);
-          const expectedCount = expectedNameCounts.get(safeName) || 0;
-          const nextCount = (foundNameCounts.get(safeName) || 0) + 1;
-          if (expectedCount === 0 || nextCount > expectedCount) {
-            hasOrphansOrDuplicates = true;
-          }
-          foundNameCounts.set(safeName, nextCount);
-        }
-
-        const driveLinkMatch = msg.content.match(
-          /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/,
-        );
-        if (driveLinkMatch) {
-          const driveId = driveLinkMatch[1];
-          if (!expectedDriveIds.has(driveId) || foundDriveLinks.has(driveId)) {
-            hasOrphansOrDuplicates = true;
-          }
-          foundDriveLinks.add(driveId);
+        total += msg.attachments.size;
+        if (/drive\.google\.com\/file\/d\/[a-zA-Z0-9_-]+/.test(msg.content)) {
+          total += 1;
         }
       }
     }
-
-    // Determine exact missing files so we ONLY upload what's missing!
-    const remainingFoundCounts = new Map(foundNameCounts);
-    const missingFiles = [];
-
-    for (const file of allFiles) {
-      if (foundDriveLinks.has(file.id)) continue;
-      const safeName = normalizeFileName(file.name);
-      const count = remainingFoundCounts.get(safeName) || 0;
-      if (count > 0) {
-        remainingFoundCounts.set(safeName, count - 1);
-      } else {
-        missingFiles.push(file);
-      }
-    }
-
-    return {
-      errored: false,
-      hasOrphansOrDuplicates,
-      missingFiles,
-    };
-  } catch (error) {
-    console.error(
-      `⚠️ Failed delta scan for #${channel.name} (skipping):`,
-      error.message,
-    );
-    return { errored: true, hasOrphansOrDuplicates: false, missingFiles: [] };
+    return { total, errored: false };
+  } catch (err) {
+    console.error(`⚠️ Failed counting media in #${channel.name}:`, err.message);
+    return { total: 0, errored: true };
   }
 }
 
@@ -1098,89 +1108,127 @@ async function handleVerifyChannel(worker, task, drive) {
 
   if (!folderGroup || folderGroup.folderIds.length === 0) return;
 
-  const syncKey = `${guildId}:${folderGroup.channelName}`;
+  const safeName = folderGroup.channelName;
+  const syncKey = `${guildId}:${safeName}`;
   if (activeSyncs.has(syncKey)) return;
 
   const guild = worker.guilds.cache.get(guildId);
   if (!guild) return;
 
-  const allFiles = await getMediaFilesInFolders(drive, folderGroup.folderIds);
-  const channel = findSyncChannel(guild, folderGroup.channelName);
+  const rawFiles = await getMediaFilesInFolders(drive, folderGroup.folderIds);
+  // Deduplicate by MD5 so duplicates in Drive NEVER trigger a rebuild or duplicate uploads!
+  const uniqueFiles = dedupeDriveFilesByContent(rawFiles);
+  const currentUniqueKeys = uniqueFiles.map(getFileUniqueKey);
 
-  // Case 1: Channel doesn't exist yet → create & upload all files
+  const channel = findSyncChannel(guild, safeName);
+
+  // Case 1: Channel doesn't exist yet → create & upload all unique files
   if (!channel) {
+    if (uniqueFiles.length === 0) return;
     enqueueUnique(
       commanderQueue,
       {
         type: "REBUILD_REQUIRED",
         guildId,
         folderGroup,
-        allFiles,
+        allFiles: uniqueFiles,
       },
-      `REBUILD:${guildId}:${folderGroup.channelName}`,
+      `REBUILD:${guildId}:${safeName}`,
     );
     return;
   }
 
-  // Case 2: Explicit full rebuild requested (!resync)
+  // Case 2: Explicit rebuild requested (%resync OR genuinely new file uploaded via #uploads)
   if (forceRebuild) {
+    console.log(
+      `🔄 Bot ${worker.botIndex} deleting & rebuilding #${channel.name} with ${uniqueFiles.length} unique file(s)...`,
+    );
     await channel.delete().catch(() => {});
+    delete channelSyncState[safeName];
+    saveChannelSyncState();
+
     enqueueUnique(
       commanderQueue,
       {
         type: "REBUILD_REQUIRED",
         guildId,
         folderGroup,
-        allFiles,
+        allFiles: uniqueFiles,
       },
-      `REBUILD:${guildId}:${folderGroup.channelName}`,
+      `REBUILD:${guildId}:${safeName}`,
     );
     return;
   }
 
-  // Case 3: Fast Delta Check!
-  const scan = await scanChannelDelta(channel, allFiles);
-  if (scan.errored) return;
+  // Case 3: Compare against persistent MD5 manifest — ONLY delete & rebuild if genuinely NEW (non-duplicate) files exist!
+  const saved = channelSyncState[safeName];
 
-  // If orphaned/deleted files exist in Discord, wipe & cleanly rebuild
-  if (scan.hasOrphansOrDuplicates) {
+  if (saved && saved.channelId === channel.id && Array.isArray(saved.uniqueKeys)) {
+    const savedSet = new Set(saved.uniqueKeys);
+    const newFilesCount = currentUniqueKeys.filter((k) => !savedSet.has(k)).length;
+
+    if (newFilesCount === 0) {
+      // All unique Drive files are ALREADY present in this channel — DO NOT delete or recreate!
+      return;
+    }
+
     console.log(
-      `💥 Bot ${worker.botIndex} detected orphaned/duplicate files in #${channel.name}. Rebuilding cleanly...`,
+      `✨ Bot ${worker.botIndex} detected ${newFilesCount} NEW non-duplicate file(s) in #${channel.name}. Deleting & cleanly uploading all ${uniqueFiles.length} unique file(s)...`,
     );
     await channel.delete().catch(() => {});
+    delete channelSyncState[safeName];
+    saveChannelSyncState();
+
     enqueueUnique(
       commanderQueue,
       {
         type: "REBUILD_REQUIRED",
         guildId,
         folderGroup,
-        allFiles,
+        allFiles: uniqueFiles,
       },
-      `REBUILD:${guildId}:${folderGroup.channelName}`,
+      `REBUILD:${guildId}:${safeName}`,
     );
     return;
   }
 
-  // FAST PATH: Only upload missing files incrementally — ZERO channel deletion!
-  if (scan.missingFiles.length > 0) {
+  // Case 4: First-run bootstrap (channel existed before channel-sync-state.json was created)
+  const countRes = await countSyncedMediaInChannel(channel);
+  if (countRes.errored) return;
+
+  if (countRes.total >= uniqueFiles.length) {
+    // Channel already has all files — adopt it into manifest WITHOUT deleting!
+    channelSyncState[safeName] = {
+      channelId: channel.id,
+      uniqueKeys: currentUniqueKeys,
+      updatedAt: new Date().toISOString(),
+    };
+    saveChannelSyncState();
     console.log(
-      `⚡ Bot ${worker.botIndex} delta-syncing ${scan.missingFiles.length} missing file(s) into #${channel.name}...`,
+      `✅ Adopted existing synced channel #${channel.name} (${uniqueFiles.length} unique files already present — no wipe).`,
     );
-    enqueueUnique(
-      commanderQueue,
-      {
-        type: "REBUILD_REQUIRED",
-        guildId,
-        folderGroup,
-        deltaFiles: scan.missingFiles,
-      },
-      `REBUILD:${guildId}:${folderGroup.channelName}`,
-    );
+    return;
   }
+
+  // New files are present in Drive that are not in this channel yet → delete & rebuild cleanly!
+  console.log(
+    `✨ Bot ${worker.botIndex} found ${uniqueFiles.length - countRes.total} new file(s) for #${channel.name}. Deleting & uploading cleanly...`,
+  );
+  await channel.delete().catch(() => {});
+  enqueueUnique(
+    commanderQueue,
+    {
+      type: "REBUILD_REQUIRED",
+      guildId,
+      folderGroup,
+      allFiles: uniqueFiles,
+    },
+    `REBUILD:${guildId}:${safeName}`,
+  );
 }
 
 async function handleSyncFolder(worker, task, drive) {
-  const { guildId, folderGroup, allFiles, isDelta = false } = task.data;
+  const { guildId, folderGroup, allFiles } = task.data;
   if (guildId !== CONFIG.ALLOWED_GUILD_ID) return;
 
   const guild = worker.guilds.cache.get(guildId);
@@ -1193,22 +1241,29 @@ async function handleSyncFolder(worker, task, drive) {
   activeSyncs.add(syncKey);
 
   try {
+    const uniqueFiles = dedupeDriveFilesByContent(allFiles || []);
     const channel = await getOrCreateSyncChannel(guild, safeName, folderGroup.name);
-    if (!allFiles || allFiles.length === 0) return;
+    if (uniqueFiles.length === 0) return;
 
     console.log(
-      `⚡ Bot ${worker.botIndex} [WORKER] ${isDelta ? "delta-uploading" : "syncing"} ${allFiles.length} file(s) → #${safeName}`,
+      `⚡ Bot ${worker.botIndex} [WORKER] uploading ${uniqueFiles.length} unique file(s) → #${safeName}`,
     );
 
-    if (!isDelta) {
-      await channel
-        .send(
-          `🔄 Bot ${worker.botIndex} syncing **${allFiles.length}** file(s) for **${folderGroup.name}**...`,
-        )
-        .catch(() => {});
-    }
+    await channel
+      .send(
+        `🔄 Bot ${worker.botIndex} syncing **${uniqueFiles.length}** unique file(s) for **${folderGroup.name}**...`,
+      )
+      .catch(() => {});
 
-    await uploadDriveFilesToChannel(worker, channel, allFiles, drive);
+    await uploadDriveFilesToChannel(worker, channel, uniqueFiles, drive);
+
+    // Record exact unique MD5 keys so future %sync / cron runs NEVER wipe this channel unless new files arrive!
+    channelSyncState[safeName] = {
+      channelId: channel.id,
+      uniqueKeys: uniqueFiles.map(getFileUniqueKey),
+      updatedAt: new Date().toISOString(),
+    };
+    saveChannelSyncState();
   } finally {
     activeSyncs.delete(syncKey);
   }
@@ -1375,49 +1430,34 @@ async function handleUpload(worker, task, drive) {
           );
         } catch {}
 
-        // Mirror immediately into destination channel without full wipe!
-        const destChannel = await getOrCreateSyncChannel(
-          channel.guild,
-          channelNameConverter(requestedFolderName),
+        // Moved file is genuinely new to the destination folder → debounced delete + clean re-upload
+        scheduleFolderRebuild(
+          channel.guild.id,
           requestedFolderName,
+          targetFolderId,
         );
-        if (fileBuffer.length <= CONFIG.DISCORD_UPLOAD_LIMIT_BYTES) {
-          await withRetry(
-            () =>
-              destChannel.send({
-                files: [
-                  { attachment: fileBuffer, name: normalizeFileName(attachmentName) },
-                ],
-              }),
-            `mirror moved file to #${destChannel.name}`,
-          ).catch(() => {});
-        }
 
         await safeEdit(
           statusMsg,
-          `✅ **Moved** \`${attachmentName}\` from \`${oldFolderName}\` → \`${requestedFolderName}\` and synced to ${destChannel}!`,
+          `✅ **Moved** \`${attachmentName}\` from \`${oldFolderName}\` → \`${requestedFolderName}\`! Rebuilding channel cleanly with new file.`,
         );
         return;
       }
     }
 
-    // Upload to Google Drive AND directly mirror our in-memory buffer to the Discord sync channel IN PARALLEL!
-    const safeChannelName = channelNameConverter(requestedFolderName);
-    const [file, syncChannel] = await Promise.all([
-      withRetry(
-        () =>
-          drive.files.create({
-            resource: { name: attachmentName, parents: [targetFolderId] },
-            media: {
-              mimeType: contentType || "application/octet-stream",
-              body: Readable.from(fileBuffer),
-            },
-            fields: "id, name, webViewLink",
-          }),
-        `upload ${attachmentName} to Drive`,
-      ),
-      getOrCreateSyncChannel(channel.guild, safeChannelName, requestedFolderName),
-    ]);
+    // Genuinely NEW (non-duplicate) file → upload to Google Drive & schedule debounced clean channel rebuild!
+    const file = await withRetry(
+      () =>
+        drive.files.create({
+          resource: { name: attachmentName, parents: [targetFolderId] },
+          media: {
+            mimeType: contentType || "application/octet-stream",
+            body: Readable.from(fileBuffer),
+          },
+          fields: "id, name, webViewLink",
+        }),
+      `upload ${attachmentName} to Drive`,
+    );
 
     md5Cache.set(incomingFileHash, {
       id: file.data.id,
@@ -1426,28 +1466,11 @@ async function handleUpload(worker, task, drive) {
       exp: Date.now() + 10 * 60 * 1000,
     });
 
-    // Post directly from RAM — ZERO re-download from Drive and ZERO channel wipe!
-    if (fileBuffer.length <= CONFIG.DISCORD_UPLOAD_LIMIT_BYTES) {
-      await withRetry(
-        () =>
-          syncChannel.send({
-            files: [
-              { attachment: fileBuffer, name: normalizeFileName(attachmentName) },
-            ],
-          }),
-        `mirror ${attachmentName} to #${syncChannel.name}`,
-      );
-    } else {
-      await syncChannel
-        .send(
-          `⚠️ **${normalizeFileName(attachmentName)}** is too large (>24MB). Link: ${file.data.webViewLink}`,
-        )
-        .catch(() => {});
-    }
+    scheduleFolderRebuild(channel.guild.id, requestedFolderName, targetFolderId);
 
     await safeEdit(
       statusMsg,
-      `✅ **Bot ${worker.botIndex}** uploaded \`${attachmentName}\` to Drive & synced to ${syncChannel}!\n🔗 <${file.data.webViewLink}>`,
+      `✅ **Bot ${worker.botIndex}** uploaded new file \`${attachmentName}\` to \`${requestedFolderName}\`! Refreshing channel cleanly...\n🔗 <${file.data.webViewLink}>`,
     );
   } catch (uploadError) {
     if (!downloaded) {
