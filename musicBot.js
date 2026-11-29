@@ -143,16 +143,22 @@ client.on("messageCreate", async (message) => {
 
   // Split the message into command and arguments
   const args = message.content.slice(PREFIX.length).trim().split(/ +/);
-  const commandName = args.shift().toLowerCase();
+  const commandName = (args.shift() || "").toLowerCase();
+
+  // Strictly ignore EVERY command that does not belong to musicBot.js!
+  const LOFI_COMMANDS = new Set(["lofi", "lofistop", "stop", "grant", "revoke"]);
+  if (!LOFI_COMMANDS.has(commandName)) return;
 
   const guildId = message.guild.id;
   const user = message.author;
 
-  // 1. SECURITY CHECK: Ensure user has access
+  // If %stop is run when lofi isn't even active here, ignore it so music.js can handle %stop cleanly!
+  if (commandName === "stop" && !activeStreams.has(guildId)) return;
+
+  // 1. SECURITY CHECK: Ensure user has access (ONLY for musicBot.js's own commands)
   if (!isAuthorized(user.id, guildId)) {
-    // Note: Standard messages cannot be ephemeral, so it will just reply normally
     return message.reply(
-      "❌ You do not have permission to control this bot in this server.",
+      "❌ You don't have permission to use this command.",
     );
   }
 
@@ -177,7 +183,7 @@ client.on("messageCreate", async (message) => {
     );
   }
 
-  if (commandName === "stop") {
+  if (commandName === "stop" || commandName === "lofistop") {
     const streamInfo = activeStreams.get(guildId);
     if (streamInfo) {
       // Remove it from activeStreams FIRST so the disconnect event knows it was intentional

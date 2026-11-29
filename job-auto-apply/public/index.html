@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoApply Pro — Smart Job Finder & Auto-Filler</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --card: #121a30;
+      --card-2: #182340;
+      --border: #263458;
+      --text: #eaf0ff;
+      --muted: #93a4cc;
+      --accent: #4f8cff;
+      --accent-2: #7c5cff;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #16224a 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 26px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 16, 32, 0.85);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { font-size: 19px; margin: 0; }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(79, 140, 255, 0.16);
+      border: 1px solid rgba(79, 140, 255, 0.4);
+      color: #a7c6ff;
+    }
+    .pill.ok { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.45); color: #86efac; }
+    .pill.warn { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); color: #fde68a; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 14px 26px 0;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      color: var(--muted);
+      padding: 10px 18px;
+      border-radius: 10px 10px 0 0;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .tab.active {
+      background: var(--card);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    main { max-width: 1260px; margin: 22px auto 60px; padding: 0 22px; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 16px; color: #dbe7ff; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 5px; font-weight: 600; }
+    input, textarea, select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    textarea { min-height: 92px; resize: vertical; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 13.5px;
+      cursor: pointer;
+    }
+    .btn:hover { filter: brightness(1.08); }
+    .btn.secondary { background: var(--card-2); border: 1px solid var(--border); }
+    .btn.green { background: linear-gradient(135deg, #16a34a, #22c55e); }
+    .btn.amber { background: linear-gradient(135deg, #d97706, #f59e0b); }
+    .btn.red { background: linear-gradient(135deg, #dc2626, #ef4444); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .job-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .score-badge {
+      min-width: 54px;
+      text-align: center;
+      padding: 6px 8px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 15px;
+      background: rgba(34, 197, 94, 0.16);
+      border: 1px solid rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+    .score-badge.mid { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.45); color: #fde68a; }
+    .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .tag {
+      font-size: 11.5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255,255,255,0.06);
+      color: #c5d4f7;
+    }
+    .tag.good { background: rgba(34,197,94,0.14); color: #86efac; }
+    .tag.warn { background: rgba(245,158,11,0.15); color: #fde68a; }
+    .logs {
+      background: #070b16;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      height: 310px;
+      overflow-y: auto;
+      font-family: Consolas, Monaco, monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
+    .pause-banner {
+      display: none;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .pause-banner.show { display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    a { color: #8cb7ff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .qa-row { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 8px; margin-bottom: 8px; }
+    .muted { color: var(--muted); font-size: 12.5px; }
+    .checkbox-inline { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+    .checkbox-inline input { width: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span style="font-size:24px;">⚡</span>
+      <div>
+        <h1>AutoApply Pro</h1>
+        <div class="muted">Role • Location • Salary Smart Matcher & Universal Auto-Applier</div>
+      </div>
+    </div>
+    <div class="row" id="healthBadges">
+      <span class="pill" id="chromeBadge">Checking Chrome...</span>
+      <span class="pill" id="resumeBadge">Checking Resume...</span>
+      <button class="btn secondary" onclick="openLoginBrowser()">🔐 Open Chrome to Log In</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="profile">1. Profile & Preferences</button>
+    <button class="tab" data-tab="discover">2. Discover & Match Jobs</button>
+    <button class="tab" data-tab="runner">3. Auto-Fill & Auto-Apply</button>
+    <button class="tab" data-tab="tracker">4. Applied Tracker</button>
+    <button class="tab" data-tab="memory">5. 🧠 Learned Memory</button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: PROFILE & PREFERENCES -->
+    <section id="tab-profile" class="panel active">
+      <div class="grid">
+        <div class="card">
+          <h2>👤 Personal & Contact Details</h2>
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label>First Name</label><input id="p_firstName" /></div>
+            <div><label>Last Name</label><input id="p_lastName" /></div>
+          </div>
+          <label>Email</label><input id="p_email" type="email" />
+          <label>Phone (with country code)</label><input id="p_phone" />
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label>City</label><input id="p_city" /></div>
+            <div><label>State</label><input id="p_state" /></div>
+          </div>
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label>Country</label><input id="p_country" /></div>
+            <div><label>Postal / PIN Code</label><input id="p_postalCode" /></div>
+          </div>
+          <label>LinkedIn URL</label><input id="p_linkedin" />
+          <label>GitHub URL</label><input id="p_github" />
+          <label>Portfolio / Website</label><input id="p_portfolio" />
+          <label>Upload Resume (PDF/DOCX)</label>
+          <div class="row">
+            <input type="file" id="resumeUpload" accept=".pdf,.doc,.docx" style="flex:1;" />
+            <button class="btn secondary" onclick="uploadResume()">📎 Upload</button>
+          </div>
+          <div class="muted" id="resumePathNote" style="margin-top:6px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>🎯 Target Role, Location & Salary</h2>
+          <label>Target Roles (comma-separated)</label>
+          <input id="pref_roles" placeholder="Full Stack Developer, Backend Engineer, Node.js Developer" />
+          <label>Exclude Title Keywords (comma-separated)</label>
+          <input id="pref_excludeKeywords" placeholder="Principal, Director, Unpaid" />
+          <label>Preferred Locations (comma-separated)</label>
+          <input id="pref_locations" placeholder="Remote, Bengaluru, Hyderabad, Pune, India" />
+          <div class="checkbox-inline">
+            <input type="checkbox" id="pref_remoteOnly" />
+            <label for="pref_remoteOnly" style="margin:0;">Remote Jobs Only</label>
+          </div>
+          <div class="grid" style="grid-template-columns:1fr 1fr 1fr;gap:10px;">
+            <div>
+              <label>Currency</label>
+              <select id="sal_currency">
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </div>
+            <div><label>Min Annual Salary</label><input id="sal_minAnnual" type="number" /></div>
+            <div><label>Max Annual Salary</label><input id="sal_maxAnnual" type="number" /></div>
+          </div>
+          <div class="checkbox-inline">
+            <input type="checkbox" id="sal_includeUnlisted" />
+            <label for="sal_includeUnlisted" style="margin:0;">Include jobs without listed salary</label>
+          </div>
+          <label>Your Skills (comma-separated for match scoring)</label>
+          <textarea id="pref_skills" style="min-height:66px;"></textarea>
+          <label>Minimum Match Score (0–100%)</label>
+          <input id="pref_minMatchScore" type="number" min="0" max="100" />
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>💼 Experience, Education & Screening</h2>
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label>Total Years Experience</label><input id="exp_yearsTotal" type="number" step="0.5" /></div>
+            <div><label>Notice Period (Days)</label><input id="exp_noticePeriodDays" type="number" /></div>
+            <div><label>Current Role</label><input id="exp_currentRole" /></div>
+            <div><label>Current Company</label><input id="exp_currentCompany" /></div>
+            <div><label>Current CTC / Salary</label><input id="exp_currentCTC" /></div>
+            <div><label>Expected CTC / Salary</label><input id="exp_expectedCTC" /></div>
+            <div><label>Degree</label><input id="edu_degree" /></div>
+            <div><label>Field of Study</label><input id="edu_fieldOfStudy" /></div>
+            <div><label>University / College</label><input id="edu_university" /></div>
+            <div><label>Graduation Year</label><input id="edu_graduationYear" /></div>
+            <div><label>Authorized to Work?</label><input id="scr_workAuth" /></div>
+            <div><label>Need Visa Sponsorship?</label><input id="scr_sponsor" /></div>
+          </div>
+          <label>Dynamic Cover Letter Template (uses {{company}}, {{role}}, {{skills}}, {{years}}, {{fullName}})</label>
+          <textarea id="coverLetterTemplate"></textarea>
+        </div>
+
+        <div class="card">
+          <h2>🌐 Job Sources & ATS Company Boards</h2>
+          <div class="row">
+            <label class="checkbox-inline"><input type="checkbox" id="src_remotive" /> Remotive</label>
+            <label class="checkbox-inline"><input type="checkbox" id="src_arbeitnow" /> Arbeitnow</label>
+            <label class="checkbox-inline"><input type="checkbox" id="src_jobicy" /> Jobicy</label>
+          </div>
+          <label>Greenhouse Company Slugs (comma-separated)</label>
+          <input id="src_greenhouse" placeholder="stripe, discord, figma, cloudflare, vercel, razorpay" />
+          <label>Lever Company Slugs (comma-separated)</label>
+          <input id="src_lever" placeholder="netflix, atlassian, plaid" />
+          <label>Ashby Company Slugs (comma-separated)</label>
+          <input id="src_ashby" placeholder="linear, openai, ramp, notion" />
+          <label>Custom Direct Job URLs (one per line)</label>
+          <textarea id="src_customUrls" placeholder="https://boards.greenhouse.io/company/jobs/12345"></textarea>
+
+          <h2 style="margin-top:16px;">💬 Custom Q&A Auto-Answers</h2>
+          <div id="qaContainer"></div>
+          <button class="btn secondary" onclick="addQaRow()" style="margin-top:6px;">+ Add Q&A Rule</button>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:flex-end;">
+        <button class="btn green" onclick="saveProfileForm()">💾 Save Profile & Preferences</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: DISCOVER & MATCH JOBS -->
+    <section id="tab-discover" class="panel">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h2 style="margin:0;">🔎 Discover & Score Matching Jobs</h2>
+            <div class="muted">Fetches live jobs from Remotive, Arbeitnow, Jobicy, Greenhouse, Lever & Ashby, then scores each against your role, location, salary & skills.</div>
+          </div>
+          <div class="row">
+            <button class="btn" id="btnDiscover" onclick="runDiscover()">🚀 Discover Matching Jobs</button>
+            <button class="btn green" onclick="applySelectedJobs()">⚡ Auto-Apply Selected</button>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:14px;">
+          <input id="customSiteScanUrl" placeholder="Or paste ANY career page / job board URL (e.g. LinkedIn, Indeed, Naukri, company careers) to scan..." style="flex:1;" />
+          <button class="btn secondary" onclick="scanCustomSite()">🌐 Scan Custom Site</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <strong id="jobsCountLabel">0 matched jobs</strong>
+          <div class="row">
+            <button class="btn secondary" onclick="toggleSelectAll(true)">Select All Unapplied</button>
+            <button class="btn secondary" onclick="toggleSelectAll(false)">Clear Selection</button>
+          </div>
+        </div>
+        <div id="jobsList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: AUTO-APPLY RUNNER -->
+    <section id="tab-runner" class="panel">
+      <div id="pauseBanner" class="pause-banner">
+        <strong>🛑 Action Needed in Chrome Window</strong>
+        <div id="pauseReasonText" style="margin:6px 0 10px;"></div>
+        <div class="row">
+          <button class="btn green" onclick="resumeRunner()">▶️ I Completed It — Resume</button>
+          <button class="btn amber" onclick="skipPausedJob()">⏭️ Skip This Job</button>
+          <button class="btn red" onclick="stopRunner()">⏹️ Stop Run</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <h2>🤖 Batch Auto-Apply Controls</h2>
+          <label>Application Mode</label>
+          <select id="run_mode">
+            <option value="dry-run">🧪 Dry-Run (Fill all fields & preview — DO NOT click Submit)</option>
+            <option value="auto-submit">🚀 Auto-Submit (Fill all fields AND Submit automatically)</option>
+          </select>
+          <label>Max Applications This Run</label>
+          <input id="run_maxApps" type="number" value="15" min="1" max="100" />
+          <div class="row" style="margin-top:14px;">
+            <button class="btn green" id="btnStartBatch" onclick="startBatchApply()">▶️ Start Auto-Apply Top Matches</button>
+            <button class="btn red" onclick="stopRunner()">⏹️ Stop</button>
+          </div>
+          <div class="muted" id="runnerStats" style="margin-top:12px;">Idle.</div>
+        </div>
+
+        <div class="card">
+          <h2>🎯 Instant Single-URL Auto-Fill / Auto-Apply</h2>
+          <div class="muted">Paste any specific job application link (Greenhouse, Lever, Ashby, Workday, LinkedIn, Naukri, Indeed, company site) to fill & apply immediately.</div>
+          <label>Direct Job URL</label>
+          <input id="directJobUrl" placeholder="https://boards.greenhouse.io/..." />
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label>Role Title (optional, for cover letter)</label><input id="directJobTitle" placeholder="Full Stack Developer" /></div>
+            <div><label>Company Name (optional)</label><input id="directJobCompany" placeholder="Stripe" /></div>
+          </div>
+          <button class="btn" style="margin-top:12px;" onclick="startDirectApply()">⚡ Fill & Apply This URL</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>📜 Live Automation Logs</h2>
+        <div class="logs" id="liveLogs"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: APPLIED TRACKER -->
+    <section id="tab-tracker" class="panel">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <h2 style="margin:0;">📊 Application History & Proof Screenshots</h2>
+          <div class="row">
+            <button class="btn secondary" onclick="loadApplied()">🔄 Refresh</button>
+            <a class="btn green" href="/api/applied/csv" download="applied-jobs.csv">⬇️ Export CSV</a>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Score</th>
+                <th>Role & Company</th>
+                <th>Fields Filled</th>
+                <th>Proof</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="appliedTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: LEARNED WINDOW MEMORY -->
+    <section id="tab-memory" class="panel">
+      <div class="card">
+        <h2>🧠 Learned Window Memory Bank</h2>
+        <div class="muted">
+          Every answer learned from your open browser windows (via the Chrome Extension <code>Alt+Shift+L</code>, auto-learn on form submit, or manual edits during Playwright auto-apply) is stored here and reused automatically on future forms.
+        </div>
+        <div class="grid" style="grid-template-columns:1fr 1.6fr auto;gap:10px;margin-top:12px;align-items:end;">
+          <div>
+            <label>Field / Question Label</label>
+            <input id="mem_newLabel" placeholder="e.g. Father's Name, Roll Number, Expected Joining Date" />
+          </div>
+          <div>
+            <label>Saved Answer for Future Forms</label>
+            <input id="mem_newValue" placeholder="Your answer..." />
+          </div>
+          <button class="btn green" onclick="addMemoryManual()">+ Save to Memory</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <strong id="memTotalLabel">0 learned fields</strong>
+          <div class="row">
+            <input id="memSearchBox" placeholder="Filter learned fields..." style="width:240px;" oninput="renderMemoryTable()" />
+            <button class="btn secondary" onclick="loadMemory()">🔄 Refresh</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Field / Question Label</th>
+                <th>Remembered Answer</th>
+                <th>Seen On</th>
+                <th>Updated</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="memoryTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentProfile = {};
+    let discoveredJobs = [];
+    const selectedIds = new Set();
+
+    // Tab switching
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "tracker") loadApplied();
+        if (btn.dataset.tab === "discover") loadJobs();
+        if (btn.dataset.tab === "memory") loadMemory();
+      });
+    });
+
+    function switchTab(name) {
+      document.querySelector(`.tab[data-tab="${name}"]`)?.click();
+    }
+
+    function csvToList(val) {
+      return String(val || "").split(",").map((s) => s.trim()).filter(Boolean);
+    }
+
+    function addQaRow(keywords = "", answer = "") {
+      const container = document.getElementById("qaContainer");
+      const div = document.createElement("div");
+      div.className = "qa-row";
+      div.innerHTML = `
+        <input class="qa-kw" placeholder="keywords (comma-separated)" value="${keywords.replace(/"/g, "&quot;")}" />
+        <input class="qa-ans" placeholder="Your auto-fill answer" value="${answer.replace(/"/g, "&quot;")}" />
+        <button class="btn red" style="padding:6px 10px;" onclick="this.parentElement.remove()">✕</button>
+      `;
+      container.appendChild(div);
+    }
+
+    async function loadHealth() {
+      const h = await fetch("/api/health").then((r) => r.json());
+      const cb = document.getElementById("chromeBadge");
+      cb.textContent = h.chromeFound ? "✅ Chrome Ready" : "⚠️ Chrome Not Found";
+      cb.className = "pill " + (h.chromeFound ? "ok" : "warn");
+      const rb = document.getElementById("resumeBadge");
+      rb.textContent = h.resumeFound ? "📎 Resume Attached" : "⚠️ Upload Resume PDF";
+      rb.className = "pill " + (h.resumeFound ? "ok" : "warn");
+    }
+
+    async function loadProfile() {
+      currentProfile = await fetch("/api/profile").then((r) => r.json());
+      const p = currentProfile.personal || {};
+      const pref = currentProfile.preferences || {};
+      const sal = pref.salary || {};
+      const exp = pref.experience || {};
+      const edu = currentProfile.education || {};
+      const scr = currentProfile.screening || {};
+      const src = currentProfile.sources || {};
+      const auto = currentProfile.automation || {};
+
+      document.getElementById("p_firstName").value = p.firstName || "";
+      document.getElementById("p_lastName").value = p.lastName || "";
+      document.getElementById("p_email").value = p.email || "";
+      document.getElementById("p_phone").value = p.phone || "";
+      document.getElementById("p_city").value = p.city || "";
+      document.getElementById("p_state").value = p.state || "";
+      document.getElementById("p_country").value = p.country || "";
+      document.getElementById("p_postalCode").value = p.postalCode || "";
+      document.getElementById("p_linkedin").value = p.linkedin || "";
+      document.getElementById("p_github").value = p.github || "";
+      document.getElementById("p_portfolio").value = p.portfolio || "";
+      document.getElementById("resumePathNote").textContent = `Current resume path: ${p.resumePath || "(not set)"}`;
+
+      document.getElementById("pref_roles").value = (pref.roles || []).join(", ");
+      document.getElementById("pref_excludeKeywords").value = (pref.excludeKeywords || []).join(", ");
+      document.getElementById("pref_locations").value = (pref.locations || []).join(", ");
+      document.getElementById("pref_remoteOnly").checked = Boolean(pref.remoteOnly);
+      document.getElementById("sal_currency").value = sal.currency || "INR";
+      document.getElementById("sal_minAnnual").value = sal.minAnnual ?? 0;
+      document.getElementById("sal_maxAnnual").value = sal.maxAnnual ?? 0;
+      document.getElementById("sal_includeUnlisted").checked = sal.includeUnlistedSalary !== false;
+      document.getElementById("pref_skills").value = (pref.skills || []).join(", ");
+      document.getElementById("pref_minMatchScore").value = pref.minMatchScore ?? 45;
+
+      document.getElementById("exp_yearsTotal").value = exp.yearsTotal ?? 0;
+      document.getElementById("exp_noticePeriodDays").value = exp.noticePeriodDays ?? 15;
+      document.getElementById("exp_currentRole").value = exp.currentRole || "";
+      document.getElementById("exp_currentCompany").value = exp.currentCompany || "";
+      document.getElementById("exp_currentCTC").value = exp.currentCTC || "";
+      document.getElementById("exp_expectedCTC").value = exp.expectedCTC || "";
+      document.getElementById("edu_degree").value = edu.degree || "";
+      document.getElementById("edu_fieldOfStudy").value = edu.fieldOfStudy || "";
+      document.getElementById("edu_university").value = edu.university || "";
+      document.getElementById("edu_graduationYear").value = edu.graduationYear || "";
+      document.getElementById("scr_workAuth").value = scr.workAuthorization || "Yes";
+      document.getElementById("scr_sponsor").value = scr.requireSponsorship || "No";
+      document.getElementById("coverLetterTemplate").value = currentProfile.coverLetterTemplate || "";
+
+      document.getElementById("src_remotive").checked = src.remotive !== false;
+      document.getElementById("src_arbeitnow").checked = src.arbeitnow !== false;
+      document.getElementById("src_jobicy").checked = src.jobicy !== false;
+      document.getElementById("src_greenhouse").value = (src.greenhouseBoards || []).join(", ");
+      document.getElementById("src_lever").value = (src.leverBoards || []).join(", ");
+      document.getElementById("src_ashby").value = (src.ashbyBoards || []).join(", ");
+      document.getElementById("src_customUrls").value = (src.customJobUrls || []).join("\n");
+
+      document.getElementById("run_mode").value = auto.mode || "dry-run";
+      document.getElementById("run_maxApps").value = auto.maxApplicationsPerRun || 15;
+
+      const qaContainer = document.getElementById("qaContainer");
+      qaContainer.innerHTML = "";
+      (currentProfile.customQA || []).forEach((qa) =>
+        addQaRow((qa.keywords || []).join(", "), qa.answer || ""),
+      );
+    }
+
+    async function saveProfileForm() {
+      const fn = document.getElementById("p_firstName").value.trim();
+      const ln = document.getElementById("p_lastName").value.trim();
+      const customQA = [];
+      document.querySelectorAll("#qaContainer .qa-row").forEach((row) => {
+        const kws = csvToList(row.querySelector(".qa-kw").value);
+        const ans = row.querySelector(".qa-ans").value.trim();
+        if (kws.length && ans) customQA.push({ keywords: kws, answer: ans });
+      });
+
+      const updated = {
+        ...currentProfile,
+        personal: {
+          ...(currentProfile.personal || {}),
+          firstName: fn,
+          lastName: ln,
+          fullName: `${fn} ${ln}`.trim(),
+          email: document.getElementById("p_email").value.trim(),
+          phone: document.getElementById("p_phone").value.trim(),
+          city: document.getElementById("p_city").value.trim(),
+          state: document.getElementById("p_state").value.trim(),
+          country: document.getElementById("p_country").value.trim(),
+          postalCode: document.getElementById("p_postalCode").value.trim(),
+          linkedin: document.getElementById("p_linkedin").value.trim(),
+          github: document.getElementById("p_github").value.trim(),
+          portfolio: document.getElementById("p_portfolio").value.trim(),
+        },
+        preferences: {
+          ...(currentProfile.preferences || {}),
+          roles: csvToList(document.getElementById("pref_roles").value),
+          excludeKeywords: csvToList(document.getElementById("pref_excludeKeywords").value),
+          locations: csvToList(document.getElementById("pref_locations").value),
+          remoteOnly: document.getElementById("pref_remoteOnly").checked,
+          salary: {
+            currency: document.getElementById("sal_currency").value,
+            minAnnual: Number(document.getElementById("sal_minAnnual").value) || 0,
+            maxAnnual: Number(document.getElementById("sal_maxAnnual").value) || 0,
+            includeUnlistedSalary: document.getElementById("sal_includeUnlisted").checked,
+          },
+          experience: {
+            ...(currentProfile.preferences?.experience || {}),
+            yearsTotal: Number(document.getElementById("exp_yearsTotal").value) || 0,
+            noticePeriodDays: Number(document.getElementById("exp_noticePeriodDays").value) || 0,
+            currentRole: document.getElementById("exp_currentRole").value.trim(),
+            currentCompany: document.getElementById("exp_currentCompany").value.trim(),
+            currentCTC: document.getElementById("exp_currentCTC").value.trim(),
+            expectedCTC: document.getElementById("exp_expectedCTC").value.trim(),
+          },
+          skills: csvToList(document.getElementById("pref_skills").value),
+          minMatchScore: Number(document.getElementById("pref_minMatchScore").value) || 45,
+        },
+        education: {
+          ...(currentProfile.education || {}),
+          degree: document.getElementById("edu_degree").value.trim(),
+          fieldOfStudy: document.getElementById("edu_fieldOfStudy").value.trim(),
+          university: document.getElementById("edu_university").value.trim(),
+          graduationYear: document.getElementById("edu_graduationYear").value.trim(),
+        },
+        screening: {
+          ...(currentProfile.screening || {}),
+          workAuthorization: document.getElementById("scr_workAuth").value.trim(),
+          requireSponsorship: document.getElementById("scr_sponsor").value.trim(),
+        },
+        coverLetterTemplate: document.getElementById("coverLetterTemplate").value,
+        customQA,
+        sources: {
+          remotive: document.getElementById("src_remotive").checked,
+          arbeitnow: document.getElementById("src_arbeitnow").checked,
+          jobicy: document.getElementById("src_jobicy").checked,
+          greenhouseBoards: csvToList(document.getElementById("src_greenhouse").value),
+          leverBoards: csvToList(document.getElementById("src_lever").value),
+          ashbyBoards: csvToList(document.getElementById("src_ashby").value),
+          customJobUrls: document
+            .getElementById("src_customUrls")
+            .value.split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        },
+        automation: {
+          ...(currentProfile.automation || {}),
+          mode: document.getElementById("run_mode").value,
+          maxApplicationsPerRun: Number(document.getElementById("run_maxApps").value) || 15,
+        },
+      };
+
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updated),
+      }).then((r) => r.json());
+      if (res.ok) {
+        currentProfile = res.profile;
+        alert("✅ Profile & preferences saved!");
+      }
+    }
+
+    async function uploadResume() {
+      const file = document.getElementById("resumeUpload").files[0];
+      if (!file) return alert("Pick a PDF or DOCX resume file first.");
+      const fd = new FormData();
+      fd.append("resume", file);
+      const res = await fetch("/api/resume", { method: "POST", body: fd }).then((r) => r.json());
+      if (res.ok) {
+        document.getElementById("resumePathNote").textContent = `Current resume path: ${res.resumePath}`;
+        loadHealth();
+        alert("✅ Resume uploaded & linked!");
+      } else {
+        alert("❌ " + res.error);
+      }
+    }
+
+    async function loadJobs() {
+      discoveredJobs = await fetch("/api/jobs").then((r) => r.json());
+      renderJobs();
+    }
+
+    function renderJobs() {
+      document.getElementById("jobsCountLabel").textContent = `${discoveredJobs.length} matched job(s)`;
+      const list = document.getElementById("jobsList");
+      if (!discoveredJobs.length) {
+        list.innerHTML = `<div class="muted">No matched jobs yet. Click "Discover Matching Jobs" above!</div>`;
+        return;
+      }
+      list.innerHTML = discoveredJobs
+        .slice(0, 120)
+        .map((j) => {
+          const checked = selectedIds.has(j.id) ? "checked" : "";
+          const badgeClass = j.matchScore >= 75 ? "" : "mid";
+          return `
+            <div class="job-card">
+              <div class="row" style="align-items:flex-start;flex:1;">
+                <input type="checkbox" style="width:18px;height:18px;margin-top:4px;" ${checked} ${j.alreadyApplied ? "disabled" : ""} onchange="toggleJob('${j.id}', this.checked)" />
+                <div style="flex:1;">
+                  <div>
+                    <strong>${j.title}</strong> <span class="muted">@ ${j.company}</span>
+                    ${j.alreadyApplied ? `<span class="tag good">Already Applied</span>` : ""}
+                  </div>
+                  <div class="muted" style="margin-top:3px;">
+                    📍 ${j.location || "Unspecified"} • 💼 ${j.workMode || ""} ${j.salary ? `• 💰 ${j.salary}` : ""} • 🌐 ${j.source}
+                  </div>
+                  <div class="tags">
+                    ${(j.matchReasons || []).map((r) => `<span class="tag good">✓ ${r}</span>`).join("")}
+                    ${(j.matchWarnings || []).map((w) => `<span class="tag warn">⚠ ${w}</span>`).join("")}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+                <div class="score-badge ${badgeClass}">${j.matchScore}%</div>
+                <a href="${j.applyUrl || j.url}" target="_blank" style="font-size:12px;">Open Posting ↗</a>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function toggleJob(id, checked) {
+      if (checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+    }
+
+    function toggleSelectAll(select) {
+      selectedIds.clear();
+      if (select) {
+        discoveredJobs.filter((j) => !j.alreadyApplied).slice(0, 25).forEach((j) => selectedIds.add(j.id));
+      }
+      renderJobs();
+    }
+
+    async function runDiscover() {
+      const btn = document.getElementById("btnDiscover");
+      btn.disabled = true;
+      btn.textContent = "⏳ Discovering...";
+      try {
+        const res = await fetch("/api/discover", { method: "POST" }).then((r) => r.json());
+        if (res.ok) {
+          discoveredJobs = res.jobs;
+          renderJobs();
+        } else {
+          alert("❌ " + res.error);
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🚀 Discover Matching Jobs";
+      }
+    }
+
+    async function scanCustomSite() {
+      const url = document.getElementById("customSiteScanUrl").value.trim();
+      if (!url) return alert("Paste a site URL first.");
+      const res = await fetch("/api/scan-site", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        await loadJobs();
+        alert(`✅ Scanned site and added ${res.count} matching job(s)!`);
+      } else {
+        alert("❌ " + res.error);
+      }
+    }
+
+    async function applySelectedJobs() {
+      if (selectedIds.size === 0) return alert("Select at least 1 job checkbox first.");
+      switchTab("runner");
+      const mode = document.getElementById("run_mode").value;
+      const res = await fetch("/api/apply/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, jobIds: Array.from(selectedIds) }),
+      }).then((r) => r.json());
+      if (!res.ok) alert("❌ " + res.error);
+    }
+
+    async function startBatchApply() {
+      const mode = document.getElementById("run_mode").value;
+      const maxApplications = Number(document.getElementById("run_maxApps").value) || 15;
+      const res = await fetch("/api/apply/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, maxApplications }),
+      }).then((r) => r.json());
+      if (!res.ok) alert("❌ " + res.error);
+    }
+
+    async function startDirectApply() {
+      const directUrl = document.getElementById("directJobUrl").value.trim();
+      if (!directUrl) return alert("Paste a direct job URL first.");
+      const mode = document.getElementById("run_mode").value;
+      const res = await fetch("/api/apply/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode,
+          directUrl,
+          title: document.getElementById("directJobTitle").value.trim(),
+          company: document.getElementById("directJobCompany").value.trim(),
+        }),
+      }).then((r) => r.json());
+      if (!res.ok) alert("❌ " + res.error);
+    }
+
+    async function resumeRunner() { await fetch("/api/apply/resume", { method: "POST" }); }
+    async function skipPausedJob() { await fetch("/api/apply/skip", { method: "POST" }); }
+    async function stopRunner() { await fetch("/api/apply/stop", { method: "POST" }); }
+
+    async function openLoginBrowser() {
+      const url = prompt("Enter login URL (LinkedIn, Indeed, Naukri, Wellfound, etc.):", "https://www.linkedin.com/login");
+      if (!url) return;
+      const res = await fetch("/api/browser/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      }).then((r) => r.json());
+      if (!res.ok) alert("❌ " + res.error);
+    }
+
+    async function loadApplied() {
+      const rows = await fetch("/api/applied").then((r) => r.json());
+      const tbody = document.getElementById("appliedTableBody");
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="muted">No applications recorded yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows
+        .map((r) => {
+          const badge =
+            r.status === "submitted"
+              ? `<span class="tag good">✅ Submitted</span>`
+              : r.status === "filled-dry-run"
+                ? `<span class="tag">🧪 Dry-Run Filled</span>`
+                : `<span class="tag warn">${r.status}</span>`;
+          const shot = r.screenshot
+            ? `<a href="/screenshots/${r.screenshot}" target="_blank">Screenshot ↗</a>`
+            : "—";
+          return `
+            <tr>
+              <td class="muted">${new Date(r.appliedAt).toLocaleString()}</td>
+              <td>${badge}</td>
+              <td>${r.matchScore ?? "—"}%</td>
+              <td><a href="${r.applyUrl || r.url}" target="_blank"><strong>${r.title}</strong></a><br/><span class="muted">${r.company}</span></td>
+              <td>${r.filledFieldsCount || 0}</td>
+              <td>${shot}</td>
+              <td class="muted">${r.notes || ""}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    // Live SSE logs & state updates
+    const evtSource = new EventSource("/api/logs/stream");
+    evtSource.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      const box = document.getElementById("liveLogs");
+      if (msg.type === "init") {
+        box.innerHTML = msg.logs
+          .map((l) => `<div><span style="color:#64748b">[${new Date(l.ts).toLocaleTimeString()}]</span> ${l.message}</div>`)
+          .join("");
+        box.scrollTop = box.scrollHeight;
+      } else if (msg.type === "log") {
+        const div = document.createElement("div");
+        div.innerHTML = `<span style="color:#64748b">[${new Date(msg.entry.ts).toLocaleTimeString()}]</span> ${msg.entry.message}`;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      } else if (msg.type === "state") {
+        const s = msg.state;
+        const p = s.progress || {};
+        document.getElementById("runnerStats").textContent = s.running
+          ? `Running (${p.current}/${p.total}) — Submitted: ${p.submitted} | Dry-Run: ${p.dryRun} | Skipped: ${p.skipped} | Failed: ${p.failed}`
+          : `Idle. Last run → Submitted: ${p.submitted || 0} | Dry-Run: ${p.dryRun || 0} | Failed: ${p.failed || 0}`;
+        const banner = document.getElementById("pauseBanner");
+        if (s.paused) {
+          document.getElementById("pauseReasonText").textContent = s.pauseReason;
+          banner.classList.add("show");
+          switchTab("runner");
+        } else {
+          banner.classList.remove("show");
+        }
+      }
+    };
+
+    let learnedMemory = [];
+
+    async function loadMemory() {
+      learnedMemory = await fetch("/api/memory").then((r) => r.json());
+      renderMemoryTable();
+    }
+
+    function renderMemoryTable() {
+      const q = (document.getElementById("memSearchBox")?.value || "").trim().toLowerCase();
+      const filtered = q
+        ? learnedMemory.filter(
+            (m) =>
+              (m.label || "").toLowerCase().includes(q) ||
+              (m.value || "").toLowerCase().includes(q),
+          )
+        : learnedMemory;
+      document.getElementById("memTotalLabel").textContent = `${learnedMemory.length} learned field(s)`;
+      const tbody = document.getElementById("memoryTableBody");
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="muted">No learned answers yet. Load the Chrome Extension (chrome-extension/) or add one above!</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = filtered
+        .map(
+          (m) => `
+          <tr>
+            <td><strong>${m.label}</strong></td>
+            <td>${String(m.value).slice(0, 180)}</td>
+            <td class="muted">${(m.domains || []).join(", ") || "manual"}</td>
+            <td class="muted">${new Date(m.updatedAt).toLocaleString()}</td>
+            <td><button class="btn red" style="padding:5px 10px;" onclick="deleteMemory('${m.id}')">Delete</button></td>
+          </tr>
+        `,
+        )
+        .join("");
+    }
+
+    async function addMemoryManual() {
+      const label = document.getElementById("mem_newLabel").value.trim();
+      const value = document.getElementById("mem_newValue").value.trim();
+      if (!label || !value) return alert("Enter both a field label and an answer.");
+      const res = await fetch("/api/memory/learn", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entries: [{ label, value, domain: "manual" }] }),
+      }).then((r) => r.json());
+      if (res.ok) {
+        document.getElementById("mem_newLabel").value = "";
+        document.getElementById("mem_newValue").value = "";
+        await loadMemory();
+      }
+    }
+
+    async function deleteMemory(id) {
+      await fetch(`/api/memory/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await loadMemory();
+    }
+
+    loadHealth();
+    loadProfile();
+    loadJobs();
+    loadMemory();
+  </script>
+</body>
+</html>

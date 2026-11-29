@@ -1,0 +1,19 @@
+{
+  "name": "job-auto-apply",
+  "version": "1.0.0",
+  "description": "Smart Multi-Platform Job Discovery, Role/Location/Salary Matcher, and Automated Form-Fill & Auto-Apply Suite",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "discover": "node cli.js discover",
+    "apply": "node cli.js apply",
+    "login": "node cli.js login"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.2",
+    "playwright-core": "^1.50.1"
+  }
+}

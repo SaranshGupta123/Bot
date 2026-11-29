@@ -144,6 +144,9 @@ client.on(Events.MessageCreate, async (message) => {
     trimmed === "%learnweb" || trimmed.startsWith("%learnweb ");
   const isMentioned = message.mentions.has(client.user);
 
+  // Ignore messages that are not aimed at ai.js
+  if (!isTeachCmd && !isLearnWebCmd && !isMentioned) return;
+
   // Admins only: must be inside a server and have Discord Administrator permission
   if (!message.guild) {
     return message.reply(
@@ -156,12 +159,9 @@ client.on(Events.MessageCreate, async (message) => {
   );
 
   if (!isAdmin) {
-    if (isTeachCmd || isLearnWebCmd || isMentioned) {
-      return message.reply(
-        "❌ You need **Administrator** permission to use this bot.",
-      );
-    }
-    return;
+    return message.reply(
+      "❌ You don't have permission to use this command.",
+    );
   }
 
   // COMMAND 1: Direct admin teaching (%teach <fact>)

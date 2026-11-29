@@ -1,0 +1,172 @@
+{
+  "personal": {
+    "firstName": "YourFirstName",
+    "lastName": "YourLastName",
+    "fullName": "YourFirstName YourLastName",
+    "email": "you@example.com",
+    "phone": "+91 9876543210",
+    "countryCode": "+91",
+    "city": "Bengaluru",
+    "state": "Karnataka",
+    "country": "India",
+    "postalCode": "560001",
+    "linkedin": "https://linkedin.com/in/yourprofile",
+    "github": "https://github.com/yourusername",
+    "portfolio": "https://yourportfolio.dev",
+    "resumePath": "./data/resume.pdf",
+    "coverLetterPath": ""
+  },
+  "preferences": {
+    "roles": [
+      "Full Stack Developer",
+      "Backend Engineer",
+      "Node.js Developer",
+      "Software Engineer",
+      "Frontend Developer"
+    ],
+    "excludeKeywords": [
+      "Principal",
+      "Staff",
+      "Director",
+      "VP",
+      "Unpaid",
+      "Sales"
+    ],
+    "excludeCompanies": [],
+    "locations": [
+      "Remote",
+      "Bengaluru",
+      "Bangalore",
+      "Hyderabad",
+      "Pune",
+      "Delhi",
+      "Noida",
+      "India"
+    ],
+    "workModes": ["remote", "hybrid", "onsite"],
+    "remoteOnly": false,
+    "salary": {
+      "currency": "INR",
+      "minAnnual": 600000,
+      "maxAnnual": 3500000,
+      "includeUnlistedSalary": true
+    },
+    "experience": {
+      "yearsTotal": 2,
+      "currentRole": "Software Developer",
+      "currentCompany": "Freelance / Independent",
+      "noticePeriodDays": 15,
+      "currentCTC": "6 LPA",
+      "expectedCTC": "12 LPA",
+      "earliestStartDate": "Immediate / 15 days"
+    },
+    "skills": [
+      "JavaScript",
+      "Node.js",
+      "React",
+      "Express",
+      "TypeScript",
+      "MongoDB",
+      "PostgreSQL",
+      "SQL",
+      "REST API",
+      "Git",
+      "Linux",
+      "Docker",
+      "HTML",
+      "CSS"
+    ],
+    "minMatchScore": 45
+  },
+  "education": {
+    "degree": "Bachelor of Technology (B.Tech)",
+    "fieldOfStudy": "Computer Science",
+    "university": "Your University Name",
+    "graduationYear": "2025",
+    "gpa": "8.5/10"
+  },
+  "screening": {
+    "workAuthorization": "Yes",
+    "requireSponsorship": "No",
+    "willingToRelocate": "Yes",
+    "legallyAuthorized": "Yes",
+    "over18": "Yes",
+    "gender": "Decline to self-identify",
+    "veteranStatus": "I am not a protected veteran",
+    "disabilityStatus": "I do not wish to answer",
+    "howDidYouHear": "Company Careers Page",
+    "languages": "English, Hindi"
+  },
+  "coverLetterTemplate": "Dear Hiring Team at {{company}},\n\nI am excited to apply for the {{role}} position. With {{years}} years of hands-on experience building scalable web applications and backend systems using {{skills}}, I am confident I can contribute immediately to your engineering goals.\n\nYou can explore my work at {{portfolio}} and {{github}}. I would welcome the opportunity to discuss how my background aligns with {{company}}'s roadmap.\n\nBest regards,\n{{fullName}}\n{{phone}} | {{email}}",
+  "customQA": [
+    {
+      "keywords": ["why do you want", "why this company", "why join", "interest in"],
+      "answer": "I admire your engineering culture and product impact, and my hands-on experience with JavaScript, Node.js, React, and scalable APIs aligns directly with this role."
+    },
+    {
+      "keywords": ["notice period", "when can you start", "earliest start", "join"],
+      "answer": "15 days (flexible / immediate if required)"
+    },
+    {
+      "keywords": ["salary", "compensation", "expected ctc", "pay"],
+      "answer": "12 LPA (negotiable based on role and total compensation)"
+    },
+    {
+      "keywords": ["current ctc", "current salary"],
+      "answer": "6 LPA"
+    },
+    {
+      "keywords": ["relocate", "willing to travel", "commute"],
+      "answer": "Yes"
+    },
+    {
+      "keywords": ["sponsorship", "visa"],
+      "answer": "No"
+    },
+    {
+      "keywords": ["authorized to work", "legally authorized", "right to work"],
+      "answer": "Yes"
+    },
+    {
+      "keywords": ["years of experience", "how many years"],
+      "answer": "2"
+    },
+    {
+      "keywords": ["project", "proud of", "achievement"],
+      "answer": "Built production full-stack applications, Discord automation bots, real-time dashboards, and cloud-synced APIs handling high concurrency with Node.js, React, and SQLite/PostgreSQL."
+    }
+  ],
+  "sources": {
+    "remotive": true,
+    "arbeitnow": true,
+    "jobicy": true,
+    "greenhouseBoards": [
+      "discord",
+      "cloudflare",
+      "figma",
+      "stripe",
+      "vercel",
+      "airbnb",
+      "coinbase",
+      "dropbox"
+    ],
+    "leverBoards": [
+      "palantir"
+    ],
+    "ashbyBoards": [
+      "linear",
+      "openai",
+      "ramp",
+      "notion"
+    ],
+    "customJobUrls": []
+  },
+  "automation": {
+    "mode": "dry-run",
+    "maxApplicationsPerRun": 15,
+    "delayBetweenAppsMs": 4000,
+    "headless": false,
+    "skipAlreadyApplied": true,
+    "saveScreenshots": true
+  }
+}

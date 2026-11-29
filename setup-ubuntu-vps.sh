@@ -19,9 +19,15 @@ else
   echo "[2/5] Node.js $(node -v) already installed."
 fi
 
-# 3. Latest standalone yt-dlp binary (much newer than apt yt-dlp!)
-echo "[3/5] Installing latest yt-dlp to /usr/local/bin/yt-dlp..."
-sudo curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp
+# 3. Latest standalone compiled yt-dlp binary (bundles its own Python — works on Ubuntu 20.04/22.04/24.04!)
+ARCH="$(uname -m)"
+if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
+  YTDLP_ASSET="yt-dlp_linux_aarch64"
+else
+  YTDLP_ASSET="yt-dlp_linux"
+fi
+echo "[3/5] Installing standalone ${YTDLP_ASSET} to /usr/local/bin/yt-dlp..."
+sudo curl -fsSL "https://github.com/yt-dlp/yt-dlp/releases/latest/download/${YTDLP_ASSET}" -o /usr/local/bin/yt-dlp
 sudo chmod a+rx /usr/local/bin/yt-dlp
 
 # 4. Install Node dependencies & PM2

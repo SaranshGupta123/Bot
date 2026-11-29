@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AutoApply Pro</title>
+  <style>
+    body {
+      width: 360px;
+      margin: 0;
+      padding: 14px;
+      font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+      background: #0b1020;
+      color: #eaf0ff;
+    }
+    h2 { margin: 0 0 4px; font-size: 16px; }
+    .sub { color: #93a4cc; font-size: 11.5px; margin-bottom: 12px; }
+    .btn {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: none;
+      font-weight: 700;
+      font-size: 13px;
+      color: #fff;
+      cursor: pointer;
+      margin-bottom: 8px;
+      text-align: center;
+    }
+    .btn.primary { background: linear-gradient(135deg, #22c55e, #16a34a); }
+    .btn.learn { background: linear-gradient(135deg, #7c5cff, #4f8cff); }
+    .btn.sec { background: #182340; border: 1px solid #263458; font-weight: 600; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; font-size: 12.5px; }
+    .status {
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #121a30;
+      border: 1px solid #263458;
+      margin-bottom: 10px;
+      min-height: 18px;
+    }
+    input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid #263458;
+      background: #121a30;
+      color: #eaf0ff;
+      font-size: 12px;
+      margin-bottom: 8px;
+    }
+    .mem-list {
+      max-height: 210px;
+      overflow-y: auto;
+      border: 1px solid #263458;
+      border-radius: 8px;
+      background: #121a30;
+    }
+    .mem-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 9px;
+      border-bottom: 1px solid #1d2947;
+      font-size: 11.5px;
+    }
+    .mem-item:last-child { border-bottom: none; }
+    .mem-label { color: #8cb7ff; font-weight: 600; }
+    .mem-val { color: #dce7ff; word-break: break-word; }
+    .del-btn {
+      background: transparent;
+      border: none;
+      color: #ef4444;
+      cursor: pointer;
+      font-weight: 700;
+      padding: 2px 5px;
+    }
+  </style>
+</head>
+<body>
+  <h2>⚡ AutoApply Pro</h2>
+  <div class="sub">Smart Window Autofill & Self-Learning Memory</div>
+
+  <div class="status" id="status">Ready. Shortcuts: Alt+Shift+F (Fill) • Alt+Shift+L (Learn)</div>
+
+  <button class="btn primary" id="btnFill">⚡ Autofill This Window (Alt+Shift+F)</button>
+  <button class="btn learn" id="btnLearn">🧠 Learn Answers Showing in Window (Alt+Shift+L)</button>
+  <button class="btn sec" id="btnSync">🔄 Sync with AutoApply Pro Dashboard</button>
+
+  <div class="row">
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+      <input type="checkbox" id="chkAutoLearn" style="width:auto;margin:0;" />
+      Auto-Learn new answers when submitting forms
+    </label>
+  </div>
+
+  <div class="row" style="margin-top:10px;margin-bottom:4px;">
+    <strong>🧠 Learned Memory (<span id="memCount">0</span>)</strong>
+  </div>
+  <input id="searchMem" placeholder="Search saved fields..." />
+  <div class="mem-list" id="memList"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

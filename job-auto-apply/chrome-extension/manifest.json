@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "AutoApply Pro — Smart Window Autofill & Learner",
+  "version": "1.0.0",
+  "description": "Autofills any open form/job window using your profile & learned answers, and learns new answers directly from what is showing in your window for future use.",
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": ["http://localhost:4040/*", "http://127.0.0.1:4040/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AutoApply Pro — Autofill & Learn"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "autofill-window": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "Autofill all matching fields showing in the current window"
+    },
+    "learn-window": {
+      "suggested_key": {
+        "default": "Alt+Shift+L"
+      },
+      "description": "Learn & save all filled answers currently showing in the window"
+    }
+  }
+}

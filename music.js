@@ -1473,7 +1473,7 @@ client.on("messageCreate", async (message) => {
           name: "▶️ Playback",
           value:
             `\`${p}play <song or URL>\` (\`${p}p\`) — Play song/playlist\n` +
-            `\`${p}search <query>\` (\`${p}find\`) — Pick from top 5 results\n` +
+            `\`${p}search <query>\` (\`${p}ms\`) — Pick from top 5 results\n` +
             `\`${p}pause\` / \`${p}resume\` — Pause or resume\n` +
             `\`${p}skip [count]\` (\`${p}s\`) — Skip track(s)\n` +
             `\`${p}stop\` (\`${p}dc\`, \`${p}leave\`) — Stop & leave VC\n` +
@@ -1569,8 +1569,8 @@ client.on("messageCreate", async (message) => {
     return;
   }
 
-  // %search / %find — interactive 5-result selector
-  if (cmd === "search" || cmd === "find") {
+  // %search / %ms — interactive 5-result selector (does not collide with channel.js %find)
+  if (cmd === "search" || cmd === "ms") {
     if (!query) {
       return message.reply(`Usage: \`${CONFIG.PREFIX}search <song name>\` (also supports \`sc:\`, \`am:\`, \`dz:\`)`);
     }
