@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InstaVault Media Saver</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Top Header -->
+      <header class="top-bar">
+        <div class="brand">
+          <img src="icons/icon48.png" alt="InstaVault" class="brand-icon" />
+          <div>
+            <h1>InstaVault</h1>
+            <span class="subtitle">Stories · PFP · Reels · Photos · Videos</span>
+          </div>
+        </div>
+        <div class="top-actions">
+          <button id="btn-rescan" class="icon-btn" title="Rescan current page">↻ Scan</button>
+          <button id="btn-autoscroll" class="icon-btn accent" title="Auto-scroll profile to load more posts & reels">
+            ⬇ Auto-Scroll
+          </button>
+        </div>
+      </header>
+
+      <!-- Not on Instagram Notice -->
+      <div id="not-ig-view" class="notice-card hidden">
+        <h2>Open an Instagram Profile</h2>
+        <p>
+          Navigate to any Instagram profile, story, reel, or post on
+          <strong>instagram.com</strong>, then click InstaVault to download
+          everything one by one, by selection, or all at once.
+        </p>
+        <button id="btn-open-ig" class="btn-primary">Open Instagram.com</button>
+      </div>
+
+      <!-- Main Profile Workspace -->
+      <div id="main-view" class="hidden">
+        <!-- Detected Profile Card -->
+        <div class="profile-bar">
+          <img id="profile-avatar" src="icons/icon48.png" alt="Profile" class="profile-avatar" />
+          <div class="profile-info">
+            <div class="profile-name" id="profile-username">@instagram</div>
+            <div class="profile-meta" id="profile-stats">0 items captured</div>
+          </div>
+          <button id="btn-dl-pfp" class="btn-pfp" disabled>⬇ HD PFP</button>
+        </div>
+
+        <!-- Category Filter Tabs -->
+        <div class="tabs" id="category-tabs">
+          <button class="tab active" data-cat="all">All <span id="cnt-all">0</span></button>
+          <button class="tab" data-cat="pfp">PFP <span id="cnt-pfp">0</span></button>
+          <button class="tab" data-cat="story">Stories <span id="cnt-story">0</span></button>
+          <button class="tab" data-cat="reel">Reels <span id="cnt-reel">0</span></button>
+          <button class="tab" data-cat="photo">Photos <span id="cnt-photo">0</span></button>
+          <button class="tab" data-cat="video">Videos <span id="cnt-video">0</span></button>
+        </div>
+
+        <!-- Selection & Batch Toolbar -->
+        <div class="toolbar">
+          <div class="sel-controls">
+            <button id="btn-select-visible" class="mini-btn">Select Visible</button>
+            <button id="btn-clear-sel" class="mini-btn">Clear</button>
+          </div>
+          <div class="dl-controls">
+            <button id="btn-dl-selected" class="btn-secondary" disabled>
+              ⬇ Selected (<span id="sel-count">0</span>)
+            </button>
+            <button id="btn-dl-all" class="btn-primary" disabled>
+              ⬇ All (<span id="all-count">0</span>)
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Download Progress Bar -->
+        <div id="progress-box" class="progress-box hidden">
+          <div class="progress-top">
+            <span id="progress-text">Downloading...</span>
+            <button id="btn-cancel-batch" class="cancel-btn">Cancel</button>
+          </div>
+          <div class="progress-track">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <!-- Status / Tip Banner -->
+        <div id="tip-bar" class="tip-bar">
+          Tip: Click a profile's <b>Story ring</b> or <b>Reels tab</b> (or use <b>Auto-Scroll</b>) to capture HD Stories &amp; Reels!
+        </div>
+
+        <!-- Media Grid -->
+        <div id="media-grid" class="media-grid"></div>
+
+        <div id="empty-state" class="empty-state hidden">
+          No media in this category yet. Scroll the profile, open a Story, or click <b>↻ Scan</b>.
+        </div>
+      </div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
