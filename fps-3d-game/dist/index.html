@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SHADOW PROTOCOL — Realistic 3D Tactical FPS</title>
+    <script type="module" crossorigin src="/assets/index-Bf8YYrhv.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-mFEjsBQF.css">
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Damage Vignette & Directional Hit Indicator -->
+    <div id="damage-vignette"></div>
+    <div id="damage-dir-ring"><div id="damage-dir-arc"></div></div>
+
+    <!-- Sniper Scope Overlay (AWP Right-Click ADS) -->
+    <div id="sniper-scope">
+      <div class="scope-lens">
+        <div class="scope-line-h"></div>
+        <div class="scope-line-v"></div>
+        <div class="scope-dot"></div>
+        <div class="scope-ticks-h"></div>
+        <div class="scope-ticks-v"></div>
+      </div>
+    </div>
+
+    <!-- Dynamic Crosshair + Hitmarker -->
+    <div id="crosshair">
+      <span class="ch-line top"></span>
+      <span class="ch-line bottom"></span>
+      <span class="ch-line left"></span>
+      <span class="ch-line right"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker">
+      <span class="hm-a"></span>
+      <span class="hm-b"></span>
+    </div>
+    <div id="headshot-popup">HEADSHOT!</div>
+
+    <!-- Active Tactical HUD -->
+    <div id="hud" class="hidden">
+      <!-- Top Left: Radar Minimap -->
+      <div class="hud-top-left">
+        <div class="radar-frame">
+          <canvas id="radar-canvas" width="164" height="164"></canvas>
+          <span class="radar-label">TAC-RADAR</span>
+        </div>
+        <div class="wave-box">
+          <div class="wave-title" id="hud-wave">WAVE 1</div>
+          <div class="wave-sub" id="hud-enemies">HOSTILES: 0</div>
+          <div class="wave-score" id="hud-score">SCORE: 0</div>
+          <div class="wave-fps" id="hud-fps">FPS: 60</div>
+        </div>
+      </div>
+
+      <!-- Top Center: Wave / Streak Announcement Banner -->
+      <div id="center-banner"></div>
+
+      <!-- Top Right: Killfeed -->
+      <div id="killfeed"></div>
+
+      <!-- Bottom Left: Health, Armor & Stamina -->
+      <div class="hud-bottom-left">
+        <div class="vital-row">
+          <span class="vital-icon hp">✚</span>
+          <span class="vital-num" id="hud-hp-num">100</span>
+          <div class="vital-bar-bg">
+            <div class="vital-bar hp" id="hud-hp-bar" style="width: 100%"></div>
+          </div>
+        </div>
+        <div class="vital-row">
+          <span class="vital-icon armor">🛡</span>
+          <span class="vital-num" id="hud-armor-num">100</span>
+          <div class="vital-bar-bg">
+            <div class="vital-bar armor" id="hud-armor-bar" style="width: 100%"></div>
+          </div>
+        </div>
+        <div class="vital-row small">
+          <span class="vital-label">STAMINA</span>
+          <div class="vital-bar-bg thin">
+            <div class="vital-bar stam" id="hud-stam-bar" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Center: Weapon Hotbar -->
+      <div class="weapon-hotbar" id="weapon-hotbar">
+        <div class="slot active" data-slot="0"><b>1</b><span>M4A1-S</span></div>
+        <div class="slot" data-slot="1"><b>2</b><span>M870</span></div>
+        <div class="slot" data-slot="2"><b>3</b><span>AWP</span></div>
+        <div class="slot" data-slot="3"><b>4</b><span>GLOCK-19</span></div>
+        <div class="slot nade"><b>G</b><span id="hud-nades">FRAG ×3</span></div>
+      </div>
+
+      <!-- Bottom Right: Ammo & Reload Progress -->
+      <div class="hud-bottom-right">
+        <div class="weapon-name" id="hud-weapon-name">M4A1-S TACTICAL</div>
+        <div class="ammo-readout">
+          <span id="hud-ammo-mag">30</span>
+          <span class="ammo-sep">/</span>
+          <span id="hud-ammo-res">150</span>
+        </div>
+        <div id="reload-bar-wrap" class="hidden">
+          <span id="reload-text">RELOADING...</span>
+          <div class="reload-track"><div id="reload-fill"></div></div>
+        </div>
+        <div class="controls-hint">LMB Fire · RMB Aim · R Reload · G Frag · Shift Sprint · C Crouch · ESC Pause</div>
+      </div>
+    </div>
+
+    <!-- Main Menu / Mission Briefing Overlay -->
+    <div id="menu-overlay" class="overlay visible">
+      <div class="menu-card">
+        <div class="menu-badge">TACTICAL 3D COMBAT ENGINE · WEBGL PBR</div>
+        <h1>SHADOW <span>PROTOCOL</span></h1>
+        <p class="menu-desc">
+          Deploy into an active hostile compound. Eliminate waves of armored troops, breachers,
+          marksmen, and juggernauts using 4 realistic weapons, tactical ADS sights, frag grenades,
+          and destructible cover.
+        </p>
+
+        <div class="difficulty-row" id="difficulty-row">
+          <button type="button" class="diff-btn" data-diff="recruit">Recruit</button>
+          <button type="button" class="diff-btn active" data-diff="veteran">Veteran</button>
+          <button type="button" class="diff-btn" data-diff="specops">Spec-Ops</button>
+        </div>
+
+        <div class="quality-row">
+          <span class="quality-label">GRAPHICS:</span>
+          <button type="button" class="qual-btn" data-qual="low">Low (Max FPS)</button>
+          <button type="button" class="qual-btn active" data-qual="medium">Medium</button>
+          <button type="button" class="qual-btn" data-qual="high">High</button>
+        </div>
+
+        <div class="settings-grid">
+          <label>
+            Mouse Sensitivity: <strong id="sens-val">1.0</strong>
+            <input type="range" id="sens-slider" min="0.3" max="2.5" step="0.1" value="1.0" />
+          </label>
+          <label>
+            Master Volume: <strong id="vol-val">75%</strong>
+            <input type="range" id="vol-slider" min="0" max="100" step="5" value="75" />
+          </label>
+        </div>
+
+        <button type="button" id="btn-deploy" class="btn-primary">
+          ⚡ DEPLOY INTO COMBAT
+        </button>
+
+        <div class="keybinds-grid">
+          <div><b>WASD</b> Move</div>
+          <div><b>MOUSE</b> Look / Aim</div>
+          <div><b>LMB / RMB</b> Fire / ADS Scope</div>
+          <div><b>1 – 4 / Scroll</b> Switch Weapons</div>
+          <div><b>R</b> Reload</div>
+          <div><b>G</b> Throw Frag Grenade</div>
+          <div><b>SHIFT / SPACE</b> Sprint / Jump</div>
+          <div><b>C / CTRL</b> Tactical Crouch</div>
+        </div>
+
+        <div class="best-record" id="menu-best-record"></div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay">
+      <div class="menu-card compact">
+        <div class="menu-badge">MISSION PAUSED</div>
+        <h2>PAUSED</h2>
+        <div class="quality-row">
+          <span class="quality-label">GRAPHICS:</span>
+          <button type="button" class="qual-btn" data-qual="low">Low (Max FPS)</button>
+          <button type="button" class="qual-btn active" data-qual="medium">Medium</button>
+          <button type="button" class="qual-btn" data-qual="high">High</button>
+        </div>
+        <div class="settings-grid">
+          <label>
+            Mouse Sensitivity: <strong id="pause-sens-val">1.0</strong>
+            <input type="range" id="pause-sens-slider" min="0.3" max="2.5" step="0.1" value="1.0" />
+          </label>
+          <label>
+            Master Volume: <strong id="pause-vol-val">75%</strong>
+            <input type="range" id="pause-vol-slider" min="0" max="100" step="5" value="75" />
+          </label>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btn-resume" class="btn-primary">▶ RESUME</button>
+          <button type="button" id="btn-restart" class="btn-secondary">↻ RESTART</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over / After Action Report -->
+    <div id="gameover-overlay" class="overlay">
+      <div class="menu-card compact">
+        <div class="menu-badge danger">OPERATOR KIA · AFTER ACTION REPORT</div>
+        <h2 style="color: #ff3b5c">MISSION FAILED</h2>
+        <div class="aar-grid">
+          <div class="aar-stat"><span>FINAL SCORE</span><strong id="aar-score">0</strong></div>
+          <div class="aar-stat"><span>WAVE REACHED</span><strong id="aar-wave">1</strong></div>
+          <div class="aar-stat"><span>ELIMINATIONS</span><strong id="aar-kills">0</strong></div>
+          <div class="aar-stat"><span>HEADSHOTS</span><strong id="aar-hs">0</strong></div>
+          <div class="aar-stat"><span>ACCURACY</span><strong id="aar-acc">0%</strong></div>
+          <div class="aar-stat"><span>BEST SCORE</span><strong id="aar-best">0</strong></div>
+        </div>
+        <button type="button" id="btn-play-again" class="btn-primary">⚡ REDEPLOY</button>
+      </div>
+    </div>
+
+  </body>
+</html>
