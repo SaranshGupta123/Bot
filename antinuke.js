@@ -154,10 +154,10 @@ function getGuildConfig(guildId) {
   let limits = { ...DEFAULT_LIMITS };
   try {
     modules = { ...DEFAULT_MODULES, ...JSON.parse(row.modules_json) };
-  } catch {}
+  } catch { }
   try {
     limits = { ...DEFAULT_LIMITS, ...JSON.parse(row.limits_json) };
-  } catch {}
+  } catch { }
 
   return {
     guildId,
@@ -413,7 +413,7 @@ async function sendSecurityLog(guild, config, title, executor, details, outcome)
     .setFooter({ text: `${guild.name} • BattamizDill Anti-Nuke Shield` })
     .setTimestamp();
 
-  ch.send({ embeds: [embed] }).catch(() => {});
+  ch.send({ embeds: [embed] }).catch(() => { });
 }
 
 async function punishExecutor(guild, config, executor, title, details) {
@@ -520,7 +520,7 @@ async function handleSpamProtection(message) {
       (message.mentions.everyone ? limits.mentionLimit : 0);
 
     if (totalMentions >= limits.mentionLimit) {
-      await message.delete().catch(() => {});
+      await message.delete().catch(() => { });
       try {
         if (message.member?.moderatable) {
           await message.member.timeout(
@@ -528,7 +528,7 @@ async function handleSpamProtection(message) {
             "[Anti-Nuke] Mass mention spam",
           );
         }
-      } catch {}
+      } catch { }
       await sendSecurityLog(
         guild,
         config,
@@ -546,7 +546,7 @@ async function handleSpamProtection(message) {
     const isScam = SCAM_LINK_REGEX.test(content);
     const isInvite = INVITE_LINK_REGEX.test(content);
     if (isScam || isInvite) {
-      await message.delete().catch(() => {});
+      await message.delete().catch(() => { });
       if (isScam) {
         await punishExecutor(
           guild,
@@ -563,7 +563,7 @@ async function handleSpamProtection(message) {
         if (count >= 3 && message.member?.moderatable) {
           await message.member
             .timeout(15 * 60 * 1000, "[Anti-Nuke] Repeated invite link spam")
-            .catch(() => {});
+            .catch(() => { });
           await sendSecurityLog(
             guild,
             config,
@@ -615,17 +615,17 @@ async function handleSpamProtection(message) {
           .filter((m) => m.channelId === message.channel.id)
           .map((m) => m.id);
         if (idsToDelete.length > 1) {
-          await message.channel.bulkDelete(idsToDelete, true).catch(() => {});
+          await message.channel.bulkDelete(idsToDelete, true).catch(() => { });
         } else {
-          await message.delete().catch(() => {});
+          await message.delete().catch(() => { });
         }
-      } catch {}
+      } catch { }
 
       try {
         if (message.member?.moderatable) {
           await message.member.timeout(10 * 60 * 1000, `[Anti-Nuke] ${reason}`);
         }
-      } catch {}
+      } catch { }
 
       await sendSecurityLog(
         guild,
@@ -664,7 +664,7 @@ client.on(Events.ChannelCreate, async (channel) => {
 
   if (count >= config.limits.channelLimit) {
     // Delete the spam-created channel/category
-    await channel.delete("[Anti-Nuke] Mass channel/category creation").catch(() => {});
+    await channel.delete("[Anti-Nuke] Mass channel/category creation").catch(() => { });
     await punishExecutor(
       guild,
       config,
@@ -768,12 +768,12 @@ client.on(Events.GuildRoleCreate, async (role) => {
 
   if (count >= config.limits.roleLimit || dups.length >= 2) {
     // Delete spam/duplicate roles
-    await role.delete("[Anti-Nuke] Mass / duplicate role creation").catch(() => {});
+    await role.delete("[Anti-Nuke] Mass / duplicate role creation").catch(() => { });
     if (dups.length >= 2) {
       for (const item of dups) {
         const r = guild.roles.cache.get(item.roleId);
         if (r && r.deletable) {
-          await r.delete("[Anti-Nuke] Duplicate role spam cleanup").catch(() => {});
+          await r.delete("[Anti-Nuke] Duplicate role spam cleanup").catch(() => { });
         }
       }
       duplicateRoleTracker.delete(dupKey);
@@ -840,7 +840,7 @@ client.on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
       oldRole.permissions,
       "[Anti-Nuke] Reverted unauthorized dangerous permission escalation",
     );
-  } catch {}
+  } catch { }
 
   await punishExecutor(
     guild,
@@ -879,7 +879,7 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
       dangerousAdded,
       "[Anti-Nuke] Unauthorized dangerous role grant",
     );
-  } catch {}
+  } catch { }
 
   await punishExecutor(
     guild,
@@ -962,7 +962,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
       reason: `[Anti-Nuke] Unauthorized bot added by ${executor.tag}`,
     });
   } catch {
-    await member.kick("[Anti-Nuke] Unauthorized bot").catch(() => {});
+    await member.kick("[Anti-Nuke] Unauthorized bot").catch(() => { });
   }
 
   await punishExecutor(
@@ -999,10 +999,10 @@ client.on(Events.WebhooksUpdate, async (channel) => {
     const webhooks = await channel.fetchWebhooks();
     for (const wh of webhooks.values()) {
       if (wh.owner?.id === executor.id) {
-        await wh.delete("[Anti-Nuke] Unauthorized webhook").catch(() => {});
+        await wh.delete("[Anti-Nuke] Unauthorized webhook").catch(() => { });
       }
     }
-  } catch {}
+  } catch { }
 
   if (count >= config.limits.webhookLimit) {
     await punishExecutor(
@@ -1032,7 +1032,7 @@ client.on(Events.GuildUpdate, async (oldGuild, newGuild) => {
   if (nameChanged) {
     await newGuild
       .setName(oldGuild.name, "[Anti-Nuke] Reverted unauthorized server rename")
-      .catch(() => {});
+      .catch(() => { });
   }
 
   await punishExecutor(
@@ -1295,7 +1295,7 @@ client.on(Events.MessageCreate, async (message) => {
     }
 
     if (action === "addbots") {
-      await guild.members.fetch().catch(() => {});
+      await guild.members.fetch().catch(() => { });
       let added = 0;
       for (const m of guild.members.cache.values()) {
         if (m.user.bot) {
@@ -1307,7 +1307,7 @@ client.on(Events.MessageCreate, async (message) => {
     }
 
     if (action === "removebots") {
-      await guild.members.fetch().catch(() => {});
+      await guild.members.fetch().catch(() => { });
       let removed = 0;
       for (const m of guild.members.cache.values()) {
         if (m.user.bot && removeAntinukeWhitelist(guild.id, m.id)) {
@@ -1476,14 +1476,53 @@ async function verifyDiscordUser(authHeader) {
   }
 }
 
-function sendJson(res, status, data) {
-  res.writeHead(status, {
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || "")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+
+const apiRateTracker = new Map(); // ip -> number[]
+
+function resolveCorsOrigin(req) {
+  if (ALLOWED_ORIGINS.length === 0) return "*";
+  const reqOrigin = String(req?.headers?.origin || "").replace(/\/+$/, "");
+  if (reqOrigin && ALLOWED_ORIGINS.includes(reqOrigin)) return reqOrigin;
+  return ALLOWED_ORIGINS[0];
+}
+
+function getSecurityHeaders(req) {
+  return {
     "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": resolveCorsOrigin(req),
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Vary": "Origin",
     "Cache-Control": "no-store",
-  });
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+  };
+}
+
+function checkApiRateLimit(req) {
+  const ip =
+    String(req.headers["cf-connecting-ip"] || "").trim() ||
+    String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() ||
+    req.socket?.remoteAddress ||
+    "unknown";
+  const now = Date.now();
+  const recent = (apiRateTracker.get(ip) || []).filter((ts) => now - ts < 60_000);
+  if (recent.length >= 90) {
+    apiRateTracker.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  apiRateTracker.set(ip, recent);
+  return true;
+}
+
+function sendJson(res, status, data, req = null) {
+  res.writeHead(status, getSecurityHeaders(req || res.__req));
   res.end(JSON.stringify(data));
 }
 
@@ -1532,13 +1571,15 @@ async function enrichWhitelistEntries(guild, entries) {
 }
 
 const apiServer = http.createServer(async (req, res) => {
+  res.__req = req;
+
   if (req.method === "OPTIONS") {
-    res.writeHead(204, {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    });
+    res.writeHead(204, getSecurityHeaders(req));
     return res.end();
+  }
+
+  if (!checkApiRateLimit(req)) {
+    return sendJson(res, 429, { error: "Too many requests. Please slow down." }, req);
   }
 
   const url = new URL(req.url, `http://localhost:${DASHBOARD_PORT}`);
@@ -1682,7 +1723,7 @@ const apiServer = http.createServer(async (req, res) => {
     try {
       const ownerMember = await botGuild.fetchOwner();
       ownerTag = ownerMember.user.tag || ownerMember.user.username;
-    } catch {}
+    } catch { }
 
     const botCount = botGuild.members.cache.filter((m) => m.user.bot).size;
 
@@ -1783,7 +1824,7 @@ const apiServer = http.createServer(async (req, res) => {
       const op = body.op; // "add" | "remove" | "addbots"
 
       if (listType === "antinuke" && op === "addbots") {
-        await botGuild.members.fetch().catch(() => {});
+        await botGuild.members.fetch().catch(() => { });
         let added = 0;
         for (const m of botGuild.members.cache.values()) {
           if (m.user.bot) {
