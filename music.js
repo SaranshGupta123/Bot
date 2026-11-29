@@ -98,6 +98,18 @@ const FFMPEG_BIN = resolveBinary("FFMPEG_PATH", IS_WIN
 // ============================================================
 const AUDIO_FILTERS = {
   off: { label: "Off", af: null },
+  "8d": {
+    label: "8D Audio (360° Spatial)",
+    af: "apulsator=mode=sine:hz=0.125:amount=0.85:width=1,aecho=0.8:0.88:45|90:0.22|0.12,extrastereo=m=1.35,equalizer=f=60:width_type=h:width=60:g=3",
+  },
+  "8d-slow": {
+    label: "8D Audio (Slow)",
+    af: "apulsator=mode=sine:hz=0.07:amount=0.85:width=1,aecho=0.8:0.88:50|100:0.22|0.12,extrastereo=m=1.35,equalizer=f=60:width_type=h:width=60:g=3",
+  },
+  "8d-fast": {
+    label: "8D Audio (Fast)",
+    af: "apulsator=mode=sine:hz=0.22:amount=0.85:width=1,aecho=0.8:0.88:40|80:0.22|0.12,extrastereo=m=1.35,equalizer=f=60:width_type=h:width=60:g=3",
+  },
   bassboost: {
     label: "Bass Boost",
     af: "equalizer=f=40:width_type=h:width=50:g=10,equalizer=f=90:width_type=h:width=80:g=7",
@@ -113,10 +125,6 @@ const AUDIO_FILTERS = {
   vaporwave: {
     label: "Vaporwave",
     af: "asetrate=48000*0.8,aresample=48000",
-  },
-  "8d": {
-    label: "8D Audio",
-    af: "apulsator=hz=0.125",
   },
   treble: {
     label: "Treble Boost",
@@ -904,9 +912,16 @@ async function resolvePlayableStreamTarget(track) {
 }
 
 // ============================================================
-// LOW-LATENCY STREAMING PIPELINE (YT-DLP → FFMPEG → PCM RAW)
+// ANTI-STUTTER NATIVE OPUS STREAMING PIPELINE (YT-DLP → FFMPEG OggOpus)
+// Uses FFmpeg C libopus + 2MB jitter buffer + 24KB pre-buffer so audio
+// NEVER cuts or stutters even on busy Ubuntu VPS machines!
 // ============================================================
-function createTrackAudioPipeline(track, { filterKey = "off", seekSec = 0 } = {}) {
+const PREBUFFER_BYTES = 24 * 1024; // ~1.5s of 128kbps Opus audio pre-buffered before playback starts
+
+function createTrackAudioPipeline(
+  track,
+  { filterKey = "off", seekSec = 0, volume = CONFIG.DEFAULT_VOLUME } = {},
+) {
   return new Promise((resolve, reject) => {
     const filterDef = AUDIO_FILTERS[filterKey] || AUDIO_FILTERS.off;
     const isDirect = track.source === "direct";
@@ -915,6 +930,12 @@ function createTrackAudioPipeline(track, { filterKey = "off", seekSec = 0 } = {}
       "-hide_banner",
       "-loglevel",
       "error",
+      "-thread_queue_size",
+      "4096",
+      "-probesize",
+      "1M",
+      "-analyzeduration",
+      "1M",
     ];
 
     if (isDirect) {
@@ -933,18 +954,40 @@ function createTrackAudioPipeline(track, { filterKey = "off", seekSec = 0 } = {}
       if (seekSec > 0) ffmpegArgs.push("-ss", String(seekSec));
     }
 
-    if (filterDef.af) {
-      ffmpegArgs.push("-af", filterDef.af);
+    // Build unified native FFmpeg audio filter chain (8D / filters + native volume + soft limiter)
+    const afParts = [];
+    if (filterDef.af) afParts.push(filterDef.af);
+    const volRatio = Math.max(0, Math.min(2, (Number(volume) || 80) / 100));
+    if (Math.abs(volRatio - 1) > 0.01) {
+      afParts.push(`volume=${volRatio.toFixed(2)}`);
+    }
+    if (afParts.length > 0) {
+      // Soft limiter prevents clipping/crackling when 8D or bassboost is active
+      afParts.push("alimiter=limit=0.95");
+      ffmpegArgs.push("-af", afParts.join(","));
     }
 
+    // Encode directly to OggOpus in C (skips slow JS opusscript & prevents VPS stuttering!)
     ffmpegArgs.push(
       "-vn",
-      "-f",
-      "s16le",
       "-ar",
       "48000",
       "-ac",
       "2",
+      "-c:a",
+      "libopus",
+      "-b:a",
+      "128k",
+      "-vbr",
+      "on",
+      "-compression_level",
+      "5",
+      "-frame_duration",
+      "20",
+      "-application",
+      "audio",
+      "-f",
+      "ogg",
       "pipe:1",
     );
 
@@ -953,10 +996,13 @@ function createTrackAudioPipeline(track, { filterKey = "off", seekSec = 0 } = {}
       windowsHide: true,
     });
 
-    const outputStream = new PassThrough();
+    // Large 2MB jitter buffer with real Node stream backpressure
+    const outputStream = new PassThrough({ highWaterMark: 2 * 1024 * 1024 });
     let ytdlp = null;
     let settled = false;
     let lastErr = "";
+    let prebufferChunks = [];
+    let prebufferBytes = 0;
 
     const cleanup = () => {
       safeKill(ytdlp);
@@ -972,14 +1018,44 @@ function createTrackAudioPipeline(track, { filterKey = "off", seekSec = 0 } = {}
       reject(new Error(reason || lastErr || "Audio stream failed to start"));
     };
 
+    const startPlaybackNow = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(startupTimer);
+
+      // Flush pre-buffered chunks into the PassThrough, then pipe with proper backpressure!
+      for (const c of prebufferChunks) {
+        if (!outputStream.destroyed) outputStream.write(c);
+      }
+      prebufferChunks = [];
+
+      ffmpeg.stdout.removeListener("data", onPrebufferData);
+      ffmpeg.stdout.pipe(outputStream);
+
+      const resource = createAudioResource(outputStream, {
+        inputType: StreamType.OggOpus,
+        inlineVolume: false,
+        metadata: track,
+      });
+      resolve({ resource, cleanup });
+    };
+
     const startupTimer = setTimeout(() => {
-      failEarly("Audio stream timed out while buffering");
+      if (prebufferBytes > 0) {
+        startPlaybackNow();
+      } else {
+        failEarly("Audio stream timed out while buffering");
+      }
     }, 25000);
 
     if (!isDirect) {
       const ytdlpArgs = [
         ...buildYtDlpBaseArgs(track.streamUrl),
         "--no-playlist",
+        "--buffer-size",
+        "64K",
+        "--http-chunk-size",
+        "1M",
         "-f",
         "bestaudio[acodec=opus]/bestaudio/best",
         "-o",
@@ -1004,7 +1080,7 @@ function createTrackAudioPipeline(track, { filterKey = "off", seekSec = 0 } = {}
       ytdlp.on("error", (err) => failEarly(`yt-dlp spawn error: ${err.message}`));
       ytdlp.on("close", (code) => {
         if (!ffmpeg.stdin.destroyed) ffmpeg.stdin.end();
-        if (!settled && code !== 0) {
+        if (!settled && code !== 0 && prebufferBytes === 0) {
           failEarly(lastErr || `yt-dlp exited with code ${code}`);
         }
       });
@@ -1019,33 +1095,35 @@ function createTrackAudioPipeline(track, { filterKey = "off", seekSec = 0 } = {}
     });
     ffmpeg.on("error", (err) => failEarly(`ffmpeg spawn error: ${err.message}`));
 
-    ffmpeg.stdout.on("data", (chunk) => {
-      if (!settled) {
-        settled = true;
-        clearTimeout(startupTimer);
-        const resource = createAudioResource(outputStream, {
-          inputType: StreamType.Raw,
-          inlineVolume: true,
-          metadata: track,
-        });
-        outputStream.write(chunk);
-        resolve({ resource, cleanup });
-        return;
+    function onPrebufferData(chunk) {
+      prebufferChunks.push(chunk);
+      prebufferBytes += chunk.length;
+      if (prebufferBytes >= PREBUFFER_BYTES) {
+        startPlaybackNow();
       }
-      if (!outputStream.destroyed) outputStream.write(chunk);
-    });
+    }
+
+    ffmpeg.stdout.on("data", onPrebufferData);
 
     ffmpeg.stdout.on("end", () => {
       if (!settled) {
-        failEarly(lastErr || "No audio data received from source");
-      } else if (!outputStream.destroyed) {
-        outputStream.end();
+        if (prebufferBytes > 0) {
+          startPlaybackNow();
+          if (!outputStream.destroyed) outputStream.end();
+        } else {
+          failEarly(lastErr || "No audio data received from source");
+        }
       }
     });
 
     ffmpeg.on("close", (code) => {
       if (!settled) {
-        failEarly(lastErr || `ffmpeg exited with code ${code}`);
+        if (prebufferBytes > 0) {
+          startPlaybackNow();
+          if (!outputStream.destroyed) outputStream.end();
+        } else {
+          failEarly(lastErr || `ffmpeg exited with code ${code}`);
+        }
       }
     });
   });
@@ -1076,10 +1154,14 @@ class GuildMusicQueue {
     this.nowPlayingMsg = null;
     this.activeCleanup = null;
     this.idleTimer = null;
+    this.suppressNextIdle = false;
     this.destroyed = false;
 
     this.player = createAudioPlayer({
-      behaviors: { noSubscriber: NoSubscriberBehavior.Pause },
+      behaviors: {
+        noSubscriber: NoSubscriberBehavior.Pause,
+        maxMissedFrames: 100, // 2s jitter tolerance to prevent cutting on VPS
+      },
     });
 
     this.connection = joinVoiceChannel({
@@ -1110,6 +1192,10 @@ class GuildMusicQueue {
 
     this.player.on(AudioPlayerStatus.Idle, async () => {
       if (this.destroyed) return;
+      if (this.suppressNextIdle) {
+        this.suppressNextIdle = false;
+        return;
+      }
       this.cleanupStream();
 
       const finished = this.current;
@@ -1220,6 +1306,7 @@ class GuildMusicQueue {
         pipeline = await createTrackAudioPipeline(nextTrack, {
           filterKey: this.filter,
           seekSec,
+          volume: this.volume,
         });
       } catch (primaryErr) {
         // Automatic SoundCloud fallback if YouTube returns 403 / age-block on VPS IP!
@@ -1235,6 +1322,7 @@ class GuildMusicQueue {
           pipeline = await createTrackAudioPipeline(nextTrack, {
             filterKey: this.filter,
             seekSec,
+            volume: this.volume,
           });
         } else {
           throw primaryErr;
@@ -1244,9 +1332,6 @@ class GuildMusicQueue {
       const { resource, cleanup } = pipeline;
       this.activeCleanup = cleanup;
       this.resource = resource;
-      if (resource.volume) {
-        resource.volume.setVolume(this.volume / 100);
-      }
 
       this.startedAt = Date.now();
       this.player.play(resource);
@@ -1267,7 +1352,10 @@ class GuildMusicQueue {
     this.tracks.unshift(track);
     this.current = null;
     this.cleanupStream();
-    this.player.stop(true);
+    if (this.player.state.status !== AudioPlayerStatus.Idle) {
+      this.suppressNextIdle = true;
+      this.player.stop(true);
+    }
     await this.playNext(seekSec);
   }
 
@@ -1332,7 +1420,28 @@ class GuildMusicQueue {
         .setStyle(ButtonStyle.Danger),
     );
 
-    return { embeds: [embed], components: [row] };
+    const is8dActive = this.filter.startsWith("8d");
+    const isBassActive = this.filter === "bassboost";
+
+    const row2 = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId("music_8d")
+        .setEmoji("🎧")
+        .setLabel(is8dActive ? "8D Sound: ON" : "8D Sound")
+        .setStyle(is8dActive ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId("music_bass")
+        .setEmoji("🔊")
+        .setLabel(isBassActive ? "Bass Boost: ON" : "Bass Boost")
+        .setStyle(isBassActive ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId("music_shuffle")
+        .setEmoji("🔀")
+        .setLabel("Shuffle")
+        .setStyle(ButtonStyle.Secondary),
+    );
+
+    return { embeds: [embed], components: [row, row2] };
   }
 
   async sendNowPlayingMessage() {
@@ -1436,6 +1545,36 @@ client.on("interactionCreate", async (interaction) => {
       await interaction.update(queue.buildNowPlayingPayload());
       break;
     }
+    case "music_8d": {
+      const elapsed = queue.getElapsedSeconds();
+      queue.filter = queue.filter.startsWith("8d") ? "off" : "8d";
+      await interaction.deferUpdate();
+      await queue.replayWithOptions(elapsed);
+      break;
+    }
+    case "music_bass": {
+      const elapsed = queue.getElapsedSeconds();
+      queue.filter = queue.filter === "bassboost" ? "off" : "bassboost";
+      await interaction.deferUpdate();
+      await queue.replayWithOptions(elapsed);
+      break;
+    }
+    case "music_shuffle": {
+      if (queue.tracks.length < 2) {
+        return interaction.reply({
+          content: "⚠️ Need at least 2 upcoming tracks in the queue to shuffle.",
+          ephemeral: true,
+        });
+      }
+      for (let i = queue.tracks.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [queue.tracks[i], queue.tracks[j]] = [queue.tracks[j], queue.tracks[i]];
+      }
+      await interaction.reply({
+        content: `🔀 **${interaction.user.username}** shuffled **${queue.tracks.length}** tracks in queue!`,
+      });
+      break;
+    }
     case "music_stop":
       queue.destroy();
       await interaction.update({
@@ -1491,9 +1630,10 @@ client.on("messageCreate", async (message) => {
           inline: false,
         },
         {
-          name: "🎛️ Extras & Source Search Prefixes",
+          name: "🎛️ 8D Sound, Filters & Extras",
           value:
-            `\`${p}filter <off|bassboost|nightcore|slowed|vaporwave|8d|treble|karaoke>\`\n` +
+            `\`${p}8d [on|off|slow|fast]\` — Toggle 360° Spatial 8D Sound 🎧\n` +
+            `\`${p}filter <off|8d|8d-slow|8d-fast|bassboost|nightcore|slowed|vaporwave|treble|karaoke>\`\n` +
             `\`${p}247\` — Toggle 24/7 stay in VC\n` +
             `\`${p}autoplay\` — Auto-queue related songs\n` +
             `Search prefixes: \`${p}p yt:...\`, \`${p}p sc:...\`, \`${p}p am:...\`, \`${p}p dz:...\``,
@@ -1675,6 +1815,7 @@ client.on("messageCreate", async (message) => {
     "move",
     "seek",
     "filter",
+    "8d",
     "247",
     "autoplay",
   ]);
@@ -1784,10 +1925,12 @@ client.on("messageCreate", async (message) => {
       return message.reply(`⚠️ Please enter a volume between **0** and **${CONFIG.MAX_VOLUME}**.`);
     }
     queue.volume = vol;
-    if (queue.resource?.volume) {
-      queue.resource.volume.setVolume(vol / 100);
+    const elapsed = queue.getElapsedSeconds();
+    await message.reply(`🔊 Volume set to **${vol}%**.`);
+    if (queue.current) {
+      await queue.replayWithOptions(elapsed);
     }
-    return message.reply(`🔊 Volume set to **${vol}%**.`);
+    return;
   }
 
   // %loop / %repeat
@@ -1859,6 +2002,32 @@ client.on("messageCreate", async (message) => {
     }
     await message.reply(`⏩ Seeking to **${formatDuration(sec)}**...`);
     await queue.replayWithOptions(sec);
+    return;
+  }
+
+  // %8d [on|off|slow|fast] — dedicated 360° Spatial 8D Sound toggle
+  if (cmd === "8d") {
+    const mode = (args[0] || "").toLowerCase();
+    if (mode === "off") {
+      queue.filter = "off";
+    } else if (mode === "slow") {
+      queue.filter = "8d-slow";
+    } else if (mode === "fast") {
+      queue.filter = "8d-fast";
+    } else if (mode === "on" || mode === "normal") {
+      queue.filter = "8d";
+    } else {
+      queue.filter = queue.filter.startsWith("8d") ? "off" : "8d";
+    }
+    const elapsed = queue.getElapsedSeconds();
+    await message.reply(
+      queue.filter === "off"
+        ? "🎧 **8D Sound DISABLED** — returning to normal stereo."
+        : `🎧 **${AUDIO_FILTERS[queue.filter].label} ENABLED!** Put on headphones for the best 360° effect.`,
+    );
+    if (queue.current) {
+      await queue.replayWithOptions(elapsed);
+    }
     return;
   }
 
