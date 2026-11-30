@@ -18,3 +18,9 @@ token.json
 
 # Dependencies
 node_modules/
+
+# Downloaded & generated runtime media
+net-merger/downloads/
+nexus-ai-studio/uploads/
+nexus-ai-studio/outputs/
+nexus-ai-studio/data/
