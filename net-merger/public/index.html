@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NetMerge Pro — Multi-WAN Network Merger</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="hero">
+        <div>
+          <span class="badge">MULTI-WAN NETWORK MERGER · ZERO DEPENDENCIES</span>
+          <h1>NetMerge <span>Pro</span></h1>
+          <p>
+            Combines <strong>Wi-Fi + Ethernet + USB Tethering + Hotspots</strong> on your laptop into
+            one unified load-balanced proxy with instant failover and combined-speed parallel downloading.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <button id="btn-sys-proxy" class="btn-primary">⚡ Enable Windows Merged Internet</button>
+          <button id="btn-refresh" class="btn-secondary">↻ Rescan Networks</button>
+        </div>
+      </header>
+
+      <!-- Live Telemetry Strip -->
+      <section class="stats-grid">
+        <div class="stat-card">
+          <span>ACTIVE NETWORKS</span>
+          <strong id="stat-online">0 / 0</strong>
+          <small>Online adapters merged</small>
+        </div>
+        <div class="stat-card">
+          <span>HTTP / HTTPS PROXY</span>
+          <strong id="stat-http">127.0.0.1:8080</strong>
+          <small>Windows / Chrome / Edge / IDM</small>
+        </div>
+        <div class="stat-card">
+          <span>SOCKS5 PROXY</span>
+          <strong id="stat-socks">127.0.0.1:1080</strong>
+          <small>Apps / Firefox / CLI / Games</small>
+        </div>
+        <div class="stat-card">
+          <span>TOTAL MERGED TRAFFIC</span>
+          <strong id="stat-traffic">0.0 MB</strong>
+          <small id="stat-conns">0 active connections</small>
+        </div>
+      </section>
+
+      <!-- 1-Click Activity Presets (Surfing / Gaming / Max Speed / Failover) -->
+      <section class="preset-grid">
+        <button class="preset-card active" data-preset="surfing">
+          <div class="preset-title">🌐 Surfing &amp; Streaming</div>
+          <p>Keeps logins sticky (no random logouts) while videos, tabs &amp; CDNs spread across all networks.</p>
+        </button>
+        <button class="preset-card" data-preset="gaming">
+          <div class="preset-title">🎮 Gaming (Low Ping + UDP)</div>
+          <p>Pins to lowest-ping, lowest-jitter link with instant failover + SOCKS5 UDP relay.</p>
+        </button>
+        <button class="preset-card" data-preset="speed">
+          <div class="preset-title">🚀 Max Speed / Downloads</div>
+          <p>Aggressive weighted multi-WAN across Wi-Fi + Ethernet + USB Tethering simultaneously.</p>
+        </button>
+        <button class="preset-card" data-preset="failover">
+          <div class="preset-title">🛡️ Unbreakable Failover</div>
+          <p>Uses your best adapter primarily and switches instantly if a cable or Wi-Fi drops.</p>
+        </button>
+      </section>
+
+      <!-- Gaming Route Optimizer + Speed Test Bar -->
+      <section class="panel controls-row">
+        <div class="ctrl-group">
+          <button id="btn-speedtest" class="btn-secondary">⚡ Speed Test All Networks</button>
+          <button id="btn-gaming-route" class="btn-secondary">🎮 Prioritize Fastest Adapter for PC Games</button>
+          <button id="btn-reset-route" class="strat-btn">↺ Reset Windows Metric</button>
+        </div>
+        <label class="virt-toggle">
+          <input type="checkbox" id="chk-virtual" /> Show Virtual Adapters
+        </label>
+      </section>
+      <div id="action-banner" class="action-banner"></div>
+
+      <!-- Detected Laptop Network Interfaces -->
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Detected Laptop Networks (Plug in USB Tethering / Ethernet Anytime)</h2>
+          <span id="proxy-status-pill" class="pill off">Windows System Proxy: OFF</span>
+        </div>
+        <div id="interfaces-grid" class="iface-grid"></div>
+      </section>
+
+      <!-- True Combined-Speed Multi-WAN File Downloader -->
+      <section class="panel turbo-panel">
+        <div class="panel-head">
+          <div>
+            <h2>🚀 Combined-Speed Multi-WAN Turbo Downloader</h2>
+            <p class="sub">
+              Splits a single file download across <strong>ALL active networks simultaneously</strong>
+              (Wi-Fi + Ethernet + USB Tethering) so you get their combined download speed!
+            </p>
+          </div>
+        </div>
+        <form id="turbo-form" class="turbo-form">
+          <input
+            type="url"
+            id="turbo-url"
+            placeholder="Paste any direct file URL (https://.../file.zip, .iso, .mp4, .exe)..."
+            required
+          />
+          <select id="turbo-streams" title="Parallel chunks per network interface">
+            <option value="2" selected>2 streams / net</option>
+            <option value="3">3 streams / net</option>
+            <option value="4">4 streams / net</option>
+          </select>
+          <button type="submit" class="btn-primary">⬇ Merge &amp; Download</button>
+        </form>
+        <div id="turbo-error" class="error-msg"></div>
+        <div id="downloads-list" class="downloads-list"></div>
+      </section>
+
+      <!-- Custom Domain Routing Rules -->
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>📌 Custom Domain Routing Rules (Optional)</h2>
+            <p class="sub">Force any website/domain (e.g. <code>youtube.com</code>, <code>discord.com</code>, <code>steampowered.com</code>) onto a specific network.</p>
+          </div>
+        </div>
+        <form id="rule-form" class="turbo-form">
+          <input type="text" id="rule-domain" placeholder="Domain pattern (e.g. youtube.com or twitch.tv)" required />
+          <select id="rule-iface"></select>
+          <button type="submit" class="btn-secondary">+ Pin Domain</button>
+        </form>
+        <div id="rules-list" class="dl-splits" style="margin-top:10px"></div>
+      </section>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

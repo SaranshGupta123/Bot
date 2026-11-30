@@ -1,0 +1,14 @@
+{
+  "name": "nexus-ai-studio",
+  "version": "2.0.0",
+  "description": "100% Self-Made Offline AI Chatbot, Data Generator, Procedural Image Renderer & FFmpeg Video Studio (Zero External APIs)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1"
+  }
+}

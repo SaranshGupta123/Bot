@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS AI Studio — Chat, Data, Image, Video &amp; AI Video Editor</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-top">
+          <div class="brand">
+            <div class="brand-orb">✦</div>
+            <div>
+              <h1>NEXUS AI</h1>
+              <span>Chat · Data · Image · Video · Edit</span>
+            </div>
+          </div>
+          <button id="btn-new-chat" class="btn-new-chat">+ New Chat</button>
+        </div>
+
+        <nav class="nav-views">
+          <button class="nav-btn active" data-view="chat">💬 AI Chat &amp; Generator</button>
+          <button class="nav-btn" data-view="editor">🎬 Video Editor Studio</button>
+          <button class="nav-btn" data-view="vault">🖼️ Media Vault</button>
+        </nav>
+
+        <div class="history-section">
+          <div class="section-label">Recent Conversations</div>
+          <div id="chat-history-list" class="history-list"></div>
+        </div>
+
+        <div class="sidebar-footer">
+          <label class="provider-select-wrap">
+            <span>AI Agent Mode</span>
+            <select id="agent-select">
+              <option value="auto" selected>✨ Auto (Best Connected Agent)</option>
+              <option value="all">🤖 ALL Active Agents (Parallel)</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI ChatGPT</option>
+              <option value="claude">Anthropic Claude</option>
+              <option value="groq">Groq (Llama 3.3 Free)</option>
+              <option value="openrouter">OpenRouter (100+ Models)</option>
+              <option value="deepseek">DeepSeek V3</option>
+              <option value="huggingface">Hugging Face AI (Qwen/Llama)</option>
+              <option value="self">⚡ Self-Made Local (Offline)</option>
+            </select>
+          </label>
+          <button id="btn-open-agents" class="btn-settings">🔑 Connect AI Agents (.env)</button>
+          <button id="btn-open-brain" class="btn-settings">🧠 Train Local Brain</button>
+          <div id="status-badge" class="status-badge">Loading agents...</div>
+        </div>
+      </aside>
+
+      <!-- Main Workspace -->
+      <main class="main">
+        <!-- VIEW 1: MULTIMODAL AI CHAT & GENERATOR -->
+        <section id="view-chat" class="view active">
+          <header class="view-header">
+            <div>
+              <h2 id="active-chat-title">New Conversation</h2>
+              <p class="view-sub">Ask anything, attach images, generate CSV/JSON/SQL datasets, AI images, or full MP4 videos.</p>
+            </div>
+            <div class="header-badges">
+              <span class="pill cyan">100% Self-Made · Offline Ready</span>
+              <span class="pill purple" id="active-provider-pill">Self-Made AI</span>
+            </div>
+          </header>
+
+          <div id="messages-container" class="messages"></div>
+
+          <!-- Composer -->
+          <div class="composer-wrap">
+            <div class="mode-bar" id="mode-bar">
+              <button type="button" class="mode-pill active" data-mode="chat">💬 Chat / Vision</button>
+              <button type="button" class="mode-pill" data-mode="data">📊 Generate Data</button>
+              <button type="button" class="mode-pill" data-mode="image">🎨 Generate Image</button>
+              <button type="button" class="mode-pill" data-mode="video">🎥 Generate Video</button>
+            </div>
+
+            <!-- Contextual Mode Options -->
+            <div id="mode-options" class="mode-options hidden">
+              <div id="opt-data" class="opt-group hidden">
+                <label>Rows:
+                  <input type="number" id="data-rows" value="15" min="3" max="100" />
+                </label>
+                <span class="opt-hint">Exports Interactive Table + CSV + JSON + SQL</span>
+              </div>
+
+              <div id="opt-image" class="opt-group hidden">
+                <label>Count:
+                  <input type="number" id="img-count" value="1" min="1" max="20" style="width:66px" />
+                </label>
+                <label>Aspect:
+                  <select id="img-aspect">
+                    <option value="1:1">1:1 Square</option>
+                    <option value="16:9" selected>16:9 Widescreen</option>
+                    <option value="9:16">9:16 Vertical / Reel</option>
+                    <option value="4:3">4:3 Standard</option>
+                    <option value="3:4">3:4 Portrait</option>
+                  </select>
+                </label>
+                <label>Style:
+                  <select id="img-style">
+                    <option value="cinematic" selected>Cinematic 8K</option>
+                    <option value="photorealistic">Photorealistic</option>
+                    <option value="anime">Anime Studio</option>
+                    <option value="cyberpunk">Cyberpunk Neon</option>
+                    <option value="3d">3D Octane Render</option>
+                    <option value="digital">Digital Concept Art</option>
+                    <option value="none">Raw Prompt</option>
+                  </select>
+                </label>
+              </div>
+
+              <div id="opt-video" class="opt-group hidden">
+                <label>Duration:
+                  <input type="number" id="vid-duration-val" value="15" min="1" max="600" style="width:72px" />
+                  <select id="vid-duration-unit">
+                    <option value="seconds" selected>Seconds</option>
+                    <option value="minutes">Minutes</option>
+                    <option value="hours">Hours</option>
+                  </select>
+                </label>
+                <label>Aspect:
+                  <select id="vid-aspect">
+                    <option value="16:9" selected>16:9 Landscape</option>
+                    <option value="9:16">9:16 Reels / Shorts</option>
+                    <option value="1:1">1:1 Square</option>
+                  </select>
+                </label>
+                <label>Style:
+                  <select id="vid-style">
+                    <option value="cinematic" selected>Cinematic</option>
+                    <option value="anime">Anime</option>
+                    <option value="cyberpunk">Cyberpunk</option>
+                    <option value="photorealistic">Photorealistic</option>
+                    <option value="3d">3D Render</option>
+                  </select>
+                </label>
+                <label>Unique Scenes:
+                  <select id="vid-scenes">
+                    <option value="2">2 Scenes</option>
+                    <option value="4" selected>4 Scenes</option>
+                    <option value="6">6 Scenes</option>
+                    <option value="8">8 Scenes</option>
+                  </select>
+                </label>
+                <label class="chk"><input type="checkbox" id="vid-captions" checked /> Subtitles</label>
+                <label class="chk"><input type="checkbox" id="vid-audio" checked /> Ambient Audio</label>
+              </div>
+            </div>
+
+            <div id="attachment-preview" class="attachment-preview hidden"></div>
+
+            <form id="chat-form" class="composer-box">
+              <label class="attach-btn" title="Attach image or file for Vision analysis">
+                📎
+                <input type="file" id="chat-file-input" accept="image/*,.txt,.csv,.json,.md,.js,.py" hidden />
+              </label>
+              <textarea
+                id="chat-input"
+                rows="1"
+                placeholder="Ask anything... or use /image, /video, /data — Enter to send, Shift+Enter for newline"
+              ></textarea>
+              <button type="submit" id="btn-send" class="btn-send">Send ✦</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- VIEW 2: FULL FFMPEG AI VIDEO EDITOR STUDIO -->
+        <section id="view-editor" class="view">
+          <header class="view-header">
+            <div>
+              <h2>🎬 AI Video Editor Studio</h2>
+              <p class="view-sub">Upload any video (or send an AI video here), edit with plain-English AI commands or precision studio controls.</p>
+            </div>
+            <label class="btn-primary upload-label">
+              ⬆ Upload Video (MP4/MOV/WebM)
+              <input type="file" id="editor-video-upload" accept="video/*" hidden />
+            </label>
+          </header>
+
+          <div class="editor-grid">
+            <!-- Left: Video Previews -->
+            <div class="editor-stage">
+              <div class="player-card">
+                <div class="player-head">
+                  <span>Source Video</span>
+                  <span id="source-meta" class="meta-tag">No video loaded</span>
+                </div>
+                <video id="editor-source-video" controls class="video-player"></video>
+              </div>
+
+              <div class="player-card">
+                <div class="player-head">
+                  <span>Edited Output</span>
+                  <a id="btn-download-edited" class="dl-link hidden" download>⬇ Download Output</a>
+                </div>
+                <div id="edited-preview-wrap" class="edited-wrap">
+                  <div class="empty-preview">Apply an edit or run an AI Edit command to see your rendered output here.</div>
+                </div>
+              </div>
+
+              <!-- Influencer / Reels Edit Maker (Photos + Clips + Transitions + Song) -->
+              <div class="merge-card" style="border-color:rgba(236,72,153,0.45);background:linear-gradient(135deg,rgba(236,72,153,0.12),rgba(16,19,29,0.95))">
+                <div class="merge-head">
+                  <div>
+                    <strong>✨ Influencer / Reels Edit Maker (Transitions + FX + Song)</strong>
+                    <p>Drop your photos/clips + your local MP3/M4A song to build a 1-min beat-transition Reel</p>
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <label>Photos &amp; Clips (Select 1–20):
+                    <input type="file" id="reel-media-input" accept="image/*,video/*" multiple />
+                  </label>
+                  <label>Song / Audio Track (MP3/M4A/WAV):
+                    <input type="file" id="reel-song-input" accept="audio/*" />
+                  </label>
+                </div>
+                <div class="form-grid-2">
+                  <label>Duration (sec)
+                    <select id="reel-duration">
+                      <option value="15">15 Seconds</option>
+                      <option value="30">30 Seconds</option>
+                      <option value="60" selected>60 Seconds (1 Min)</option>
+                      <option value="90">90 Seconds</option>
+                    </select>
+                  </label>
+                  <label>Color / FX Vibe
+                    <select id="reel-vibe">
+                      <option value="pink_neon" selected>💖 Pink Neon Glow</option>
+                      <option value="y2k_flash">⚡ Y2K Flash Vivid</option>
+                      <option value="cinematic">🎬 Cinematic Film</option>
+                      <option value="soft_glow">🌸 Soft Aesthetic Glow</option>
+                      <option value="moody">🌙 Moody Contrast</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="form-grid-2">
+                  <label>Transition Pack
+                    <select id="reel-transitions">
+                      <option value="mix" selected>✨ Pro Mix (Flash + Slide + Zoom + Radial)</option>
+                      <option value="flash">⚡ Beat White Flash</option>
+                      <option value="zoom">🔍 Dynamic Zoom / Circle</option>
+                      <option value="slide">💨 Smooth Whip Slides</option>
+                      <option value="fade">🎞️ Soft Dissolve</option>
+                    </select>
+                  </label>
+                  <label>Overlay Handle / Title (Optional)
+                    <input type="text" id="reel-title" placeholder="e.g. @username · Edit" />
+                  </label>
+                </div>
+                <button type="button" id="btn-render-reel" class="btn-primary full-w">🎬 Render 1-Min Influencer Edit</button>
+              </div>
+
+              <!-- Multi-Clip Merger -->
+              <div class="merge-card">
+                <div class="merge-head">
+                  <div>
+                    <strong>🎞️ Merge Multiple Videos</strong>
+                    <p>Combine 2 to 8 clips into one seamless MP4</p>
+                  </div>
+                  <select id="merge-aspect">
+                    <option value="16:9">16:9 HD</option>
+                    <option value="9:16">9:16 Reels</option>
+                    <option value="1:1">1:1 Square</option>
+                  </select>
+                </div>
+                <div class="merge-row">
+                  <input type="file" id="merge-files-input" accept="video/*" multiple />
+                  <button type="button" id="btn-merge-videos" class="btn-secondary">Merge Clips</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: AI Prompt Editor + Manual Studio Controls -->
+            <div class="editor-controls">
+              <div class="control-box ai-edit-box">
+                <h3>✨ Self-Made Natural-Language Video Edit</h3>
+                <p>Describe edits in plain English — our local offline parser builds the FFmpeg pipeline automatically!</p>
+                <textarea
+                  id="ai-edit-prompt"
+                  rows="2"
+                  placeholder='e.g. "Trim from 1 to 8 seconds, 1.5x speed, cinematic filter, 9:16 vertical reel, add text BATTAMIZDILL at bottom"'
+                ></textarea>
+                <button type="button" id="btn-ai-edit" class="btn-primary full-w">⚡ Run Auto Video Edit</button>
+              </div>
+
+              <div class="control-box">
+                <h3>🎛️ Manual Studio Controls</h3>
+                <div class="form-grid-2">
+                  <label>Trim Start (sec)
+                    <input type="number" id="ed-start" min="0" step="0.5" placeholder="0" />
+                  </label>
+                  <label>Trim End (sec)
+                    <input type="number" id="ed-end" min="0" step="0.5" placeholder="Full" />
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label>Speed
+                    <select id="ed-speed">
+                      <option value="0.5">0.5× Slow-Mo</option>
+                      <option value="0.75">0.75× Smooth Slow</option>
+                      <option value="1" selected>1.0× Normal</option>
+                      <option value="1.25">1.25× Crisp</option>
+                      <option value="1.5">1.5× Fast</option>
+                      <option value="2">2.0× Hyperlapse</option>
+                    </select>
+                  </label>
+                  <label>Color / FX Filter
+                    <select id="ed-filter">
+                      <option value="none" selected>None (Original)</option>
+                      <option value="cinematic">Cinematic Film</option>
+                      <option value="bw">Black &amp; White</option>
+                      <option value="vintage">Vintage Sepia</option>
+                      <option value="neon">Neon Vivid</option>
+                      <option value="warm">Warm Golden</option>
+                      <option value="cool">Cool Cyber Teal</option>
+                      <option value="sharpen">Ultra Sharpen</option>
+                      <option value="blur">Soft Blur</option>
+                      <option value="mirror">Mirror Flip</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label>Aspect / Crop
+                    <select id="ed-aspect">
+                      <option value="original" selected>Original</option>
+                      <option value="16:9">16:9 YouTube</option>
+                      <option value="9:16">9:16 Reels / Shorts</option>
+                      <option value="1:1">1:1 Square</option>
+                      <option value="720p">720p HD</option>
+                    </select>
+                  </label>
+                  <label>Output Format
+                    <select id="ed-format">
+                      <option value="mp4" selected>MP4 Video (H.264)</option>
+                      <option value="gif">Animated GIF</option>
+                      <option value="mp3">Extract Audio (MP3)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label>Text / Watermark
+                    <input type="text" id="ed-text" placeholder="Optional caption..." />
+                  </label>
+                  <label>Text Position
+                    <select id="ed-text-pos">
+                      <option value="bottom" selected>Bottom</option>
+                      <option value="center">Center</option>
+                      <option value="top">Top</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div class="form-grid-2">
+                  <label>Audio Mode
+                    <select id="ed-audio">
+                      <option value="keep" selected>Keep Original</option>
+                      <option value="mute">Mute Audio</option>
+                      <option value="boost">Volume Boost (165%)</option>
+                      <option value="fade">Smooth Fade-In</option>
+                    </select>
+                  </label>
+                  <label class="chk-box">
+                    <input type="checkbox" id="ed-reverse" />
+                    <span>Reverse Video</span>
+                  </label>
+                </div>
+
+                <label class="audio-replace">Replace Audio Track (Optional MP3/WAV):
+                  <input type="file" id="ed-audio-upload" accept="audio/*" />
+                </label>
+
+                <button type="button" id="btn-apply-edit" class="btn-primary full-w">🎬 Render Edited Video</button>
+                <div id="editor-status" class="editor-status"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: MEDIA VAULT -->
+        <section id="view-vault" class="view">
+          <header class="view-header">
+            <div>
+              <h2>🖼️ Generated Media Vault</h2>
+              <p class="view-sub">All AI-generated images, videos, and edited exports saved locally on disk.</p>
+            </div>
+            <button type="button" id="btn-refresh-vault" class="btn-secondary">↻ Refresh Vault</button>
+          </header>
+          <div id="vault-content" class="vault-content"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Connect AI Agents (.env Auto-Saver Modal) -->
+    <div id="agents-modal" class="modal hidden">
+      <div class="modal-card" style="width:min(580px, 95vw);max-height:88vh;overflow-y:auto">
+        <div class="modal-head">
+          <h3>🔑 Connect AI Agents (Auto-Saves to .env)</h3>
+          <button type="button" id="btn-close-agents" class="close-btn">✕</button>
+        </div>
+        <p class="modal-desc">
+          Your existing local <code>GEMINI_API_KEY</code> is already connected! Click <b>Get Key ↗</b> next to
+          any extra agent (ChatGPT, Claude, Groq, OpenRouter, DeepSeek), paste the key, and click
+          <b>Save to .env</b> — no manual file editing or restart needed!
+        </p>
+        <div id="agents-key-list" style="display:flex;flex-direction:column;gap:10px"></div>
+        <div class="modal-actions" style="display:flex;gap:10px;align-items:center">
+          <button type="button" id="btn-save-agents" class="btn-primary">💾 Save Keys to .env</button>
+          <span id="agents-save-msg" style="font-size:12px;color:#4ade80"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Train Local Brain Modal (Zero API Keys!) -->
+    <div id="brain-modal" class="modal hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>🧠 Train Your Self-Made Bot</h3>
+          <button type="button" id="btn-close-brain" class="close-btn">✕</button>
+        </div>
+        <p class="modal-desc">
+          Teach your bot custom questions, answers, and facts permanently (saved locally in
+          <code>data/self-brain.json</code> — zero external APIs!). You can also type
+          <code>train: question =&gt; answer</code> directly in chat.
+        </p>
+        <label>When user asks / topic:
+          <input type="text" id="brain-q" placeholder="e.g. Who created BattamizDill?" />
+        </label>
+        <label>Bot should reply:
+          <textarea id="brain-a" rows="3" placeholder="e.g. BattamizDill was created by Saransh Gupta!"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btn-save-brain" class="btn-primary">+ Save to Local Brain</button>
+        </div>
+        <div id="brain-list" style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
+      </div>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "net-merge-pro",
+  "version": "1.0.0",
+  "description": "Multi-WAN Network Merger (Wi-Fi + Ethernet + USB Tethering) — HTTP/HTTPS & SOCKS5 Load Balancer + Combined-Speed Downloader",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
