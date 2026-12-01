@@ -14,10 +14,13 @@
           <img src="icons/icon48.png" alt="InstaVault" class="brand-icon" />
           <div>
             <h1>InstaVault</h1>
-            <span class="subtitle">Stories · PFP · Reels · Photos · Videos</span>
+            <span class="subtitle">Stories · Highlights · PFP · Reels · Pics</span>
           </div>
         </div>
         <div class="top-actions">
+          <button id="btn-fetch-sh" class="icon-btn" title="Fetch all present Stories & Highlights for this profile">
+            ✨ Stories/HL
+          </button>
           <button id="btn-rescan" class="icon-btn" title="Rescan current page">↻ Scan</button>
           <button id="btn-autoscroll" class="icon-btn accent" title="Auto-scroll profile to load more posts & reels">
             ⬇ Auto-Scroll
@@ -53,6 +56,7 @@
           <button class="tab active" data-cat="all">All <span id="cnt-all">0</span></button>
           <button class="tab" data-cat="pfp">PFP <span id="cnt-pfp">0</span></button>
           <button class="tab" data-cat="story">Stories <span id="cnt-story">0</span></button>
+          <button class="tab" data-cat="highlight">Highlights <span id="cnt-highlight">0</span></button>
           <button class="tab" data-cat="reel">Reels <span id="cnt-reel">0</span></button>
           <button class="tab" data-cat="photo">Photos <span id="cnt-photo">0</span></button>
           <button class="tab" data-cat="video">Videos <span id="cnt-video">0</span></button>

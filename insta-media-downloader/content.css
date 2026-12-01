@@ -1,5 +1,178 @@
-/* InstaVault On-Page Quick Download Buttons */
+/* InstaVault On-Page Profile 1-Click Bar, Single Video & Quick Download Buttons */
 
+.iv-hidden {
+  display: none !important;
+}
+
+/* ===== 1-Click Full Profile Action Bar (Right near Profile Header) ===== */
+.iv-profile-bar {
+  width: 100%;
+  max-width: 935px;
+  margin: 12px auto 18px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, rgba(20, 20, 28, 0.94), rgba(34, 18, 42, 0.94));
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 50;
+}
+
+.iv-pb-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.iv-pb-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.iv-pb-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: #fff;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(221, 42, 123, 0.4);
+}
+
+.iv-pb-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.iv-pb-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.2px;
+}
+
+.iv-pb-user {
+  color: #ff7eb3;
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+.iv-pb-stats {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.iv-pb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.iv-pb-btn {
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease, background 0.14s ease;
+  white-space: nowrap;
+}
+
+.iv-pb-btn:hover {
+  background: rgba(255, 255, 255, 0.17);
+  transform: translateY(-1px);
+}
+
+.iv-pb-primary {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+  box-shadow: 0 6px 18px rgba(221, 42, 123, 0.42);
+}
+
+.iv-pb-primary:hover {
+  background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
+  filter: brightness(1.1);
+}
+
+.iv-pb-primary.iv-pb-running {
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  box-shadow: 0 6px 18px rgba(239, 68, 68, 0.45);
+}
+
+.iv-pb-sh {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(236, 72, 153, 0.28));
+}
+
+.iv-pb-sh:hover {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.45), rgba(236, 72, 153, 0.45));
+}
+
+.iv-pb-progress {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.iv-pb-prog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.9);
+  margin-bottom: 6px;
+}
+
+.iv-pb-cancel {
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 110, 110, 0.5);
+  background: rgba(239, 68, 68, 0.2);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.iv-pb-cancel:hover {
+  background: rgba(239, 68, 68, 0.38);
+}
+
+.iv-pb-prog-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.iv-pb-prog-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f58529, #dd2a7b, #8134af);
+  transition: width 0.25s ease;
+}
+
+/* ===== Grid Tile & Avatar Quick-Download Buttons ===== */
 .iv-quick-btn {
   position: absolute;
   top: 8px;
@@ -8,18 +181,22 @@
   padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.35);
-  background: linear-gradient(135deg, rgba(225, 48, 108, 0.92), rgba(131, 58, 180, 0.92));
+  background: linear-gradient(135deg, rgba(225, 48, 108, 0.94), rgba(131, 58, 180, 0.94));
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.25px;
   cursor: pointer;
   opacity: 0;
   transform: translateY(-2px);
   transition: opacity 0.16s ease, transform 0.16s ease, filter 0.16s ease;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
+}
+
+.iv-quick-btn.iv-vid-pill {
+  background: linear-gradient(135deg, rgba(245, 133, 41, 0.95), rgba(221, 42, 123, 0.95));
 }
 
 *:hover > .iv-quick-btn,
@@ -48,12 +225,63 @@
   transform: translateX(50%);
 }
 
-.iv-story-float-btn {
+/* ===== Single Post / Modal Video & Media Download Pill ===== */
+.iv-single-media-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+  z-index: 50;
+}
+
+/* Home Feed & Post <article>: clean inline row at bottom — NEVER covers username, Follow button, or media */
+.iv-feed-inline-bar {
+  position: static;
+  width: 100%;
+  justify-content: flex-end;
+  padding: 6px 2px 4px;
+  box-sizing: border-box;
+}
+
+/* Opened Post/Reel Modal (div[role="dialog"]): pinned bottom-left, clear of username & close button */
+.iv-dialog-media-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  z-index: 9999;
+}
+
+.iv-single-media-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, rgba(20, 20, 28, 0.9), rgba(131, 58, 180, 0.92));
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.iv-single-media-btn.iv-slides-btn {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.9), rgba(99, 102, 241, 0.9));
+}
+
+.iv-single-media-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+
+/* ===== Floating Single Video & Story Buttons ===== */
+.iv-float-btn {
   position: fixed;
-  bottom: 26px;
-  right: 26px;
+  bottom: 24px;
+  right: 24px;
   z-index: 2147483000;
-  padding: 10px 18px;
+  padding: 11px 18px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.35);
   background: linear-gradient(135deg, #f58529, #dd2a7b, #8134af);
@@ -66,7 +294,57 @@
   transition: transform 0.15s ease, filter 0.15s ease;
 }
 
-.iv-story-float-btn:hover {
+.iv-float-btn:hover {
   transform: translateY(-2px);
   filter: brightness(1.08);
+}
+
+.iv-story-float-group {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.iv-story-float-group .iv-float-btn {
+  position: static;
+}
+
+.iv-story-all-btn {
+  background: linear-gradient(135deg, #0ea5e9, #6366f1);
+}
+
+/* ===== Toast Notification ===== */
+.iv-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  z-index: 2147483600;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(18, 18, 26, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.iv-toast-show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.iv-toast-err {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(65, 16, 22, 0.96);
 }

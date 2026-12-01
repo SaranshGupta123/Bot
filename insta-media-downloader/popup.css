@@ -405,6 +405,7 @@ body {
 }
 
 .card-badge.story { background: rgba(245, 133, 41, 0.9); }
+.card-badge.highlight { background: rgba(234, 179, 8, 0.92); color: #111827; }
 .card-badge.reel { background: rgba(221, 42, 123, 0.9); }
 .card-badge.video { background: rgba(129, 52, 175, 0.9); }
 .card-badge.pfp { background: rgba(16, 185, 129, 0.9); }

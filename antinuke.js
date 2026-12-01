@@ -81,11 +81,24 @@ const SCAM_LINK_REGEX =
   /(?:free-?nitro|discord-?nitro|steamcommunlity|dlscord\.|discorcl\.|nitro-?gift|airdrop-?nitro)/i;
 
 // ============================================================================
-// SQLITE DATABASE (WAL MODE)
+// PERSISTENT DATABASE (ATOMIC SQLITE + AUTOMATIC JSON BACKUP MIRROR)
 // ============================================================================
+// Set ANTINUKE_DATA_DIR in .env to store data outside the repo folder if desired.
+const DATA_DIR = process.env.ANTINUKE_DATA_DIR
+  ? path.resolve(process.env.ANTINUKE_DATA_DIR)
+  : path.join(__dirname, "data");
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
-const db = new Database(path.join(__dirname, "antinuke.sqlite"));
-db.pragma("journal_mode = WAL");
+const DB_PATH = process.env.ANTINUKE_DATA_DIR
+  ? path.join(DATA_DIR, "antinuke.sqlite")
+  : path.join(__dirname, "antinuke.sqlite");
+const BACKUP_JSON_PATH = path.join(DATA_DIR, "antinuke-data.json");
+
+const db = new Database(DB_PATH);
+// Use DELETE journal + FULL sync so every write flushes directly into antinuke.sqlite
+// immediately (no uncommitted -wal data lost on abrupt PM2/container restarts).
+db.pragma("journal_mode = DELETE");
+db.pragma("synchronous = FULL");
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS guild_config (
@@ -125,6 +138,101 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 `);
+
+function exportPersistenceBackup() {
+  try {
+    const snapshot = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      guild_config: db.prepare("SELECT * FROM guild_config").all(),
+      antinuke_whitelist: db
+        .prepare("SELECT guild_id, user_id, added_by, added_at FROM antinuke_whitelist")
+        .all(),
+      panel_whitelist: db
+        .prepare("SELECT guild_id, user_id, added_by, added_at FROM panel_whitelist")
+        .all(),
+    };
+    const tmpPath = `${BACKUP_JSON_PATH}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(snapshot, null, 2), "utf8");
+    fs.renameSync(tmpPath, BACKUP_JSON_PATH);
+  } catch (err) {
+    console.error("⚠️ Failed to write antinuke JSON backup:", err.message);
+  }
+}
+
+function restoreFromBackupIfNeeded() {
+  if (!fs.existsSync(BACKUP_JSON_PATH)) {
+    exportPersistenceBackup();
+    return;
+  }
+
+  try {
+    const raw = fs.readFileSync(BACKUP_JSON_PATH, "utf8");
+    const backup = JSON.parse(raw);
+    if (!backup || typeof backup !== "object") return;
+
+    const tx = db.transaction(() => {
+      if (Array.isArray(backup.guild_config)) {
+        const stmt = db.prepare(
+          `INSERT OR IGNORE INTO guild_config
+           (guild_id, enabled, log_channel_id, punishment, lockdown, modules_json, limits_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const r of backup.guild_config) {
+          if (!r?.guild_id) continue;
+          stmt.run(
+            String(r.guild_id),
+            r.enabled ? 1 : 0,
+            r.log_channel_id || null,
+            r.punishment || "ban",
+            r.lockdown ? 1 : 0,
+            r.modules_json || JSON.stringify(DEFAULT_MODULES),
+            r.limits_json || JSON.stringify(DEFAULT_LIMITS),
+          );
+        }
+      }
+
+      if (Array.isArray(backup.antinuke_whitelist)) {
+        const stmt = db.prepare(
+          `INSERT OR IGNORE INTO antinuke_whitelist (guild_id, user_id, added_by, added_at)
+           VALUES (?, ?, ?, ?)`,
+        );
+        for (const r of backup.antinuke_whitelist) {
+          if (!r?.guild_id || !r?.user_id) continue;
+          stmt.run(
+            String(r.guild_id),
+            String(r.user_id),
+            r.added_by || null,
+            r.added_at || new Date().toISOString(),
+          );
+        }
+      }
+
+      if (Array.isArray(backup.panel_whitelist)) {
+        const stmt = db.prepare(
+          `INSERT OR IGNORE INTO panel_whitelist (guild_id, user_id, added_by, added_at)
+           VALUES (?, ?, ?, ?)`,
+        );
+        for (const r of backup.panel_whitelist) {
+          if (!r?.guild_id || !r?.user_id) continue;
+          stmt.run(
+            String(r.guild_id),
+            String(r.user_id),
+            r.added_by || null,
+            r.added_at || new Date().toISOString(),
+          );
+        }
+      }
+    });
+    tx();
+    // Re-export merged state so JSON backup stays 100% synced with SQLite
+    exportPersistenceBackup();
+  } catch (err) {
+    console.error("⚠️ Failed to restore from antinuke JSON backup:", err.message);
+  }
+}
+
+restoreFromBackupIfNeeded();
 
 function getGuildConfig(guildId) {
   const row = db
@@ -190,6 +298,7 @@ function saveGuildConfig(config) {
     JSON.stringify(config.modules),
     JSON.stringify(config.limits),
   );
+  exportPersistenceBackup();
 }
 
 function getAntinukeWhitelist(guildId) {
@@ -217,14 +326,16 @@ function addAntinukeWhitelist(guildId, userId, addedBy) {
     `INSERT OR IGNORE INTO antinuke_whitelist (guild_id, user_id, added_by, added_at)
      VALUES (?, ?, ?, ?)`,
   ).run(guildId, userId, addedBy, new Date().toISOString());
+  exportPersistenceBackup();
 }
 
 function removeAntinukeWhitelist(guildId, userId) {
-  return (
+  const removed =
     db
       .prepare("DELETE FROM antinuke_whitelist WHERE guild_id = ? AND user_id = ?")
-      .run(guildId, userId).changes > 0
-  );
+      .run(guildId, userId).changes > 0;
+  if (removed) exportPersistenceBackup();
+  return removed;
 }
 
 function getPanelWhitelist(guildId) {
@@ -249,14 +360,16 @@ function addPanelWhitelist(guildId, userId, addedBy) {
     `INSERT OR IGNORE INTO panel_whitelist (guild_id, user_id, added_by, added_at)
      VALUES (?, ?, ?, ?)`,
   ).run(guildId, userId, addedBy, new Date().toISOString());
+  exportPersistenceBackup();
 }
 
 function removePanelWhitelist(guildId, userId) {
-  return (
+  const removed =
     db
       .prepare("DELETE FROM panel_whitelist WHERE guild_id = ? AND user_id = ?")
-      .run(guildId, userId).changes > 0
-  );
+      .run(guildId, userId).changes > 0;
+  if (removed) exportPersistenceBackup();
+  return removed;
 }
 
 function recordSecurityLog(guildId, action, executor, details, punishment) {
@@ -1101,8 +1214,9 @@ client.on(Events.MessageCreate, async (message) => {
     message.member?.permissions.has(PermissionsBitField.Flags.Administrator),
   );
   const isWhitelisted = isAntinukeWhitelisted(guild, message.author.id);
+  const hasPanelPerm = isPanelWhitelisted(guild.id, guild.ownerId, message.author.id);
 
-  if (!isServerOwner && !isAdmin && !isWhitelisted) {
+  if (!isServerOwner && !isAdmin && !isWhitelisted && !hasPanelPerm) {
     return message.reply(
       "❌ You need **Administrator** permission (or Server Owner approval) to use `%antinuke`.",
     );
@@ -1121,6 +1235,7 @@ client.on(Events.MessageCreate, async (message) => {
           "`%antinuke punish <ban|kick|strip|timeout>` — Set nuker punishment",
           "`%antinuke toggle <module> <on|off>` — Toggle spam, mentions, links, channels, roles, bans, kicks, webhooks, bots, guild, emojis",
           "`%antinuke lockdown <on|off>` — Lock or unlock all text channels",
+          "`%antinuke perms add|remove|list [@user|userId]` — Permanently grant/revoke **BOTH** Anti-Nuke + Panel perms (**Owner Only**)",
           "`%antinuke whitelist add|remove|list|addbots|removebots [@user]` — Manage Anti-Nuke whitelist (**Owner Only**)",
           "`%antinuke panel add|remove|list [@user|userId]` — Whitelist an admin to access the Website Dashboard Panel (**Owner Only**)",
           "`%antinuke logs [1-20]` — View recent blocked nuke attempts",
@@ -1341,6 +1456,56 @@ client.on(Events.MessageCreate, async (message) => {
     }
     return message.reply(
       "⚠️ Usage: `%antinuke whitelist <add|remove|list|addbots|removebots> [@user|userId]`",
+    );
+  }
+
+  // %antinuke perms add|remove|list (Owner grants/revokes BOTH Anti-Nuke + Panel perms permanently)
+  if (sub === "perms" || sub === "perm") {
+    const action = (args[1] || "").toLowerCase();
+    if (action === "list") {
+      const wl = getAntinukeWhitelist(guild.id);
+      const panelWl = getPanelWhitelist(guild.id);
+      const wlText = wl.length
+        ? wl.map((w) => `• <@${w.user_id}> (\`${w.user_id}\`)`).join("\n")
+        : "*None*";
+      const panelText = panelWl.length
+        ? panelWl.map((w) => `• <@${w.user_id}> (\`${w.user_id}\`)`).join("\n")
+        : "*None*";
+      return message.reply(
+        `🔐 **Saved Anti-Nuke Permissions (Persisted Across Restarts):**\n**Anti-Nuke Whitelist:**\n${wlText}\n\n**Website Panel Access:**\n${panelText}`,
+      );
+    }
+
+    if (!isServerOwner) {
+      return message.reply(
+        "❌ Only the **Server Owner** can grant or revoke permanent Anti-Nuke permissions.",
+      );
+    }
+
+    const targetId =
+      message.mentions.users.first()?.id || (args[2] || "").replace(/\D/g, "");
+    if (!/^\d{17,20}$/.test(targetId)) {
+      return message.reply(
+        "⚠️ Usage: `%antinuke perms <add|remove|list> [@user|userId]`",
+      );
+    }
+
+    if (action === "add") {
+      addAntinukeWhitelist(guild.id, targetId, message.author.id);
+      addPanelWhitelist(guild.id, targetId, message.author.id);
+      return message.reply(
+        `✅ Permanently granted **Anti-Nuke Whitelist + Website Panel** permissions to <@${targetId}> for **${guild.name}** (saved to disk).`,
+      );
+    }
+    if (action === "remove") {
+      removeAntinukeWhitelist(guild.id, targetId);
+      removePanelWhitelist(guild.id, targetId);
+      return message.reply(
+        `🚫 Permanently revoked **Anti-Nuke Whitelist + Website Panel** permissions from <@${targetId}> for **${guild.name}**.`,
+      );
+    }
+    return message.reply(
+      "⚠️ Usage: `%antinuke perms <add|remove|list> [@user|userId]`",
     );
   }
 
@@ -1983,10 +2148,28 @@ const apiServer = http.createServer(async (req, res) => {
 // ============================================================================
 
 client.once(Events.ClientReady, (c) => {
+  const cfgCount = db.prepare("SELECT COUNT(*) AS n FROM guild_config").get().n;
+  const wlCount = db.prepare("SELECT COUNT(*) AS n FROM antinuke_whitelist").get().n;
+  const panelCount = db.prepare("SELECT COUNT(*) AS n FROM panel_whitelist").get().n;
   console.log(`🛡️ Anti-Nuke Shield online as ${c.user.tag} across ${c.guilds.cache.size} server(s)`);
+  console.log(
+    `💾 Persistence loaded (${DB_PATH}): ${cfgCount} guild config(s), ${wlCount} Anti-Nuke whitelist(s), ${panelCount} Panel whitelist(s)`,
+  );
   apiServer.listen(DASHBOARD_PORT, () => {
     console.log(`🌐 Bot Dashboard API running on http://localhost:${DASHBOARD_PORT}`);
   });
 });
+
+function shutdownGracefully(signal) {
+  console.log(`🛑 Received ${signal} — flushing Anti-Nuke database before exit...`);
+  try {
+    exportPersistenceBackup();
+    db.close();
+  } catch { }
+  process.exit(0);
+}
+
+process.on("SIGINT", () => shutdownGracefully("SIGINT"));
+process.on("SIGTERM", () => shutdownGracefully("SIGTERM"));
 
 client.login(BOT_TOKEN);

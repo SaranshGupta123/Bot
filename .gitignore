@@ -24,3 +24,11 @@ net-merger/downloads/
 nexus-ai-studio/uploads/
 nexus-ai-studio/outputs/
 nexus-ai-studio/data/
+
+# Bot runtime persistent databases & backups
+antinuke.sqlite
+antinuke.sqlite-wal
+antinuke.sqlite-shm
+antinuke.sqlite-journal
+data/antinuke-data.json
+ban-disabled.json

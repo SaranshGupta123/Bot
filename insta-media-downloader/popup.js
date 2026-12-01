@@ -12,6 +12,7 @@ const els = {
   notIgView: document.getElementById("not-ig-view"),
   mainView: document.getElementById("main-view"),
   btnOpenIg: document.getElementById("btn-open-ig"),
+  btnFetchSH: document.getElementById("btn-fetch-sh"),
   btnRescan: document.getElementById("btn-rescan"),
   btnAutoscroll: document.getElementById("btn-autoscroll"),
   profileAvatar: document.getElementById("profile-avatar"),
@@ -40,7 +41,7 @@ function getVisibleItems() {
 }
 
 function updateCounts() {
-  const counts = { all: allItems.length, pfp: 0, story: 0, reel: 0, photo: 0, video: 0 };
+  const counts = { all: allItems.length, pfp: 0, story: 0, highlight: 0, reel: 0, photo: 0, video: 0 };
   for (const it of allItems) {
     if (counts[it.category] !== undefined) counts[it.category]++;
   }
@@ -61,7 +62,7 @@ function updateCounts() {
   if (pfpItem?.thumb) {
     els.profileAvatar.src = pfpItem.thumb;
   }
-  els.profileStats.textContent = `${counts.all} captured · ${counts.story} stories · ${counts.reel} reels · ${counts.photo} photos · ${counts.video} videos`;
+  els.profileStats.textContent = `${counts.all} captured · ${counts.story} stories · ${counts.highlight} highlights · ${counts.reel} reels · ${counts.photo} pics`;
 }
 
 function renderGrid() {
@@ -96,7 +97,14 @@ function renderGrid() {
 
     const badge = document.createElement("span");
     badge.className = `card-badge ${item.category}`;
-    badge.textContent = item.isVideo && item.category === "story" ? "STORY MP4" : item.category;
+    badge.textContent =
+      item.category === "highlight"
+        ? item.isVideo
+          ? "HL MP4"
+          : "HIGHLIGHT"
+        : item.isVideo && item.category === "story"
+          ? "STORY MP4"
+          : item.category;
     card.appendChild(badge);
 
     const actions = document.createElement("div");
@@ -170,17 +178,24 @@ function applyProgress(st) {
     els.progressBox.classList.remove("hidden");
     const done = st.completed + st.failed;
     const pct = st.total > 0 ? Math.round((done / st.total) * 100) : 0;
-    els.progressText.textContent = `Downloading ${done}/${st.total} (${st.currentLabel})...`;
+    const prefix = st.mode === "zip" ? "📦 Packing ZIP" : "Downloading";
+    els.progressText.textContent = `${prefix} ${done}/${st.total} (${st.currentLabel})...`;
     els.progressFill.style.width = `${pct}%`;
   } else if (st.total > 0 && st.completed + st.failed > 0) {
     els.progressBox.classList.remove("hidden");
     els.progressFill.style.width = "100%";
-    els.progressText.textContent = `Done! Saved ${st.completed} file${st.completed === 1 ? "" : "s"}${
-      st.failed ? ` (${st.failed} failed)` : ""
-    } to Downloads/InstaVault/`;
+    if (st.mode === "zip" && st.zipFilename) {
+      els.progressText.textContent = `✓ Saved ZIP (${st.completed} files${
+        st.failed ? `, ${st.failed} skipped` : ""
+      }) → Downloads/${st.zipFilename}`;
+    } else {
+      els.progressText.textContent = `Done! Saved ${st.completed} file${st.completed === 1 ? "" : "s"}${
+        st.failed ? ` (${st.failed} failed)` : ""
+      } to Downloads/InstaVault/`;
+    }
     setTimeout(() => {
       els.progressBox.classList.add("hidden");
-    }, 4500);
+    }, 5000);
   } else {
     els.progressBox.classList.add("hidden");
   }
@@ -212,6 +227,20 @@ chrome.runtime.onMessage.addListener((msg) => {
 // UI Event Listeners
 els.btnOpenIg.addEventListener("click", () => {
   chrome.tabs.create({ url: "https://www.instagram.com/" });
+});
+
+els.btnFetchSH.addEventListener("click", () => {
+  if (!activeTabId) return;
+  els.btnFetchSH.textContent = "⏳ Fetching...";
+  els.btnFetchSH.disabled = true;
+  chrome.tabs.sendMessage(activeTabId, { type: "COLLECT_STORIES_HIGHLIGHTS" }, (resp) => {
+    els.btnFetchSH.textContent = "✨ Stories/HL";
+    els.btnFetchSH.disabled = false;
+    if (!chrome.runtime.lastError && resp) {
+      allItems = Array.isArray(resp.items) ? resp.items : allItems;
+      renderGrid();
+    }
+  });
 });
 
 els.btnRescan.addEventListener("click", () => fetchMediaFromTab("SCAN_NOW"));
@@ -292,10 +321,10 @@ chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     if (res?.state?.running) applyProgress(res.state);
   });
 
-  // Live refresh while popup is open (updates automatically during Auto-Scroll!)
+  // Live refresh while popup is open (automatically updates when switching users/stories or auto-scrolling!)
   pollTimer = setInterval(() => {
-    if (autoScrolling) fetchMediaFromTab("GET_MEDIA");
-  }, 1500);
+    fetchMediaFromTab("GET_MEDIA");
+  }, 1600);
 });
 
 window.addEventListener("unload", () => {
