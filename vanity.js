@@ -67,4 +67,5 @@ client.on(Events.MessageCreate, async (message) => {
 });
 
 process.on("unhandledRejection", (err) => console.error("⚠️ Unhandled rejection in vanity.js:", err?.message || err));
+require("./modules/botLock").attachClientLockGuard(client, "vanity.js", { scope: "roles" });
 client.login(BOT_TOKEN);

@@ -694,4 +694,5 @@ process.on("uncaughtException", (error) => {
 // LOGIN
 // ============================================================
 
+require("./modules/botLock").attachClientLockGuard(client, "minecraft.js", { scope: "minecraft" });
 client.login(process.env.DISCORD_TOKEN1);

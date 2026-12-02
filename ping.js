@@ -134,4 +134,5 @@ client.on(Events.GuildMemberAdd, async (member) => {
 });
 
 process.on("unhandledRejection", (err) => console.error("⚠️ Unhandled rejection in ping.js:", err?.message || err));
+require("./modules/botLock").attachClientLockGuard(client, "ping.js", { scope: "utility" });
 client.login(BOT_TOKEN);

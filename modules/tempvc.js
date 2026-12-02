@@ -10,6 +10,7 @@ const {
   PermissionsBitField,
   Events,
 } = require("discord.js");
+const botLock = require("./botLock");
 
 function initTempVcModule(ctx) {
   const { client, db, prefix, isAdmin } = ctx;
@@ -106,7 +107,21 @@ function initTempVcModule(ctx) {
   }
 
   async function autoSetupTempVc(guild, existingCategoryId = null) {
-    let category = existingCategoryId ? guild.channels.cache.get(existingCategoryId) : null;
+    const botMe = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+    if (botMe) {
+      const missing = [];
+      if (!botMe.permissions.has(PermissionsBitField.Flags.ManageChannels)) missing.push("Manage Channels");
+      if (!botMe.permissions.has(PermissionsBitField.Flags.MoveMembers)) missing.push("Move Members");
+      if (!botMe.permissions.has(PermissionsBitField.Flags.ViewChannel)) missing.push("View Channels");
+      if (!botMe.permissions.has(PermissionsBitField.Flags.Connect)) missing.push("Connect");
+      if (missing.length) {
+        throw new Error(`Bot is missing required server permission(s): ${missing.join(", ")}`);
+      }
+    }
+
+    let category = existingCategoryId
+      ? guild.channels.cache.get(existingCategoryId) || (await guild.channels.fetch(existingCategoryId).catch(() => null))
+      : null;
     if (!category || category.type !== ChannelType.GuildCategory) {
       category = await guild.channels.create({
         name: "🎙️ Temp Voice Rooms",
@@ -119,7 +134,7 @@ function initTempVcModule(ctx) {
       name: "➕ Create VC",
       type: ChannelType.GuildVoice,
       parent: category.id,
-      userLimit: 1,
+      userLimit: 0, // Unlimited so simultaneous joins never get blocked
       reason: "VC Master Join-to-Create Channel",
     });
 
@@ -131,7 +146,7 @@ function initTempVcModule(ctx) {
       reason: "VC Master Control Panel Channel",
     });
 
-    await controlText.send(buildControlPanelMessage(guild.name));
+    await controlText.send(buildControlPanelMessage(guild.name)).catch(() => { });
 
     return saveConfig(guild.id, {
       enabled: true,
@@ -145,11 +160,13 @@ function initTempVcModule(ctx) {
     if (!channel) return;
     const row = db.prepare("SELECT * FROM tempvc_channels WHERE channel_id = ?").get(channel.id);
     if (!row) return;
-    if (channel.members.size > 0) return;
+    if (channel.members && channel.members.size > 0) return;
 
     setTimeout(async () => {
       try {
-        const fresh = channel.guild.channels.cache.get(channel.id);
+        const fresh =
+          channel.guild.channels.cache.get(channel.id) ||
+          (await channel.guild.channels.fetch(channel.id).catch(() => null));
         if (!fresh) {
           db.prepare("DELETE FROM tempvc_channels WHERE channel_id = ?").run(channel.id);
           return;
@@ -163,11 +180,14 @@ function initTempVcModule(ctx) {
   }
 
   // Startup orphan cleanup so empty temp VCs from before a restart don't linger
-  client.once(Events.ClientReady, () => {
+  client.once(Events.ClientReady, async () => {
     const rows = db.prepare("SELECT * FROM tempvc_channels").all();
     for (const r of rows) {
       const guild = client.guilds.cache.get(r.guild_id);
-      const ch = guild?.channels.cache.get(r.channel_id);
+      if (!guild) continue;
+      const ch =
+        guild.channels.cache.get(r.channel_id) ||
+        (await guild.channels.fetch(r.channel_id).catch(() => null));
       if (!ch) {
         db.prepare("DELETE FROM tempvc_channels WHERE channel_id = ?").run(r.channel_id);
       } else if (ch.members.size === 0) {
@@ -176,6 +196,9 @@ function initTempVcModule(ctx) {
       }
     }
   });
+
+  // Guard against duplicate creations if Discord fires rapid voice events
+  const creatingForUser = new Set();
 
   // ============================================================================
   // VOICE STATE HANDLER (Join-to-Create + Auto-Delete)
@@ -187,68 +210,136 @@ function initTempVcModule(ctx) {
 
       // 1. Check if old channel was a temp VC that became empty
       if (oldState.channelId && oldState.channelId !== newState.channelId) {
-        scheduleCleanupIfEmpty(oldState.channel);
+        const oldCh =
+          oldState.channel ||
+          guild.channels.cache.get(oldState.channelId) ||
+          (await guild.channels.fetch(oldState.channelId).catch(() => null));
+        scheduleCleanupIfEmpty(oldCh);
       }
 
       // 2. Check if user joined the Join-to-Create hub channel
       if (!newState.channelId || oldState.channelId === newState.channelId) return;
-      const member = newState.member;
-      if (!member || member.user.bot) return;
 
       const cfg = getConfig(guild.id);
-      if (!cfg.enabled || cfg.creator_channel_id !== newState.channelId) return;
+      if (!cfg.enabled || !cfg.creator_channel_id || cfg.creator_channel_id !== newState.channelId) return;
 
-      const roomName = (cfg.default_name_tpl || "🔊 {user}'s VC")
-        .replace(/\{user\}/gi, member.displayName)
-        .slice(0, 90);
+      // Only skip if a global lock (like Backup Restore or Lockdown) is active
+      const conflict = botLock.checkConflict(guild.id, "tempvc", "antinuke-tempvc");
+      if (conflict) {
+        console.warn(`⏳ [TempVC] Skipped room create in ${guild.name}: locked by ${conflict.bot_name}`);
+        return;
+      }
 
-      const parentId =
-        cfg.category_id && guild.channels.cache.get(cfg.category_id)?.type === ChannelType.GuildCategory
-          ? cfg.category_id
-          : newState.channel?.parentId || null;
+      const member = newState.member || (await guild.members.fetch(newState.id).catch(() => null));
+      if (!member || member.user.bot) return;
 
-      const tempChannel = await guild.channels.create({
-        name: roomName,
-        type: ChannelType.GuildVoice,
-        parent: parentId,
-        userLimit: cfg.default_user_limit || 0,
-        permissionOverwrites: [
-          {
-            id: member.id,
-            allow: [
-              PermissionsBitField.Flags.ManageChannels,
-              PermissionsBitField.Flags.MoveMembers,
-              PermissionsBitField.Flags.Connect,
-              PermissionsBitField.Flags.Speak,
-              PermissionsBitField.Flags.ViewChannel,
+      const userKey = `${guild.id}:${member.id}`;
+      if (creatingForUser.has(userKey)) return;
+      creatingForUser.add(userKey);
+
+      try {
+        const botMe = guild.members.me || (await guild.members.fetchMe().catch(() => null));
+        const hasAdmin = Boolean(botMe?.permissions.has(PermissionsBitField.Flags.Administrator));
+        if (
+          botMe &&
+          (!botMe.permissions.has(PermissionsBitField.Flags.ManageChannels) ||
+            !botMe.permissions.has(PermissionsBitField.Flags.MoveMembers))
+        ) {
+          console.error(
+            `❌ [TempVC] Missing ManageChannels or MoveMembers permission in ${guild.name} (${guild.id}).`,
+          );
+          return;
+        }
+
+        const roomName = (cfg.default_name_tpl || "🔊 {user}'s VC")
+          .replace(/\{user\}/gi, member.displayName || member.user.username)
+          .slice(0, 90);
+
+        const cachedCat = cfg.category_id
+          ? guild.channels.cache.get(cfg.category_id) ||
+            (await guild.channels.fetch(cfg.category_id).catch(() => null))
+          : null;
+        const parentId =
+          cachedCat?.type === ChannelType.GuildCategory
+            ? cachedCat.id
+            : newState.channel?.parentId || null;
+
+        // Build safe permission overwrites so non-Admin bots never hit 50013 Missing Permissions
+        const ownerAllow = [
+          PermissionsBitField.Flags.Connect,
+          PermissionsBitField.Flags.Speak,
+          PermissionsBitField.Flags.ViewChannel,
+        ];
+        if (hasAdmin || botMe?.permissions.has(PermissionsBitField.Flags.ManageChannels)) {
+          ownerAllow.push(PermissionsBitField.Flags.ManageChannels);
+        }
+        if (hasAdmin || botMe?.permissions.has(PermissionsBitField.Flags.MoveMembers)) {
+          ownerAllow.push(PermissionsBitField.Flags.MoveMembers);
+        }
+
+        const baseOptions = {
+          name: roomName,
+          type: ChannelType.GuildVoice,
+          parent: parentId,
+          userLimit: cfg.default_user_limit || 0,
+          reason: `VC Master temp room for ${member.user.tag}`,
+        };
+
+        let tempChannel;
+        try {
+          tempChannel = await guild.channels.create({
+            ...baseOptions,
+            permissionOverwrites: [
+              { id: member.id, allow: ownerAllow },
+              {
+                id: client.user.id,
+                allow: [
+                  PermissionsBitField.Flags.ViewChannel,
+                  PermissionsBitField.Flags.Connect,
+                  PermissionsBitField.Flags.ManageChannels,
+                  PermissionsBitField.Flags.MoveMembers,
+                ],
+              },
             ],
-          },
-          {
-            id: client.user.id,
-            allow: [
-              PermissionsBitField.Flags.ManageChannels,
-              PermissionsBitField.Flags.MoveMembers,
-              PermissionsBitField.Flags.Connect,
-              PermissionsBitField.Flags.ViewChannel,
-            ],
-          },
-        ],
-        reason: `VC Master temp room for ${member.user.tag}`,
-      });
+          });
+        } catch (owErr) {
+          console.warn(
+            `⚠️ [TempVC] Retrying channel create without custom overwrites in ${guild.name}: ${owErr.message}`,
+          );
+          tempChannel = await guild.channels.create(baseOptions);
+        }
 
-      db.prepare(
-        "INSERT INTO tempvc_channels (channel_id, guild_id, owner_id, locked, hidden, created_at) VALUES (?, ?, ?, 0, 0, ?)",
-      ).run(tempChannel.id, guild.id, member.id, new Date().toISOString());
+        db.prepare(
+          "INSERT INTO tempvc_channels (channel_id, guild_id, owner_id, locked, hidden, created_at) VALUES (?, ?, ?, 0, 0, ?)",
+        ).run(tempChannel.id, guild.id, member.id, new Date().toISOString());
 
-      await member.voice.setChannel(tempChannel).catch(async () => {
-        // User disconnected before move finished -> clean up immediately
-        await tempChannel.delete("VC Master: creator disconnected early").catch(() => { });
-        db.prepare("DELETE FROM tempvc_channels WHERE channel_id = ?").run(tempChannel.id);
-      });
+        // Move creator into their new temp VC (with 1 quick retry if voice state was settling)
+        let moved = false;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          try {
+            const freshVoice = guild.voiceStates.cache.get(member.id);
+            if (!freshVoice?.channelId) break; // User disconnected intentionally
+            await freshVoice.setChannel(tempChannel, "VC Master: moved creator to temp VC");
+            moved = true;
+            break;
+          } catch (moveErr) {
+            console.error(`❌ [TempVC] Move attempt ${attempt} failed in ${guild.name}: ${moveErr.message}`);
+            if (attempt === 1) await new Promise((r) => setTimeout(r, 250));
+          }
+        }
 
-      // Also drop the interactive panel inside the Voice Channel's built-in text chat!
-      if (tempChannel.isTextBased?.()) {
-        await tempChannel.send(buildControlPanelMessage(guild.name)).catch(() => { });
+        if (!moved) {
+          await tempChannel.delete("VC Master: could not move creator").catch(() => { });
+          db.prepare("DELETE FROM tempvc_channels WHERE channel_id = ?").run(tempChannel.id);
+          return;
+        }
+
+        // Also drop the interactive panel inside the Voice Channel's built-in text chat!
+        if (tempChannel.isTextBased?.()) {
+          await tempChannel.send(buildControlPanelMessage(guild.name)).catch(() => { });
+        }
+      } finally {
+        setTimeout(() => creatingForUser.delete(userKey), 1500);
       }
     } catch (err) {
       console.error("❌ TempVC VoiceStateUpdate error:", err.message);
@@ -259,7 +350,9 @@ function initTempVcModule(ctx) {
   // INTERACTIVE CONTROL PANEL HANDLERS
   // ============================================================================
   function getActiveOwnedTempVc(interaction, allowClaim = false) {
-    const vc = interaction.member?.voice?.channel;
+    const vc =
+      interaction.guild?.voiceStates?.cache.get(interaction.user.id)?.channel ||
+      interaction.member?.voice?.channel;
     if (!vc) {
       return { error: "❌ Join your temporary voice channel first to use VC Master controls." };
     }
@@ -457,20 +550,65 @@ function initTempVcModule(ctx) {
     const sub = (args[1] || "help").toLowerCase();
 
     if (sub === "setup") {
-      const catId = args[2] && /^\d{17,20}$/.test(args[2]) ? args[2] : null;
-      const cfg = await autoSetupTempVc(message.guild, catId);
+      try {
+        const catId = args[2] && /^\d{17,20}$/.test(args[2]) ? args[2] : null;
+        const cfg = await autoSetupTempVc(message.guild, catId);
+        return message.reply(
+          `✅ **VC Master Initialized!**\n` +
+            `• Join-to-Create Channel: <#${cfg.creator_channel_id}>\n` +
+            `• Category: <#${cfg.category_id}>\n` +
+            `• Members who join **➕ Create VC** automatically get their own room + control panel!`,
+        );
+      } catch (err) {
+        console.error("❌ %vc setup failed:", err.message);
+        return message.reply(`❌ **VC Setup failed:** ${err.message}`);
+      }
+    }
+
+    if (sub === "set") {
+      const rawArg = (args[2] || "").toLowerCase();
+      const chId =
+        rawArg === "here"
+          ? message.guild.voiceStates.cache.get(message.author.id)?.channelId ||
+            message.member?.voice?.channelId ||
+            ""
+          : String(message.mentions.channels.first()?.id || args[2] || "").replace(/\D/g, "");
+      if (!/^\d{17,20}$/.test(chId)) {
+        return message.reply("Usage: `%vc set <voiceChannelId>` or join a voice channel and run `%vc set here`.");
+      }
+      const ch =
+        message.guild.channels.cache.get(chId) ||
+        (await message.guild.channels.fetch(chId).catch(() => null));
+      if (!ch || ch.type !== ChannelType.GuildVoice) {
+        return message.reply("❌ That channel is not a standard Voice Channel.");
+      }
+      const cfg = saveConfig(message.guild.id, {
+        enabled: true,
+        creatorChannelId: ch.id,
+        categoryId: ch.parentId || null,
+      });
       return message.reply(
-        `✅ **VC Master Initialized!**\n` +
-          `• Join-to-Create Channel: <#${cfg.creator_channel_id}>\n` +
-          `• Category: <#${cfg.category_id}>\n` +
-          `• Members who join **➕ Create VC** automatically get their own room + control panel!`,
+        `✅ Bound <#${cfg.creator_channel_id}> as your **Join-to-Create VC Hub** and enabled VC Master!`,
       );
     }
 
+    if (sub === "enable" || sub === "on") {
+      const cur = getConfig(message.guild.id);
+      if (!cur.creator_channel_id) {
+        return message.reply("⚠️ No Join-to-Create channel is configured yet. Run `%vc setup` first!");
+      }
+      saveConfig(message.guild.id, { enabled: true });
+      return message.reply(`🟢 VC Master Join-to-Create is now **ENABLED** on <#${cur.creator_channel_id}>.`);
+    }
+
     if (sub === "panel") {
-      const target = message.mentions.channels.first() || message.channel;
-      await target.send(buildControlPanelMessage(message.guild.name));
-      return message.reply(`✅ Posted VC Master control panel in ${target}.`);
+      try {
+        const target = message.mentions.channels.first() || message.channel;
+        await target.send(buildControlPanelMessage(message.guild.name));
+        return message.reply(`✅ Posted VC Master control panel in ${target}.`);
+      } catch (err) {
+        return message.reply(`❌ Failed to post panel: ${err.message}`);
+      }
     }
 
     if (sub === "disable" || sub === "off") {
@@ -480,13 +618,21 @@ function initTempVcModule(ctx) {
 
     if (sub === "status") {
       const cfg = getConfig(message.guild.id);
+      const hubCh = cfg.creator_channel_id
+        ? message.guild.channels.cache.get(cfg.creator_channel_id) ||
+          (await message.guild.channels.fetch(cfg.creator_channel_id).catch(() => null))
+        : null;
+      const botMe = message.guild.members.me || (await message.guild.members.fetchMe().catch(() => null));
+      const hasManage = Boolean(botMe?.permissions.has(PermissionsBitField.Flags.ManageChannels));
+      const hasMove = Boolean(botMe?.permissions.has(PermissionsBitField.Flags.MoveMembers));
       const activeCount = db
         .prepare("SELECT COUNT(*) AS n FROM tempvc_channels WHERE guild_id = ?")
         .get(message.guild.id).n;
       return message.reply(
-        `🎙️ **VC Master Status**\n` +
+        `🎙️ **VC Master Diagnostics**\n` +
           `• Enabled: **${cfg.enabled ? "🟢 ON" : "🔴 OFF"}**\n` +
-          `• Hub Channel: ${cfg.creator_channel_id ? `<#${cfg.creator_channel_id}>` : "Not set"}\n` +
+          `• Hub Channel: ${hubCh ? `<#${hubCh.id}> (✅ Exists)` : cfg.creator_channel_id ? `⚠️ Missing/Deleted — run \`%vc setup\`` : "Not configured — run `%vc setup`"}\n` +
+          `• Bot Perms: Manage Channels ${hasManage ? "✅" : "❌ MISSING"} · Move Members ${hasMove ? "✅" : "❌ MISSING"}\n` +
           `• Active Temp VCs: **${activeCount}**`,
       );
     }
@@ -497,9 +643,10 @@ function initTempVcModule(ctx) {
       .setDescription(
         [
           "`%vc setup [categoryId]` — Auto-create `➕ Create VC` hub + `#vc-controls` panel",
+          "`%vc set <voiceChannelId>` — Use an existing voice channel as the Join-to-Create hub",
+          "`%vc enable` / `%vc disable` — Turn Join-to-Create VC on or off",
           "`%vc panel [#channel]` — Post the interactive VC control panel",
-          "`%vc status` — View active temp VC rooms & settings",
-          "`%vc disable` — Disable Join-to-Create VC system",
+          "`%vc status` — Check VC hub health, bot permissions & active temp rooms",
         ].join("\n"),
       );
     return message.reply({ embeds: [embed] });

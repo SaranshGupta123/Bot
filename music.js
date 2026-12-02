@@ -28,6 +28,8 @@ const {
 } = require("@discordjs/voice");
 
 const execFileAsync = promisify(execFile);
+const botLock = require("./modules/botLock");
+botLock.registerBotProcess("music.js", { installExitHooks: false });
 
 // ============================================================
 // CONFIGURATION (AUTO-FETCHES TOKEN FROM .env / config.js)
@@ -1164,6 +1166,14 @@ class GuildMusicQueue {
       },
     });
 
+    this.voiceLock = botLock.acquireServerLock({
+      guildId: guild.id,
+      scope: "voice",
+      botName: "music.js",
+      taskName: `Voice Music Session in #${voiceChannel.name}`,
+      ttlMs: 3 * 60 * 60 * 1000,
+    });
+
     this.connection = joinVoiceChannel({
       channelId: voiceChannel.id,
       guildId: guild.id,
@@ -1469,6 +1479,11 @@ class GuildMusicQueue {
     try {
       this.connection.destroy();
     } catch {}
+    if (this.voiceLock?.ok) {
+      this.voiceLock.release();
+    } else {
+      botLock.releaseServerLock(this.guildId, "voice", "music.js");
+    }
     queues.delete(this.guildId);
   }
 }
@@ -1665,6 +1680,15 @@ client.on("messageCreate", async (message) => {
       return message.reply(
         `⚠️ I am already playing in **${queue.voiceChannel.name}**. Join that channel first!`,
       );
+    }
+
+    if (!queue) {
+      const conflict = botLock.checkConflict(guildId, "voice", "music.js");
+      if (conflict) {
+        return message.reply(
+          `🔒 **${conflict.bot_name}** is currently busy in this server (\`${conflict.task_name}\`, scope: \`${conflict.scope}\`). Please wait or run \`%botlock clear\`.`,
+        );
+      }
     }
 
     const loadingMsg = await message.reply(`🔎 Fetching \`${query.slice(0, 120)}\`...`);
@@ -2091,10 +2115,12 @@ client.on("voiceStateUpdate", (oldState) => {
 // GRACEFUL SHUTDOWN (PM2 / SYSTEMD / CTRL+C)
 // ============================================================
 function shutdown(signal) {
-  console.log(`\n🛑 Received ${signal}. Cleaning up voice sessions...`);
+  console.log(`\n🛑 Received ${signal}. Cleaning up voice sessions & server locks...`);
   for (const queue of queues.values()) {
     queue.destroy();
   }
+  const cleared = botLock.releaseAllForCurrentProcess();
+  if (cleared > 0) console.log(`🔓 Released ${cleared} voice lock(s) on ${signal}.`);
   client.destroy();
   process.exit(0);
 }

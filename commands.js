@@ -288,4 +288,5 @@ client.on(Events.InteractionCreate, async (interaction) => {
   });
 });
 
+require("./modules/botLock").attachClientLockGuard(client, "commands.js", { scope: "messages" });
 client.login(BOT_TOKEN);

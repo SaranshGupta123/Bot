@@ -9,6 +9,7 @@ const {
   TextInputStyle,
   Events,
 } = require("discord.js");
+const botLock = require("./botLock");
 
 function initVerificationModule(ctx) {
   const { client, db, prefix, isAdmin, recordSecurityLog, getGuildConfig } = ctx;
@@ -343,6 +344,15 @@ function initVerificationModule(ctx) {
     const sub = (args[1] || "status").toLowerCase();
 
     if (sub === "setup") {
+      const vLock = botLock.acquireServerLock({
+        guildId: message.guild.id,
+        scope: "roles",
+        botName: "antinuke-verification",
+        taskName: "Configuring verification gate",
+        ttlMs: 25_000,
+      });
+      if (!vLock.ok) return message.reply(vLock.message);
+      setTimeout(() => vLock.release(), 4000);
       const ch = message.mentions.channels.first() || message.channel;
       const roles = [...message.mentions.roles.values()];
       const verifiedRole = roles[0];

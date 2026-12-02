@@ -6,6 +6,8 @@ const {
   PermissionsBitField,
   Events,
 } = require("discord.js");
+const botLock = require("./modules/botLock");
+botLock.registerBotProcess("purge.js");
 
 const BOT_TOKEN = process.env.DISCORD_TOKEN1 || process.env.DISCORD_TOKEN;
 if (!BOT_TOKEN) {
@@ -57,6 +59,17 @@ client.on(Events.MessageCreate, async (message) => {
   const filterMode = (args[1] || "").toLowerCase();
   const targetUser = message.mentions.users.first() || null;
 
+  const lock = botLock.acquireServerLock({
+    guildId: message.guild.id,
+    scope: "messages",
+    botName: "purge.js",
+    taskName: `Purging ${amount} messages`,
+    ttlMs: 45_000,
+  });
+  if (!lock.ok) {
+    return message.reply(lock.message);
+  }
+
   try {
     await message.delete().catch(() => { });
     const fetched = await message.channel.messages.fetch({ limit: Math.min(100, targetUser || filterMode === "bots" ? 100 : amount) });
@@ -91,6 +104,8 @@ client.on(Events.MessageCreate, async (message) => {
       .send(`❌ Failed to purge messages: \`${error.message || "Unknown error"}\``)
       .then((m) => setTimeout(() => m.delete().catch(() => { }), 5000))
       .catch(() => { });
+  } finally {
+    lock.release();
   }
 });
 

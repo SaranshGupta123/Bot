@@ -1,5 +1,6 @@
 const zlib = require("zlib");
 const { EmbedBuilder, AttachmentBuilder, Events } = require("discord.js");
+const botLock = require("./botLock");
 
 // ============================================================================
 // ZERO-DEPENDENCY PURE-JS PNG RANK CARD RENDERER (Works on Windows & Linux!)
@@ -414,6 +415,7 @@ function initLevelingModule(ctx) {
   // ============================================================================
   client.on(Events.MessageCreate, async (message) => {
     if (!message.guild || message.author.bot) return;
+    if (botLock.checkConflict(message.guild.id, "leveling", "antinuke-leveling")) return;
     const cfg = getConfig(message.guild.id);
 
     // 1. Passive Text XP (60s anti-spam cooldown)

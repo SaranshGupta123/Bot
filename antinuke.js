@@ -23,6 +23,9 @@ const { initModerationModule } = require("./modules/moderation");
 const { initLevelingModule } = require("./modules/leveling");
 const { initVerificationModule } = require("./modules/verification");
 const { initAutomationModule } = require("./modules/automation");
+const botLock = require("./modules/botLock");
+
+botLock.registerBotProcess("antinuke-suite", { installExitHooks: false });
 
 // ============================================================================
 // CONFIG & CONSTANTS
@@ -667,28 +670,39 @@ async function punishExecutor(guild, config, executor, title, details) {
 }
 
 async function applyLockdown(guild, lock) {
+  const srvLock = botLock.acquireServerLock({
+    guildId: guild.id,
+    scope: "global",
+    botName: "antinuke-lockdown",
+    taskName: lock ? "Applying server lockdown" : "Lifting server lockdown",
+    ttlMs: 120_000,
+  });
   let changed = 0;
   const everyone = guild.roles.everyone;
 
-  for (const ch of guild.channels.cache.values()) {
-    if (
-      ch.type !== ChannelType.GuildText &&
-      ch.type !== ChannelType.GuildAnnouncement
-    ) {
-      continue;
+  try {
+    for (const ch of guild.channels.cache.values()) {
+      if (
+        ch.type !== ChannelType.GuildText &&
+        ch.type !== ChannelType.GuildAnnouncement
+      ) {
+        continue;
+      }
+      try {
+        await ch.permissionOverwrites.edit(
+          everyone,
+          { SendMessages: lock ? false : null },
+          { reason: `[Anti-Nuke] Server lockdown ${lock ? "enabled" : "lifted"}` },
+        );
+        changed++;
+      } catch {
+        // skip channels bot cannot edit
+      }
     }
-    try {
-      await ch.permissionOverwrites.edit(
-        everyone,
-        { SendMessages: lock ? false : null },
-        { reason: `[Anti-Nuke] Server lockdown ${lock ? "enabled" : "lifted"}` },
-      );
-      changed++;
-    } catch {
-      // skip channels bot cannot edit
-    }
+    return changed;
+  } finally {
+    if (srvLock.ok) srvLock.release();
   }
-  return changed;
 }
 
 // ============================================================================
@@ -1279,11 +1293,49 @@ client.on(Events.MessageCreate, async (message) => {
   await handleSpamProtection(message);
 
   const trimmed = message.content.trim();
+  const guild = message.guild;
+
+  // ============================================================================
+  // %botlock status | clear — Multi-Bot Server Lock Inspector & Force-Clear
+  // ============================================================================
+  if (trimmed.toLowerCase().startsWith(`${PREFIX}botlock`)) {
+    const isAdminOrOwner =
+      message.author.id === guild.ownerId ||
+      globalOwnerIDs.includes(message.author.id) ||
+      Boolean(message.member?.permissions.has(PermissionsBitField.Flags.Administrator));
+    if (!isAdminOrOwner) {
+      return message.reply("❌ Administrator permission required to manage `%botlock`.");
+    }
+    const blArgs = trimmed.split(/\s+/).slice(1);
+    const blSub = (blArgs[0] || "status").toLowerCase();
+
+    if (blSub === "clear" || blSub === "unlock" || blSub === "reset") {
+      const removed = botLock.forceClearGuildLocks(guild.id);
+      const stale = botLock.cleanupStaleLocks();
+      return message.reply(
+        `🔓 Cleared **${removed}** active lock(s) in **${guild.name}** (and **${stale}** stale PM2 lock(s) globally). All bots can operate normally again.`,
+      );
+    }
+
+    const locks = botLock.listGuildLocks(guild.id);
+    if (!locks.length) {
+      return message.reply(
+        `🟢 **No active bot locks in ${guild.name}.** All bots are idle and ready.\n*(Stale locks from PM2 restarts are cleared automatically.)*`,
+      );
+    }
+    const lines = locks.map((l) => {
+      const rem = Math.max(1, Math.ceil((l.expires_at - Date.now()) / 1000));
+      return `• **${l.bot_name}** (\`PID ${l.pid}\`) — scope: \`${l.scope}\` · task: \`${l.task_name}\` · expires in **${rem}s**`;
+    });
+    return message.reply(
+      `🔒 **Active Multi-Bot Locks in ${guild.name}:**\n${lines.join("\n")}\n\nUse \`%botlock clear\` to force-unlock this server.`,
+    );
+  }
+
   if (!trimmed.toLowerCase().startsWith(`${PREFIX}antinuke`)) return;
 
   const args = trimmed.slice(`${PREFIX}antinuke`.length).trim().split(/\s+/).filter(Boolean);
   const sub = (args[0] || "").toLowerCase();
-  const guild = message.guild;
   const config = getGuildConfig(guild.id);
 
   const isServerOwner =
@@ -2504,8 +2556,10 @@ client.once(Events.ClientReady, (c) => {
 });
 
 function shutdownGracefully(signal) {
-  console.log(`🛑 Received ${signal} — flushing Anti-Nuke database before exit...`);
+  console.log(`🛑 Received ${signal} — releasing bot locks & flushing Anti-Nuke database before exit...`);
   try {
+    const cleared = botLock.releaseAllForCurrentProcess();
+    if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);
     exportPersistenceBackup();
     db.close();
   } catch { }

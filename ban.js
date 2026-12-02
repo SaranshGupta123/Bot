@@ -2,6 +2,8 @@ require("dotenv").config();
 
 const fs = require("fs");
 const path = require("path");
+const botLock = require("./modules/botLock");
+botLock.registerBotProcess("ban.js");
 const {
   Client,
   GatewayIntentBits,
@@ -148,6 +150,14 @@ client.on(Events.MessageCreate, async (message) => {
       return message.reply("Usage: `%unban <userId> [reason]`");
     }
     const reason = args.slice(2).join(" ").slice(0, 400) || `Unbanned by ${message.author.tag}`;
+    const lock = botLock.acquireServerLock({
+      guildId,
+      scope: "moderation",
+      botName: "ban.js",
+      taskName: `Unbanning ${userId}`,
+      ttlMs: 30_000,
+    });
+    if (!lock.ok) return message.reply(lock.message);
     try {
       await message.guild.bans.remove(userId, reason);
       const embed = new EmbedBuilder()
@@ -162,6 +172,8 @@ client.on(Events.MessageCreate, async (message) => {
       return message.reply({ embeds: [embed] });
     } catch (err) {
       return message.reply(`❌ Could not unban \`${userId}\`: \`${err.message}\``);
+    } finally {
+      lock.release();
     }
   }
 
@@ -209,6 +221,14 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const reason = args.slice(2).join(" ").slice(0, 400) || `Banned by ${message.author.tag}`;
+  const lock = botLock.acquireServerLock({
+    guildId,
+    scope: "moderation",
+    botName: "ban.js",
+    taskName: `Banning ${userId}`,
+    ttlMs: 30_000,
+  });
+  if (!lock.ok) return message.reply(lock.message);
 
   try {
     await message.guild.bans.create(userId, {
@@ -240,6 +260,8 @@ client.on(Events.MessageCreate, async (message) => {
       return message.reply("❌ Unknown Discord User ID.");
     }
     return message.reply(`❌ Failed to ban user: \`${error.message || "Unknown error"}\``);
+  } finally {
+    lock.release();
   }
 });
 

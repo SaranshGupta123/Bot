@@ -12,6 +12,7 @@ const {
   AttachmentBuilder,
   Events,
 } = require("discord.js");
+const botLock = require("./botLock");
 
 const TICKET_CATEGORIES = [
   {
@@ -427,6 +428,19 @@ function initTicketsModule(ctx) {
   async function closeTicketChannel(channel, closedByUser, reason = "Resolved") {
     const row = db.prepare("SELECT * FROM tickets WHERE channel_id = ? AND status = 'open'").get(channel.id);
     if (!row) return false;
+
+    const tLock = botLock.acquireServerLock({
+      guildId: channel.guild.id,
+      scope: "tickets",
+      botName: "antinuke-tickets",
+      taskName: `Closing ticket #${row.ticket_number}`,
+      ttlMs: 30_000,
+    });
+    if (!tLock.ok) {
+      await channel.send(tLock.message).catch(() => { });
+      return false;
+    }
+    setTimeout(() => tLock.release(), 8000);
 
     const cfg = getConfig(channel.guild.id);
     const messages = await fetchAllChannelMessages(channel, 500);

@@ -167,4 +167,5 @@ client.on(Events.GuildMemberAdd, async (member) => {
 });
 
 process.on("unhandledRejection", (err) => console.error("⚠️ Unhandled rejection in welcome.js:", err?.message || err));
+require("./modules/botLock").attachClientLockGuard(client, "welcome.js", { scope: "welcome" });
 client.login(BOT_TOKEN);

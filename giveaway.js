@@ -363,4 +363,5 @@ client.on("messageCreate", async (message) => {
 });
 
 // REMINDER: Insert your BRAND NEW regenerated token here!
+require("./modules/botLock").attachClientLockGuard(client, "giveaway.js", { scope: "giveaway" });
 client.login(process.env.DISCORD_TOKEN);

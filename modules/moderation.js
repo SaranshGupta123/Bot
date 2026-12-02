@@ -1,5 +1,6 @@
 const ms = require("ms");
 const { EmbedBuilder, PermissionsBitField, Events } = require("discord.js");
+const botLock = require("./botLock");
 
 const DEFAULT_ESCALATIONS = [
   { warns: 3, action: "timeout_1h", label: "1 Hour Timeout" },
@@ -357,6 +358,15 @@ function initModerationModule(ctx) {
       }
 
       const reason = args.slice(2).join(" ") || "Violation of server rules";
+      const modLock = botLock.acquireServerLock({
+        guildId: message.guild.id,
+        scope: "moderation",
+        botName: "antinuke-moderation",
+        taskName: `Warning ${targetUser.tag}`,
+        ttlMs: 25_000,
+      });
+      if (!modLock.ok) return message.reply(modLock.message);
+      setTimeout(() => modLock.release(), 4000);
       const caseNum = createCase(message.guild.id, targetUser, message.author, "WARN", reason);
       const activeWarns = getActiveWarnCount(message.guild.id, targetUser.id);
 

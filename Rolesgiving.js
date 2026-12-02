@@ -542,4 +542,5 @@ client.once("clientReady", async () => {
   );
 });
 
+require("./modules/botLock").attachClientLockGuard(client, "Rolesgiving.js", { scope: "roles" });
 client.login(process.env.DISCORD_TOKEN1);

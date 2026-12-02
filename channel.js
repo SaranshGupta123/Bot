@@ -214,4 +214,5 @@ function getChannelType(type) {
   }
 }
 
+require("./modules/botLock").attachClientLockGuard(client, "channel.js", { scope: "channels" });
 client.login(process.env.DISCORD_TOKEN1);

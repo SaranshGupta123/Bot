@@ -252,4 +252,5 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
+require("./modules/botLock").attachClientLockGuard(client, "ai.js", { scope: "ai" });
 client.login(process.env.DISCORD_TOKEN);

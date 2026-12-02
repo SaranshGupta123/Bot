@@ -122,4 +122,5 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 process.on("unhandledRejection", (err) => console.error("⚠️ Unhandled rejection in voting.js:", err?.message || err));
+require("./modules/botLock").attachClientLockGuard(client, "voting.js", { scope: "voting" });
 client.login(BOT_TOKEN);

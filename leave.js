@@ -419,6 +419,7 @@ client.on(Events.GuildMemberRemove, async (member) => {
 // LOGIN
 // =====================================================
 
+require("./modules/botLock").attachClientLockGuard(client, "leave.js", { scope: "welcome" });
 client.login(BOT_TOKEN).catch((err) => {
   console.error("❌ Leave bot login failed:", err.message);
   if (/intent/i.test(err.message)) {

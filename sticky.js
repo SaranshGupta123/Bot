@@ -2,6 +2,8 @@ require("dotenv").config();
 
 const fs = require("fs");
 const path = require("path");
+const botLock = require("./modules/botLock");
+botLock.registerBotProcess("sticky.js");
 const {
   Client,
   GatewayIntentBits,
@@ -161,6 +163,16 @@ client.on(Events.MessageCreate, async (message) => {
     const currentSticky = stickies[channelId];
     if (!currentSticky || inFlight.has(channelId)) return;
 
+    // Back off quietly if another bot (e.g. purge.js or backup restore) holds a lock in this server
+    const lock = botLock.acquireServerLock({
+      guildId: message.guild.id,
+      scope: "messages",
+      botName: "sticky.js",
+      taskName: `Reposting sticky in #${channelId}`,
+      ttlMs: 15_000,
+    });
+    if (!lock.ok) return;
+
     inFlight.add(channelId);
     try {
       await message.channel.messages.delete(currentSticky.lastMessageId).catch(() => { });
@@ -173,6 +185,7 @@ client.on(Events.MessageCreate, async (message) => {
       console.error(`❌ Failed to repost sticky in ${channelId}:`, error.message);
     } finally {
       inFlight.delete(channelId);
+      lock.release();
     }
   }, 2000);
 

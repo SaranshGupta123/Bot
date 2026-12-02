@@ -1128,6 +1128,7 @@ if (!TOKEN.includes(".")) {
   process.exit(1);
 }
 
+require("./modules/botLock").attachClientLockGuard(client, "gifpic2.js", { scope: "media" });
 client.login(TOKEN).catch((err) => {
   console.error("❌ Login failed:", err.message);
   if (/token/i.test(err.message)) {

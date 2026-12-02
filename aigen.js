@@ -1137,4 +1137,5 @@ client.on(Events.MessageCreate, async (message) => {
   }
 });
 
+require("./modules/botLock").attachClientLockGuard(client, "aigen.js", { scope: "ai" });
 client.login(BOT_TOKEN);

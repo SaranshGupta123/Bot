@@ -253,4 +253,5 @@ client.on("messageCreate", async (message) => {
   }
 });
 
+require("./modules/botLock").attachClientLockGuard(client, "musicBot.js", { scope: "voice" });
 client.login(config.token);

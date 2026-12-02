@@ -5,6 +5,7 @@ const {
   ButtonStyle,
   Events,
 } = require("discord.js");
+const botLock = require("./botLock");
 
 const STYLE_MAP = {
   primary: ButtonStyle.Primary,
@@ -342,6 +343,7 @@ function initAutomationModule(ctx) {
   // ============================================================================
   client.on(Events.MessageCreate, async (message) => {
     if (!message.guild || message.author.bot) return;
+    if (botLock.checkConflict(message.guild.id, "messages", "antinuke-automation")) return;
     const raw = message.content.trim();
     const lower = raw.toLowerCase();
 

@@ -472,4 +472,5 @@ client.on("interactionCreate", async (interaction) => {
 // LOGIN
 // ============================================================
 
+require("./modules/botLock").attachClientLockGuard(client, "help.js", { scope: "utility" });
 client.login(process.env.DISCORD_TOKEN);

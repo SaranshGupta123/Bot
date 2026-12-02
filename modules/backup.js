@@ -11,6 +11,7 @@ const {
   PermissionsBitField,
   Events,
 } = require("discord.js");
+const botLock = require("./botLock");
 
 const MAX_BACKUPS_PER_GUILD = 15;
 const AUTO_BACKUP_INTERVAL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -359,6 +360,17 @@ function initBackupModule(ctx) {
       errors: 0,
     };
 
+    const srvLock = botLock.acquireServerLock({
+      guildId: guild.id,
+      scope: "global",
+      botName: "antinuke-backup",
+      taskName: `Restoring backup ${backupId}`,
+      ttlMs: 5 * 60 * 1000,
+    });
+    if (!srvLock.ok) {
+      throw new Error(srvLock.message);
+    }
+
     activeRestores.add(guild.id);
     setRestoreBypass(guild.id, true);
 
@@ -513,6 +525,7 @@ function initBackupModule(ctx) {
       setTimeout(() => {
         setRestoreBypass(guild.id, false);
         activeRestores.delete(guild.id);
+        srvLock.release();
       }, 3000);
     }
   }
