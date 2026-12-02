@@ -1,39 +1,27 @@
 // ============================================================================
-// SHARED MULTI-BOT SERVER LOCK MANAGER (Cross-Process SQLite + PM2 Restart Safe)
-// Prevents two Discord bots from running conflicting work in the same server
-// at the same time, and automatically releases / clears stale locks when PM2
-// restarts any bot process.
+// LIGHTWEIGHT LOCK-FREE MULTI-BOT GUARD (Zero SQLite Contention, PM2 Safe)
+// - Every bot works 100% independently (no cross-bot command blocking/spam)
+// - Uses atomic per-lock JSON files in data/bot_locks/ (zero SQLITE_BUSY ever)
+// - Only heavy server-wide operations (Backup Restore / Lockdown / Purge / VC)
+//   create locks; stale locks from PM2 restarts/crashes auto-clear via PID+TTL
 // ============================================================================
 
+const fs = require("fs");
 const path = require("path");
-const Database = require("better-sqlite3");
 
-const LOCK_DB_PATH = path.join(__dirname, "..", "bot_locks.db");
-
-let lockDb = null;
-const registeredBots = new Set();
+const LOCKS_DIR = path.join(__dirname, "..", "data", "bot_locks");
 let hooksInstalled = false;
 
-function getDb() {
-  if (lockDb) return lockDb;
-  lockDb = new Database(LOCK_DB_PATH);
-  lockDb.pragma("journal_mode = WAL");
-  lockDb.pragma("busy_timeout = 5000");
-  lockDb.exec(`
-    CREATE TABLE IF NOT EXISTS server_locks (
-      guild_id TEXT NOT NULL,
-      scope TEXT NOT NULL,
-      bot_name TEXT NOT NULL,
-      pid INTEGER NOT NULL,
-      task_name TEXT NOT NULL,
-      started_at INTEGER NOT NULL,
-      expires_at INTEGER NOT NULL,
-      PRIMARY KEY (guild_id, scope)
-    );
-    CREATE INDEX IF NOT EXISTS idx_locks_pid ON server_locks (pid);
-    CREATE INDEX IF NOT EXISTS idx_locks_bot ON server_locks (bot_name);
-  `);
-  return lockDb;
+function ensureDir() {
+  try {
+    fs.mkdirSync(LOCKS_DIR, { recursive: true });
+  } catch { }
+}
+
+function safeFileName(guildId, scope) {
+  const g = String(guildId || "").replace(/[^0-9a-zA-Z_-]/g, "");
+  const s = String(scope || "global").replace(/[^0-9a-zA-Z_-]/g, "");
+  return path.join(LOCKS_DIR, `${g}__${s}.json`);
 }
 
 function isPidAlive(pid) {
@@ -43,81 +31,128 @@ function isPidAlive(pid) {
     process.kill(pid, 0);
     return true;
   } catch (err) {
-    // EPERM means the process exists under another user; ESRCH means it is gone
-    return err && err.code === "EPERM";
+    return Boolean(err && err.code === "EPERM");
   }
 }
 
-/**
- * Remove expired locks and any locks belonging to dead/restarted PM2 PIDs.
- */
-function cleanupStaleLocks() {
-  const db = getDb();
-  const now = Date.now();
-  const rows = db.prepare("SELECT guild_id, scope, pid, expires_at FROM server_locks").all();
-  const del = db.prepare("DELETE FROM server_locks WHERE guild_id = ? AND scope = ?");
-  let removed = 0;
+function readLockFile(filePath) {
+  try {
+    const raw = fs.readFileSync(filePath, "utf8");
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object") return null;
+    if (Date.now() >= Number(data.expires_at || 0) || !isPidAlive(Number(data.pid))) {
+      try { fs.unlinkSync(filePath); } catch { }
+      return null;
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
 
-  for (const row of rows) {
-    if (now >= row.expires_at || !isPidAlive(row.pid)) {
-      del.run(row.guild_id, row.scope);
-      removed++;
+function writeLockFile(filePath, payload) {
+  ensureDir();
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(payload), "utf8");
+  fs.renameSync(tmp, filePath);
+}
+
+function listAllLocks() {
+  ensureDir();
+  const out = [];
+  let files = [];
+  try {
+    files = fs.readdirSync(LOCKS_DIR);
+  } catch {
+    return out;
+  }
+  for (const f of files) {
+    if (!f.endsWith(".json")) continue;
+    const row = readLockFile(path.join(LOCKS_DIR, f));
+    if (row) out.push(row);
+  }
+  return out.sort((a, b) => (a.started_at || 0) - (b.started_at || 0));
+}
+
+function listGuildLocks(guildId) {
+  const gid = String(guildId);
+  return listAllLocks().filter((r) => r.guild_id === gid);
+}
+
+function cleanupStaleLocks() {
+  ensureDir();
+  let removed = 0;
+  let files = [];
+  try {
+    files = fs.readdirSync(LOCKS_DIR);
+  } catch {
+    return 0;
+  }
+  for (const f of files) {
+    if (!f.endsWith(".json")) continue;
+    const full = path.join(LOCKS_DIR, f);
+    try {
+      const data = JSON.parse(fs.readFileSync(full, "utf8"));
+      if (!data || Date.now() >= Number(data.expires_at || 0) || !isPidAlive(Number(data.pid))) {
+        fs.unlinkSync(full);
+        removed++;
+      }
+    } catch {
+      try { fs.unlinkSync(full); removed++; } catch { }
     }
   }
   return removed;
 }
 
-/**
- * Release every lock owned by this process PID (called automatically on PM2 restart/exit).
- */
 function releaseAllForCurrentProcess() {
+  ensureDir();
+  let removed = 0;
   try {
-    const db = getDb();
-    const res = db.prepare("DELETE FROM server_locks WHERE pid = ?").run(process.pid);
-    return res.changes || 0;
-  } catch {
-    return 0;
-  }
+    for (const f of fs.readdirSync(LOCKS_DIR)) {
+      if (!f.endsWith(".json")) continue;
+      const full = path.join(LOCKS_DIR, f);
+      try {
+        const data = JSON.parse(fs.readFileSync(full, "utf8"));
+        if (Number(data?.pid) === process.pid) {
+          fs.unlinkSync(full);
+          removed++;
+        }
+      } catch { }
+    }
+  } catch { }
+  return removed;
 }
 
-/**
- * Release stale locks from previous PM2 instances of the same bot name on startup.
- */
 function releaseStaleForBot(botName) {
+  ensureDir();
+  let removed = 0;
+  const clean = String(botName);
   try {
-    const db = getDb();
-    const res = db
-      .prepare("DELETE FROM server_locks WHERE bot_name = ? AND pid != ?")
-      .run(String(botName), process.pid);
-    return res.changes || 0;
-  } catch {
-    return 0;
-  }
+    for (const f of fs.readdirSync(LOCKS_DIR)) {
+      if (!f.endsWith(".json")) continue;
+      const full = path.join(LOCKS_DIR, f);
+      try {
+        const data = JSON.parse(fs.readFileSync(full, "utf8"));
+        if (data?.bot_name === clean && Number(data?.pid) !== process.pid) {
+          fs.unlinkSync(full);
+          removed++;
+        }
+      } catch { }
+    }
+  } catch { }
+  return removed;
 }
 
-/**
- * Register a bot process with the lock manager.
- * - Clears stale locks left by earlier PM2 runs of this bot
- * - Installs exit cleanup hooks so PM2 restarts never leave dead locks behind
- */
 function registerBotProcess(botName, { installExitHooks = true } = {}) {
   const cleanName = String(botName || path.basename(process.argv[1] || "bot"));
-  registeredBots.add(cleanName);
-  const clearedStale = cleanupStaleLocks();
-  const clearedOldBot = releaseStaleForBot(cleanName);
-
-  if (clearedStale > 0 || clearedOldBot > 0) {
-    console.log(
-      `🔓 [BotLock:${cleanName}] Cleared ${clearedStale + clearedOldBot} stale lock(s) after PM2 restart.`,
-    );
+  const cleared = cleanupStaleLocks() + releaseStaleForBot(cleanName);
+  if (cleared > 0) {
+    console.log(`🔓 [BotLock:${cleanName}] Cleared ${cleared} stale lock(s) after PM2 restart.`);
   }
 
   if (installExitHooks && !hooksInstalled) {
     hooksInstalled = true;
-    process.on("exit", () => {
-      releaseAllForCurrentProcess();
-    });
-    // Only attach SIGINT/SIGTERM if the script didn't already bind its own shutdown handler
+    process.on("exit", () => releaseAllForCurrentProcess());
     if (process.listenerCount("SIGINT") === 0) {
       process.on("SIGINT", () => {
         releaseAllForCurrentProcess();
@@ -134,33 +169,33 @@ function registerBotProcess(botName, { installExitHooks = true } = {}) {
 }
 
 /**
- * Check if a guild/scope is currently locked by another active bot.
- * Global locks ("global") block EVERY scope in that guild.
+ * Check if a guild has a conflicting active lock.
+ * - A "global" lock (e.g. Backup Restore / Lockdown) conflicts with every scope.
+ * - Otherwise only the exact same scope held by a DIFFERENT bot conflicts.
  */
 function checkConflict(guildId, scope = "global", botName = "") {
-  cleanupStaleLocks();
-  const db = getDb();
-  const rows = db
-    .prepare("SELECT * FROM server_locks WHERE guild_id = ?")
-    .all(String(guildId));
+  const gid = String(guildId);
+  const sc = String(scope);
+  const bn = String(botName);
 
-  for (const row of rows) {
-    // Allow re-entrancy by the exact same bot + PID on the same scope
-    if (row.pid === process.pid && row.bot_name === botName && row.scope === scope) {
-      continue;
-    }
-    // A "global" lock blocks every scope; acquiring "global" is blocked by ANY active lock
-    if (row.scope === "global" || scope === "global" || row.scope === scope) {
-      return row;
-    }
+  // Fast path: check global lock file directly first (1 stat/read, zero directory scan)
+  const globalRow = readLockFile(safeFileName(gid, "global"));
+  if (globalRow && !(globalRow.pid === process.pid && globalRow.bot_name === bn && sc === "global")) {
+    return globalRow;
+  }
+
+  if (sc === "global") {
+    const all = listGuildLocks(gid);
+    return all.find((r) => !(r.pid === process.pid && r.bot_name === bn && r.scope === "global")) || null;
+  }
+
+  const sameScope = readLockFile(safeFileName(gid, sc));
+  if (sameScope && !(sameScope.pid === process.pid && sameScope.bot_name === bn)) {
+    return sameScope;
   }
   return null;
 }
 
-/**
- * Atomically acquire a lock for (guildId, scope).
- * Returns { ok: true, release() } or { ok: false, holder: row, message }.
- */
 function acquireServerLock({
   guildId,
   scope = "global",
@@ -168,95 +203,85 @@ function acquireServerLock({
   taskName = "Running task",
   ttlMs = 60_000,
 }) {
-  const db = getDb();
-  const now = Date.now();
-  const safeTtl = Math.max(5_000, Math.min(6 * 60 * 60 * 1000, Number(ttlMs) || 60_000));
   const gid = String(guildId);
   const sc = String(scope);
   const bn = String(botName);
+  const safeTtl = Math.max(5_000, Math.min(6 * 60 * 60 * 1000, Number(ttlMs) || 60_000));
 
-  const tx = db.transaction(() => {
+  try {
     const conflict = checkConflict(gid, sc, bn);
     if (conflict) {
-      return { ok: false, holder: conflict };
+      const secLeft = Math.max(1, Math.ceil((conflict.expires_at - Date.now()) / 1000));
+      return {
+        ok: false,
+        holder: conflict,
+        message: `🔒 **${conflict.bot_name}** is currently busy in this server (\`${conflict.task_name}\`, expires in ${secLeft}s). Wait a moment or run \`%botlock clear\`.`,
+      };
     }
-    db.prepare(
-      `INSERT OR REPLACE INTO server_locks
-       (guild_id, scope, bot_name, pid, task_name, started_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(gid, sc, bn, process.pid, String(taskName).slice(0, 140), now, now + safeTtl);
-    return { ok: true };
-  });
 
-  const result = tx();
-  if (!result.ok) {
-    const h = result.holder;
-    const secLeft = Math.max(1, Math.ceil((h.expires_at - Date.now()) / 1000));
+    const now = Date.now();
+    const filePath = safeFileName(gid, sc);
+    writeLockFile(filePath, {
+      guild_id: gid,
+      scope: sc,
+      bot_name: bn,
+      pid: process.pid,
+      task_name: String(taskName).slice(0, 140),
+      started_at: now,
+      expires_at: now + safeTtl,
+    });
+
     return {
-      ok: false,
-      holder: h,
-      message: `🔒 **${h.bot_name}** is already busy in this server (\`${h.task_name}\`, scope: \`${h.scope}\`, auto-expires in ${secLeft}s). Wait for it to finish or run \`%botlock clear\`.`,
+      ok: true,
+      release: () => releaseServerLock(gid, sc, bn),
+      refresh: (extraTtlMs = safeTtl) => refreshServerLock(gid, sc, bn, extraTtlMs),
     };
+  } catch {
+    // Never crash a bot due to filesystem race — allow independent execution
+    return { ok: true, release: () => {}, refresh: () => {} };
   }
-
-  return {
-    ok: true,
-    release: () => releaseServerLock(gid, sc, bn),
-    refresh: (extraTtlMs = safeTtl) => refreshServerLock(gid, sc, bn, extraTtlMs),
-  };
 }
 
 function refreshServerLock(guildId, scope, botName, ttlMs = 60_000) {
   try {
-    const db = getDb();
-    db.prepare(
-      "UPDATE server_locks SET expires_at = ? WHERE guild_id = ? AND scope = ? AND bot_name = ? AND pid = ?",
-    ).run(Date.now() + ttlMs, String(guildId), String(scope), String(botName), process.pid);
+    const filePath = safeFileName(guildId, scope);
+    const cur = readLockFile(filePath);
+    if (cur && cur.bot_name === String(botName) && Number(cur.pid) === process.pid) {
+      cur.expires_at = Date.now() + ttlMs;
+      writeLockFile(filePath, cur);
+    }
   } catch { }
 }
 
 function releaseServerLock(guildId, scope, botName = null) {
   try {
-    const db = getDb();
+    const filePath = safeFileName(guildId, scope);
+    if (!fs.existsSync(filePath)) return 0;
     if (botName) {
-      return (
-        db
-          .prepare("DELETE FROM server_locks WHERE guild_id = ? AND scope = ? AND bot_name = ?")
-          .run(String(guildId), String(scope), String(botName)).changes || 0
-      );
+      const cur = readLockFile(filePath);
+      if (cur && cur.bot_name !== String(botName)) return 0;
     }
-    return (
-      db
-        .prepare("DELETE FROM server_locks WHERE guild_id = ? AND scope = ?")
-        .run(String(guildId), String(scope)).changes || 0
-    );
+    fs.unlinkSync(filePath);
+    return 1;
   } catch {
     return 0;
   }
 }
 
 function forceClearGuildLocks(guildId) {
-  const db = getDb();
-  return db.prepare("DELETE FROM server_locks WHERE guild_id = ?").run(String(guildId)).changes || 0;
+  ensureDir();
+  const prefix = `${String(guildId).replace(/[^0-9a-zA-Z_-]/g, "")}__`;
+  let removed = 0;
+  try {
+    for (const f of fs.readdirSync(LOCKS_DIR)) {
+      if (f.startsWith(prefix) && f.endsWith(".json")) {
+        try { fs.unlinkSync(path.join(LOCKS_DIR, f)); removed++; } catch { }
+      }
+    }
+  } catch { }
+  return removed;
 }
 
-function listGuildLocks(guildId) {
-  cleanupStaleLocks();
-  const db = getDb();
-  return db
-    .prepare("SELECT * FROM server_locks WHERE guild_id = ? ORDER BY started_at ASC")
-    .all(String(guildId));
-}
-
-function listAllLocks() {
-  cleanupStaleLocks();
-  const db = getDb();
-  return db.prepare("SELECT * FROM server_locks ORDER BY started_at ASC").all();
-}
-
-/**
- * Convenience wrapper: acquires a lock, executes fn(), and ALWAYS releases the lock in finally.
- */
 async function withServerLock(opts, fn) {
   const lock = acquireServerLock(opts);
   if (!lock.ok) {
@@ -271,25 +296,14 @@ async function withServerLock(opts, fn) {
 }
 
 /**
- * Universal per-client Multi-Bot Server Lock Guard.
- * Attach to ANY discord.js Client so that:
- *   1. Stale locks from previous PM2 restarts are auto-cleared on boot & exit.
- *   2. Any guild-scoped event (messageCreate, interactionCreate, voiceStateUpdate,
- *      guildMemberAdd, guildMemberRemove, presenceUpdate) is automatically blocked
- *      if another bot currently holds a conflicting lock in that server.
- *   3. Commands / interactions cleanly acquire a short-lived scoped lock while running
- *      and auto-release when done (or immediately on PM2 restart).
+ * Independent Per-Bot PM2 Guard.
+ * - Each bot works 100% independently — NEVER grabs locks on random messages
+ *   and NEVER spams "currently busy" replies for other bots' commands!
+ * - Only silently pauses if a server-wide GLOBAL lock (Backup Restore / Lockdown)
+ *   is actively running in that guild.
+ * - Cleans up any stale locks automatically on PM2 startup/restart/exit.
  */
-function attachClientLockGuard(
-  client,
-  botName,
-  {
-    scope = "messages",
-    ttlMs = 20_000,
-    replyOnConflict = true,
-    installExitHooks = true,
-  } = {},
-) {
+function attachClientLockGuard(client, botName, { installExitHooks = true } = {}) {
   registerBotProcess(botName, { installExitHooks });
   if (!client || typeof client.emit !== "function" || client.__botLockAttached) {
     return;
@@ -297,38 +311,20 @@ function attachClientLockGuard(
   client.__botLockAttached = true;
 
   const origEmit = client.emit.bind(client);
-  const lastNoticeByGuild = new Map();
-  const GUARDED_EVENTS = new Set([
+  const PAUSABLE_EVENTS = new Set([
     "messageCreate",
     "interactionCreate",
     "guildMemberAdd",
     "guildMemberRemove",
     "voiceStateUpdate",
-    "presenceUpdate",
   ]);
 
-  function extractGuildId(eventName, args) {
-    const a0 = args[0];
-    const a1 = args[1];
-    if (!a0) return null;
-    if (eventName === "voiceStateUpdate" || eventName === "presenceUpdate") {
-      return a1?.guild?.id || a0?.guild?.id || null;
-    }
-    return a0.guildId || a0.guild?.id || null;
-  }
-
-  function isUserCommandMessage(msg) {
-    if (!msg || msg.author?.bot || !msg.content) return false;
-    const t = msg.content.trim();
-    return /^[%!/?]/.test(t);
-  }
-
   client.emit = function guardedEmit(eventName, ...args) {
-    if (!GUARDED_EVENTS.has(eventName)) {
+    if (!PAUSABLE_EVENTS.has(eventName)) {
       return origEmit(eventName, ...args);
     }
 
-    // Never block %botlock so admins can always inspect or clear locks
+    // Always allow %botlock through
     if (eventName === "messageCreate") {
       const msg = args[0];
       if (msg?.author?.bot) return origEmit(eventName, ...args);
@@ -337,72 +333,22 @@ function attachClientLockGuard(
       }
     }
 
-    const guildId = extractGuildId(eventName, args);
-    if (!guildId) {
-      return origEmit(eventName, ...args);
-    }
+    const a0 = args[0];
+    const a1 = args[1];
+    const guildId =
+      eventName === "voiceStateUpdate"
+        ? a1?.guild?.id || a0?.guild?.id || null
+        : a0?.guildId || a0?.guild?.id || null;
 
-    const conflict = checkConflict(guildId, scope, botName);
-    if (conflict) {
-      if (replyOnConflict) {
-        const now = Date.now();
-        const prev = lastNoticeByGuild.get(guildId) || 0;
-        if (now - prev > 5000) {
-          if (eventName === "messageCreate" && isUserCommandMessage(args[0])) {
-            lastNoticeByGuild.set(guildId, now);
-            args[0]
-              .reply(
-                `🔒 **${conflict.bot_name}** is currently busy in this server (\`${conflict.task_name}\`). Please wait or run \`%botlock clear\`.`,
-              )
-              .catch(() => {});
-          } else if (
-            eventName === "interactionCreate" &&
-            args[0]?.isRepliable?.() &&
-            !args[0].replied &&
-            !args[0].deferred
-          ) {
-            lastNoticeByGuild.set(guildId, now);
-            args[0]
-              .reply({
-                content: `🔒 **${conflict.bot_name}** is currently busy in this server (\`${conflict.task_name}\`). Please wait or run \`%botlock clear\`.`,
-                ephemeral: true,
-              })
-              .catch(() => {});
-          }
-        }
+    if (guildId) {
+      // ONLY pause silently if a true server-wide GLOBAL lock (Backup Restore / Lockdown) is active
+      const globalLock = readLockFile(safeFileName(guildId, "global"));
+      if (globalLock && globalLock.bot_name !== botName) {
+        return false;
       }
-      return false;
     }
 
-    // Acquire a brief scoped lock for active command/interaction executions
-    const shouldHold =
-      (eventName === "messageCreate" && isUserCommandMessage(args[0])) ||
-      eventName === "interactionCreate";
-
-    if (!shouldHold) {
-      return origEmit(eventName, ...args);
-    }
-
-    const taskLabel =
-      eventName === "messageCreate"
-        ? `Handling ${args[0].content.trim().split(/\s+/)[0].slice(0, 32)}`
-        : `Handling interaction`;
-
-    const lock = acquireServerLock({
-      guildId,
-      scope,
-      botName,
-      taskName: taskLabel,
-      ttlMs,
-    });
-    if (!lock.ok) return false;
-
-    try {
-      return origEmit(eventName, ...args);
-    } finally {
-      // Release lock shortly after event dispatch finishes async work (PM2 restart clears immediately)
-      setTimeout(() => lock.release(), Math.min(4000, ttlMs));
-    }
+    return origEmit(eventName, ...args);
   };
 }
 
