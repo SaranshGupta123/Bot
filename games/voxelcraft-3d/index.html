@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VOXELCRAFT 3D — Infinite Procedural Voxel World &amp; 5-Chapter Story</title>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; }
+  body { overflow: hidden; background: #1e293b; color: #f8fafc; font-family: "Segoe UI", monospace, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hidden { display: none !important; }
+  .overlay { position: fixed; inset: 0; background: rgba(10, 18, 12, 0.88); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 16px; }
+  .card { width: min(650px, 95vw); background: #1c221d; border: 4px solid #4ade80; padding: 24px 26px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.72); }
+  .badge { display: inline-block; padding: 4px 10px; background: rgba(74,222,128,0.16); border: 1px solid #4ade80; color: #86efac; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; margin-bottom: 10px; }
+  h1 { font-size: 36px; margin-bottom: 8px; letter-spacing: 0.06em; }
+  h1 span { color: #4ade80; }
+  .desc { color: #cbd5e1; font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
+  .seed-row { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 12.5px; }
+  .seed-row input { width: 160px; padding: 7px 10px; border: 2px solid #4ade80; background: #0d130e; color: #86efac; font-weight: 900; text-align: center; }
+  .btn-mc { padding: 11px 22px; border: 3px solid #14532d; background: #22c55e; color: #052e16; font-weight: 900; font-size: 14px; cursor: pointer; margin: 4px; }
+  .btn-mc.sec { background: #334155; border-color: #1e293b; color: #f1f5f9; }
+  .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 14px; font-size: 11.5px; color: #cbd5e1; }
+  .keys b { color: #4ade80; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  #top-left { position: fixed; top: 12px; left: 14px; display: flex; flex-direction: column; gap: 7px; max-width: 340px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { padding: 4px 9px; background: rgba(15,20,16,0.86); border: 1px solid rgba(74,222,128,0.45); font-size: 11.5px; font-weight: 800; }
+  #story-box { padding: 10px 12px; background: rgba(12,18,14,0.9); border-left: 4px solid #4ade80; }
+  #st-ch { font-size: 10px; font-weight: 900; color: #4ade80; letter-spacing: 0.1em; }
+  #st-title { font-size: 13.5px; font-weight: 900; color: #fff; margin: 2px 0; }
+  #st-obj { font-size: 11.5px; color: #fde047; }
+
+  #biome-strip { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); padding: 5px 14px; background: rgba(12,18,14,0.88); border: 1px solid #4ade80; font-size: 12px; font-weight: 800; display: flex; gap: 12px; }
+  #boss-bar { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); width: min(440px, 85vw); text-align: center; }
+  #boss-name { font-size: 12.5px; font-weight: 900; color: #c084fc; margin-bottom: 4px; text-shadow: 0 2px 6px #000; }
+  .boss-track { height: 13px; background: rgba(0,0,0,0.75); border: 2px solid #a855f7; }
+  #boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #a855f7, #ff1e4b); }
+
+  #chronicle { position: fixed; bottom: 112px; left: 50%; transform: translateX(-50%); width: min(680px, 92vw); padding: 14px 18px; background: rgba(14, 19, 15, 0.96); border: 3px solid #4ade80; z-index: 35; }
+  #chr-head { font-size: 12px; font-weight: 900; color: #4ade80; margin-bottom: 5px; letter-spacing: 0.08em; }
+  #chr-body { font-size: 13.5px; line-height: 1.5; color: #f1f5f9; margin-bottom: 6px; }
+  #chr-hint { font-size: 11px; color: #fde047; text-align: right; }
+
+  #banner { position: fixed; top: 88px; left: 50%; transform: translateX(-50%); padding: 7px 16px; background: rgba(15,24,18,0.92); border: 2px solid #4ade80; color: #86efac; font-weight: 900; opacity: 0; transition: opacity 0.2s; }
+  #banner.show { opacity: 1; }
+  #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; z-index: 25; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; mix-blend-mode: difference; }
+  #crosshair::before { width: 16px; height: 2px; left: -8px; top: -1px; }
+  #crosshair::after { width: 2px; height: 16px; left: -1px; top: -8px; }
+  #hotbar-wrap { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  #hearts { font-size: 14px; letter-spacing: 2px; text-shadow: 0 2px 4px #000; }
+  #hotbar { display: flex; gap: 4px; padding: 5px; background: rgba(15,18,16,0.88); border: 2px solid #475569; }
+  .slot { width: 54px; height: 54px; background: rgba(30,36,32,0.9); border: 2px solid #334155; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 9.5px; position: relative; }
+  .slot.active { border-color: #4ade80; background: rgba(34,197,94,0.24); transform: scale(1.06); }
+  .slot b { position: absolute; top: 2px; left: 4px; color: #fde047; font-size: 9.5px; }
+  .slot i { font-style: normal; font-size: 17px; }
+  .slot span { font-size: 9px; color: #cbd5e1; }
+
+  /* Corner Biome Minimap & [M] Full World Map */
+  #minimap-wrap { position: fixed; top: 12px; right: 14px; background: rgba(12,18,14,0.9); border: 2px solid #4ade80; padding: 5px; box-shadow: 0 10px 26px rgba(0,0,0,0.55); }
+  #minimap-canvas { display: block; width: 148px; height: 148px; }
+  #minimap-lbl { text-align: center; font-size: 10px; font-weight: 900; color: #86efac; margin-top: 3px; letter-spacing: 0.08em; }
+  #fullmap-modal { position: fixed; inset: 0; background: rgba(8,14,10,0.88); display: flex; align-items: center; justify-content: center; z-index: 45; pointer-events: auto; }
+  .fullmap-box { background: #161d17; border: 3px solid #4ade80; padding: 16px 20px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.75); }
+  .fullmap-box h2 { font-size: 16px; color: #86efac; margin-bottom: 10px; letter-spacing: 0.06em; }
+  #fullmap-canvas { display: block; width: 420px; height: 420px; max-width: 82vw; max-height: 64vh; border: 2px solid #334155; margin: 0 auto; }
+  .map-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; font-size: 11px; color: #cbd5e1; font-weight: 700; }
+  .map-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .map-dot { width: 10px; height: 10px; display: inline-block; }
+</style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="crosshair" class="hidden"></div>
+
+  <div id="hud" class="hidden">
+    <div id="top-left">
+      <div class="pills">
+        <div class="pill" id="fps-el">FPS: 60</div>
+        <div class="pill" id="mode-el">⚔️ SURVIVAL</div>
+        <div class="pill" id="coord-el">0, 0</div>
+        <div class="pill" id="dia-el">💎 0</div>
+      </div>
+      <div id="story-box">
+        <div id="st-ch">CHAPTER I · FIRST SHELTER</div>
+        <div id="st-title">Chronicles of the End Obelisk</div>
+        <div id="st-obj">Mine 6 blocks &amp; Place 6 blocks</div>
+      </div>
+    </div>
+
+    <div id="biome-strip">
+      <span id="biome-el">🟩 EMERALD PLAINS</span>
+      <span id="time-el">☀️ DAY</span>
+      <span id="obelisk-el" style="color:#c084fc">🟣 Obelisk: 64m</span>
+      <span style="color:#94a3b8">[M] Map</span>
+    </div>
+
+    <div id="minimap-wrap">
+      <canvas id="minimap-canvas" width="148" height="148"></canvas>
+      <div id="minimap-lbl">BIOME MAP · [M]</div>
+    </div>
+
+    <div id="fullmap-modal" class="hidden">
+      <div class="fullmap-box">
+        <h2 id="fullmap-title">🗺️ VOXELCRAFT WORLD MAP · PRESS [M] TO CLOSE</h2>
+        <canvas id="fullmap-canvas" width="420" height="420"></canvas>
+        <div class="map-legend">
+          <span><i class="map-dot" style="background:#4ca64c"></i>Plains</span>
+          <span><i class="map-dot" style="background:#e3cb81"></i>Desert</span>
+          <span><i class="map-dot" style="background:#dbeafe"></i>Tundra</span>
+          <span><i class="map-dot" style="background:#7b838c"></i>Diamond Highlands</span>
+          <span><i class="map-dot" style="background:#a855f7"></i>End Obelisk</span>
+          <span><i class="map-dot" style="background:#fb923c"></i>Your Builds</span>
+          <span><i class="map-dot" style="background:#38bdf8"></i>You</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="boss-bar" class="hidden">
+      <div id="boss-name">🟣 OBSIDIAN WARDEN GOLEM — GUARDIAN OF THE END OBELISK</div>
+      <div class="boss-track"><div id="boss-fill"></div></div>
+    </div>
+
+    <div id="banner"></div>
+
+    <div id="chronicle" class="hidden">
+      <div id="chr-head">📖 REALM CHRONICLE</div>
+      <div id="chr-body"></div>
+      <div id="chr-hint">Press [F] or [Enter] to continue...</div>
+    </div>
+
+    <div id="hotbar-wrap">
+      <div id="hearts">❤️❤️❤️❤️❤️❤️❤️❤️❤️❤️</div>
+      <div id="hotbar"></div>
+    </div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="card">
+      <div class="badge">INFINITE PROCEDURAL CHUNK WORLD · 4 BIOMES · 5-CHAPTER STORY</div>
+      <h1>VOXEL<span>CRAFT 3D</span></h1>
+      <p class="desc">
+        Explore an <strong>infinite self-generating seeded blocky world</strong> with streaming chunks across
+        <strong>Emerald Plains</strong>, <strong>Golden Desert</strong>, <strong>Frozen Tundra</strong> &amp;
+        <strong>Diamond Highlands</strong>. Build anywhere (all edits save permanently!), follow the
+        <strong>5-Chapter Survival Story</strong>, detonate Chain TNT &amp; defeat the <strong>Obsidian Warden Golem</strong>!
+      </p>
+      <div class="seed-row">
+        <span>World Seed:</span>
+        <input id="seed-input" type="text" value="REALM-404" maxlength="16" />
+        <button id="btn-rand-seed" class="btn-mc sec" style="padding:6px 12px;margin:0;font-size:12px">🎲 Random</button>
+      </div>
+      <div>
+        <button id="btn-survival" class="btn-mc">⚔️ PLAY SURVIVAL STORY</button>
+        <button id="btn-creative" class="btn-mc sec">🕊️ CREATIVE (FLY)</button>
+        <button id="btn-reset" class="btn-mc sec">↻ NEW WORLD</button>
+      </div>
+      <div class="keys">
+        <div><b>WASD</b> Move</div><div><b>LMB</b> Mine / Attack</div><div><b>RMB</b> Place Block</div>
+        <div><b>1–9, 0</b> 10 Blocks</div><div><b>M</b> Full World Map</div><div><b>V / K</b> Fly / Save</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

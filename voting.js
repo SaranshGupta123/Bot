@@ -1,5 +1,7 @@
 require("dotenv").config();
 
+const fs = require("fs");
+const path = require("path");
 const {
   Client,
   GatewayIntentBits,
@@ -9,11 +11,14 @@ const {
   Routes,
   Partials,
   AttachmentBuilder,
+  Events,
 } = require("discord.js");
 
-// ===============================
-// CLIENT
-// ===============================
+const BOT_TOKEN = process.env.DISCORD_TOKEN1 || process.env.DISCORD_TOKEN;
+if (!BOT_TOKEN) {
+  console.error("❌ DISCORD_TOKEN1 is missing from .env");
+  process.exit(1);
+}
 
 const client = new Client({
   intents: [
@@ -24,203 +29,97 @@ const client = new Client({
   partials: [Partials.Message, Partials.Channel, Partials.Reaction],
 });
 
-// ===============================
-// SLASH COMMAND
-// ===============================
-
 const pollCommand = new SlashCommandBuilder()
   .setName("poll")
-  .setDescription("Create a beautiful embedded poll")
-
-  .addStringOption((option) =>
-    option
-      .setName("question")
-      .setDescription("The question for the poll")
-      .setRequired(true),
+  .setDescription("Create a rich embedded reaction poll (up to 4 options)")
+  .addStringOption((o) =>
+    o.setName("question").setDescription("The poll question").setRequired(true).setMaxLength(240),
   )
+  .addStringOption((o) => o.setName("option1").setDescription("First option").setRequired(true).setMaxLength(120))
+  .addStringOption((o) => o.setName("option2").setDescription("Second option").setRequired(true).setMaxLength(120))
+  .addStringOption((o) => o.setName("option3").setDescription("Third option (optional)").setRequired(false).setMaxLength(120))
+  .addStringOption((o) => o.setName("option4").setDescription("Fourth option (optional)").setRequired(false).setMaxLength(120));
 
-  .addStringOption((option) =>
-    option.setName("option1").setDescription("First option").setRequired(true),
-  )
+const rest = new REST({ version: "10" }).setToken(BOT_TOKEN);
 
-  .addStringOption((option) =>
-    option.setName("option2").setDescription("Second option").setRequired(true),
-  )
-
-  .addStringOption((option) =>
-    option
-      .setName("option3")
-      .setDescription("Third option (optional)")
-      .setRequired(false),
-  )
-
-  .addStringOption((option) =>
-    option
-      .setName("option4")
-      .setDescription("Fourth option (optional)")
-      .setRequired(false),
-  );
-
-// ===============================
-// DISCORD REST API
-// ===============================
-
-const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN1);
-
-// ===============================
-// REGISTER COMMAND
-// ===============================
-
-async function registerCommands() {
+async function registerCommands(appId) {
   try {
-    console.log("🔄 Registering slash commands...");
-
-    await rest.put(
-      Routes.applicationGuildCommands(
-        process.env.CLIENT_ID,
-        "1527635730044813462",
-      ),
-      {
-        body: [pollCommand.toJSON()],
-      },
-    );
-
-    console.log("✅ Slash commands registered successfully!");
+    console.log("🔄 Registering /poll slash command globally...");
+    await rest.put(Routes.applicationCommands(appId), {
+      body: [pollCommand.toJSON()],
+    });
+    console.log("✅ Global /poll slash command registered across all servers!");
   } catch (error) {
-    console.error("❌ Error registering commands:", error);
+    console.error("❌ Error registering /poll command:", error.message);
   }
 }
 
-// ===============================
-// BOT READY
-// ===============================
-
-client.once("clientReady", () => {
-  console.log(`🤖 Logged in as ${client.user.tag}!`);
-
-  registerCommands();
+client.once(Events.ClientReady, (c) => {
+  console.log(`📊 Poll bot logged in as ${c.user.tag}!`);
+  registerCommands(c.application.id);
 });
 
-// ===============================
-// INTERACTION HANDLER
-// ===============================
+client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isChatInputCommand() || interaction.commandName !== "poll") return;
 
-client.on("interactionCreate", async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
+  try {
+    await interaction.deferReply();
 
-  // ===============================
-  // /poll
-  // ===============================
+    const question = interaction.options.getString("question");
+    const options = [
+      interaction.options.getString("option1"),
+      interaction.options.getString("option2"),
+      interaction.options.getString("option3"),
+      interaction.options.getString("option4"),
+    ].filter(Boolean);
 
-  if (interaction.commandName === "poll") {
-    try {
-      await interaction.deferReply();
+    const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"];
+    const description =
+      "*React below to cast your vote!*\n\n" +
+      options.map((opt, i) => `> ${emojis[i]} \` ${opt} \``).join("\n>\n");
 
-      // Get question
-      const question = interaction.options.getString("question");
+    const gifPath = path.join(__dirname, "images", "poll.gif");
+    const hasGif = fs.existsSync(gifPath);
+    const files = hasGif ? [new AttachmentBuilder(gifPath, { name: "poll.gif" })] : [];
 
-      // Get options
-      const options = [
-        interaction.options.getString("option1"),
-        interaction.options.getString("option2"),
-        interaction.options.getString("option3"),
-        interaction.options.getString("option4"),
-      ].filter(Boolean);
+    const pollEmbed = new EmbedBuilder()
+      .setColor(0xff0055)
+      .setAuthor({
+        name: "S E R V E R   P O L L",
+        iconURL: interaction.guild?.iconURL({ forceStatic: false }) || undefined,
+      })
+      .setTitle(question)
+      .setDescription(description)
+      .setThumbnail(
+        "https://cdn3.iconfinder.com/data/icons/business-and-finance-113/32/survey-poll-vote-512.png",
+      )
+      .setFooter({
+        text: `Poll initiated by @${interaction.user.username}`,
+        iconURL: interaction.user.displayAvatarURL({ forceStatic: false }),
+      })
+      .setTimestamp();
 
-      // ===============================
-      // EMOJIS
-      // ===============================
+    if (hasGif) {
+      pollEmbed.setImage("attachment://poll.gif");
+    }
 
-      const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"];
+    const pollMessage = await interaction.editReply({
+      embeds: [pollEmbed],
+      files,
+    });
 
-      // ===============================
-      // POLL DESCRIPTION
-      // ===============================
-
-      let description = "*Select an option below to cast your vote!*\n\n";
-
-      for (let i = 0; i < options.length; i++) {
-        description += `> ${emojis[i]} \` ${options[i]} \`\n` + `> \n`;
-      }
-
-      // ===============================
-      // GIF ATTACHMENT
-      // ===============================
-
-      const pollGif = new AttachmentBuilder("./images/poll.gif", {
-        name: "poll.gif",
-      });
-
-      // ===============================
-      // CREATE EMBED
-      // ===============================
-
-      const pollEmbed = new EmbedBuilder()
-        .setColor("#FF0055")
-
-        .setAuthor({
-          name: "S E R V E R  P O L L",
-          iconURL:
-            interaction.guild.iconURL({
-              dynamic: true,
-            }) || undefined,
-        })
-
-        .setTitle(question)
-
-        .setDescription(description)
-
-        .setThumbnail(
-          "https://cdn3.iconfinder.com/data/icons/business-and-finance-113/32/survey-poll-vote-512.png",
-        )
-
-        // IMPORTANT:
-        // This references the uploaded GIF
-        .setImage("attachment://poll.gif")
-
-        .setFooter({
-          text: `Poll initiated by @${interaction.user.username}`,
-          iconURL: interaction.user.displayAvatarURL({
-            dynamic: true,
-          }),
-        })
-
-        .setTimestamp();
-
-      // ===============================
-      // SEND POLL
-      // ===============================
-
-      const pollMessage = await interaction.editReply({
-        embeds: [pollEmbed],
-
-        // Upload GIF to Discord
-        files: [pollGif],
-      });
-
-      // ===============================
-      // ADD REACTIONS
-      // ===============================
-
-      for (let i = 0; i < options.length; i++) {
-        await pollMessage.react(emojis[i]);
-      }
-
-      console.log("✅ Poll created successfully!");
-    } catch (error) {
-      console.error("❌ Poll error:", error);
-
-      if (interaction.deferred) {
-        await interaction.editReply({
-          content: "❌ Something went wrong while creating the poll.",
-        });
-      }
+    for (let i = 0; i < options.length; i++) {
+      await pollMessage.react(emojis[i]).catch(() => { });
+    }
+  } catch (error) {
+    console.error("❌ Poll error:", error.message);
+    if (interaction.deferred || interaction.replied) {
+      await interaction
+        .editReply({ content: "❌ Something went wrong while creating the poll." })
+        .catch(() => { });
     }
   }
 });
 
-// ===============================
-// LOGIN
-// ===============================
-
-client.login(process.env.DISCORD_TOKEN1);
+process.on("unhandledRejection", (err) => console.error("⚠️ Unhandled rejection in voting.js:", err?.message || err));
+client.login(BOT_TOKEN);

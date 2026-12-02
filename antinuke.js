@@ -8,12 +8,21 @@ const Database = require("better-sqlite3");
 const {
   Client,
   GatewayIntentBits,
+  Partials,
   PermissionsBitField,
   AuditLogEvent,
   EmbedBuilder,
   ChannelType,
   Events,
 } = require("discord.js");
+
+const { initBackupModule } = require("./modules/backup");
+const { initTicketsModule } = require("./modules/tickets");
+const { initTempVcModule } = require("./modules/tempvc");
+const { initModerationModule } = require("./modules/moderation");
+const { initLevelingModule } = require("./modules/leveling");
+const { initVerificationModule } = require("./modules/verification");
+const { initAutomationModule } = require("./modules/automation");
 
 // ============================================================================
 // CONFIG & CONSTANTS
@@ -459,7 +468,52 @@ const client = new Client({
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.MessageContent,
   ],
+  partials: [
+    Partials.Message,
+    Partials.Channel,
+    Partials.GuildMember,
+    Partials.User,
+  ],
 });
+
+// Guilds currently running a trusted Backup Restore (temporarily bypass Anti-Nuke triggers)
+const restoreBypassGuilds = new Set();
+
+function isGuildOwnerOrGlobal(guild, userId) {
+  if (!userId) return false;
+  if (globalOwnerIDs.includes(userId)) return true;
+  return Boolean(guild && guild.ownerId === userId);
+}
+
+function isGuildAdminOrOwner(member, userId) {
+  if (!userId) return false;
+  if (globalOwnerIDs.includes(userId)) return true;
+  if (member?.guild?.ownerId === userId) return true;
+  return Boolean(member?.permissions?.has(PermissionsBitField.Flags.Administrator));
+}
+
+const moduleContext = {
+  client,
+  db,
+  dataDir: DATA_DIR,
+  prefix: PREFIX,
+  isOwner: isGuildOwnerOrGlobal,
+  isAdmin: isGuildAdminOrOwner,
+  recordSecurityLog,
+  getGuildConfig,
+  setRestoreBypass: (guildId, active) => {
+    if (active) restoreBypassGuilds.add(guildId);
+    else restoreBypassGuilds.delete(guildId);
+  },
+};
+
+const backupMod = initBackupModule(moduleContext);
+const ticketsMod = initTicketsModule(moduleContext);
+const tempVcMod = initTempVcModule(moduleContext);
+const modMod = initModerationModule(moduleContext);
+const levelMod = initLevelingModule(moduleContext);
+const verifyMod = initVerificationModule(moduleContext);
+const autoMod = initAutomationModule(moduleContext);
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -554,6 +608,7 @@ async function sendSecurityLog(guild, config, title, executor, details, outcome)
 }
 
 async function punishExecutor(guild, config, executor, title, details) {
+  if (restoreBypassGuilds.has(guild.id)) return;
   if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
 
   const coolKey = `${guild.id}:${executor.id}`;
@@ -1683,7 +1738,7 @@ function getSecurityHeaders(req) {
   return {
     "Content-Type": "application/json; charset=utf-8",
     "Access-Control-Allow-Origin": resolveCorsOrigin(req),
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Vary": "Origin",
     "Cache-Control": "no-store",
@@ -1720,7 +1775,7 @@ function readJsonBody(req) {
     let raw = "";
     req.on("data", (chunk) => {
       raw += chunk;
-      if (raw.length > 100_000) reject(new Error("Body too large"));
+      if (raw.length > 250_000) reject(new Error("Body too large"));
     });
     req.on("end", () => {
       try {
@@ -1793,6 +1848,38 @@ const apiServer = http.createServer(async (req, res) => {
       pingMs: Math.max(0, Math.round(client.ws.ping || 0)),
       uptimeSec: Math.floor(process.uptime()),
       blockedIncidentsTotal: incidentsRow?.total || 0,
+      suiteModules: [
+        "antinuke",
+        "backup",
+        "tickets",
+        "tempvc",
+        "moderation",
+        "leveling",
+        "verification",
+        "automation",
+      ],
+    });
+  }
+
+  // Public Server Leaderboard API (for battamizdill.com showcase & live rank boards)
+  const publicLbMatch = pathname.match(/^\/api\/leaderboard\/(\d{17,20})$/);
+  if (publicLbMatch && req.method === "GET") {
+    const lbGuildId = publicLbMatch[1];
+    const lbGuild = client.guilds.cache.get(lbGuildId);
+    if (!lbGuild) {
+      return sendJson(res, 404, { error: "Server not found or bot not present." });
+    }
+    const sort = url.searchParams.get("sort") || "xp";
+    const rows = levelMod.getLeaderboard(lbGuildId, sort, 25);
+    return sendJson(res, 200, {
+      guild: {
+        id: lbGuild.id,
+        name: lbGuild.name,
+        icon: lbGuild.icon,
+        memberCount: lbGuild.memberCount,
+      },
+      sort,
+      leaderboard: rows,
     });
   }
 
@@ -1843,9 +1930,9 @@ const apiServer = http.createServer(async (req, res) => {
     return sendJson(res, 200, { user: auth.user, guilds: list });
   }
 
-  // Guild-specific routes: /api/guilds/:guildId/(panel|config|whitelist|test-log|quick-action)
+  // Guild-specific routes: /api/guilds/:guildId/<action>
   const match = pathname.match(
-    /^\/api\/guilds\/(\d{17,20})\/(panel|config|whitelist|test-log|quick-action)$/,
+    /^\/api\/guilds\/(\d{17,20})\/(panel|config|whitelist|test-log|quick-action|backups|tickets|tempvc|moderation|leveling|verification|automation)$/,
   );
   if (!match) {
     return sendJson(res, 404, { error: "Not found" });
@@ -1894,18 +1981,27 @@ const apiServer = http.createServer(async (req, res) => {
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const categoryCount = botGuild.channels.cache.filter(
-      (c) => c.type === ChannelType.GuildCategory,
-    ).size;
+    const categories = botGuild.channels.cache
+      .filter((c) => c.type === ChannelType.GuildCategory)
+      .map((c) => ({ id: c.id, name: c.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const voiceChannels = botGuild.channels.cache
+      .filter((c) => c.type === ChannelType.GuildVoice)
+      .map((c) => ({ id: c.id, name: c.name, parentName: c.parent?.name || null }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const categoryCount = categories.length;
 
     const roles = botGuild.roles.cache
       .filter((r) => r.id !== botGuild.id)
       .sort((a, b) => b.position - a.position)
-      .slice(0, 25)
+      .slice(0, 40)
       .map((r) => ({
         id: r.id,
         name: r.name,
         color: r.hexColor,
+        managed: Boolean(r.managed),
         isDangerous: DANGEROUS_PERMS.some((p) => r.permissions.has(p)),
       }));
 
@@ -1945,8 +2041,20 @@ const apiServer = http.createServer(async (req, res) => {
       antinukeWhitelist,
       panelWhitelist,
       channels,
+      categories,
+      voiceChannels,
       roles,
       logs: getRecentLogs(guildId, 30),
+      suite: {
+        backups: backupMod.listBackups(guildId),
+        backupSettings: backupMod.getBackupSettings(guildId),
+        tickets: ticketsMod.getOverview(guildId),
+        tempvc: tempVcMod.getOverview(guildId),
+        moderation: modMod.getOverview(guildId),
+        leveling: levelMod.getOverview(guildId),
+        verification: verifyMod.getOverview(guildId),
+        automation: autoMod.getOverview(guildId),
+      },
     });
   }
 
@@ -2162,6 +2270,208 @@ const apiServer = http.createServer(async (req, res) => {
       return sendJson(res, 400, { error: "Unsupported quick action" });
     } catch (err) {
       return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  // ==================== 1. SERVER BACKUPS & NUKE RECOVERY ====================
+  if (action === "backups") {
+    if (req.method === "GET") {
+      return sendJson(res, 200, {
+        backups: backupMod.listBackups(guildId),
+        settings: backupMod.getBackupSettings(guildId),
+      });
+    }
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const op = String(body.op || "").toLowerCase();
+        if (op === "create") {
+          const bkp = await backupMod.createBackup(
+            botGuild,
+            body.label || "Web Panel Snapshot",
+            auth.user.username,
+          );
+          return sendJson(res, 200, {
+            ok: true,
+            backup: bkp,
+            backups: backupMod.listBackups(guildId),
+            settings: backupMod.getBackupSettings(guildId),
+          });
+        }
+        if (op === "restore") {
+          if (!isOwner) return sendJson(res, 403, { error: "Only the Server Owner can restore backups." });
+          const stats = await backupMod.restoreBackup(botGuild, String(body.backupId || ""), {
+            clearExisting: Boolean(body.clearExisting),
+            requestedBy: auth.user.username,
+          });
+          return sendJson(res, 200, { ok: true, stats, backups: backupMod.listBackups(guildId) });
+        }
+        if (op === "delete") {
+          if (!isOwner) return sendJson(res, 403, { error: "Only the Server Owner can delete backups." });
+          backupMod.deleteBackup(guildId, String(body.backupId || ""));
+          return sendJson(res, 200, { ok: true, backups: backupMod.listBackups(guildId) });
+        }
+        if (op === "auto") {
+          backupMod.setAutoBackup(guildId, Boolean(body.enabled));
+          return sendJson(res, 200, { ok: true, settings: backupMod.getBackupSettings(guildId) });
+        }
+        return sendJson(res, 400, { error: "Unsupported backup operation" });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+  }
+
+  // ==================== 2. TICKETS & HTML TRANSCRIPTS ====================
+  if (action === "tickets") {
+    if (req.method === "GET") return sendJson(res, 200, ticketsMod.getOverview(guildId));
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (body.op === "send-panel") {
+          const chId = body.channelId || ticketsMod.getConfig(guildId).panel_channel_id;
+          if (!chId) return sendJson(res, 400, { error: "Select a panel channel first." });
+          await ticketsMod.sendTicketPanel(botGuild, chId);
+          return sendJson(res, 200, { ok: true, ...ticketsMod.getOverview(guildId) });
+        }
+        ticketsMod.saveConfig(guildId, body);
+        return sendJson(res, 200, { ok: true, ...ticketsMod.getOverview(guildId) });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+  }
+
+  // ==================== 3. JOIN-TO-CREATE TEMP VC ("VC MASTER") ====================
+  if (action === "tempvc") {
+    if (req.method === "GET") return sendJson(res, 200, tempVcMod.getOverview(guildId));
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (body.op === "auto-setup") {
+          await tempVcMod.autoSetupTempVc(botGuild, body.categoryId || null);
+          return sendJson(res, 200, { ok: true, ...tempVcMod.getOverview(guildId) });
+        }
+        tempVcMod.saveConfig(guildId, body);
+        return sendJson(res, 200, { ok: true, ...tempVcMod.getOverview(guildId) });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+  }
+
+  // ==================== 4. MODERATION CASES & EVENT LOGS ====================
+  if (action === "moderation") {
+    if (req.method === "GET") return sendJson(res, 200, modMod.getOverview(guildId));
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (body.op === "clearwarn") {
+          const targetId = String(body.userId || "").replace(/\D/g, "");
+          db.prepare(
+            "UPDATE mod_cases SET active = 0 WHERE guild_id = ? AND target_id = ? AND action = 'WARN' AND active = 1",
+          ).run(guildId, targetId);
+          return sendJson(res, 200, { ok: true, ...modMod.getOverview(guildId) });
+        }
+        modMod.saveConfig(guildId, body);
+        return sendJson(res, 200, { ok: true, ...modMod.getOverview(guildId) });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+  }
+
+  // ==================== 5. LEVELING, VOICE XP & ECONOMY ====================
+  if (action === "leveling") {
+    if (req.method === "GET") {
+      const sort = url.searchParams.get("sort") || "xp";
+      const ov = levelMod.getOverview(guildId);
+      ov.leaderboard = levelMod.getLeaderboard(guildId, sort, 25);
+      return sendJson(res, 200, ov);
+    }
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (body.op === "add-role") {
+          const lvl = parseInt(body.level, 10);
+          const roleId = String(body.roleId || "").replace(/\D/g, "");
+          if (Number.isNaN(lvl) || lvl < 1 || !/^\d{17,20}$/.test(roleId)) {
+            return sendJson(res, 400, { error: "Provide valid level (>=1) and role." });
+          }
+          levelMod.setLevelRole(guildId, lvl, roleId);
+          return sendJson(res, 200, { ok: true, ...levelMod.getOverview(guildId) });
+        }
+        if (body.op === "del-role") {
+          levelMod.deleteLevelRole(guildId, parseInt(body.level, 10));
+          return sendJson(res, 200, { ok: true, ...levelMod.getOverview(guildId) });
+        }
+        levelMod.saveConfig(guildId, body);
+        return sendJson(res, 200, { ok: true, ...levelMod.getOverview(guildId) });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+  }
+
+  // ==================== 6. ALT-ACCOUNT & RAID VERIFICATION GATE ====================
+  if (action === "verification") {
+    if (req.method === "GET") return sendJson(res, 200, verifyMod.getOverview(guildId));
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        if (body.op === "send-panel") {
+          const chId = body.channelId || verifyMod.getConfig(guildId).verifyChannelId;
+          if (!chId) return sendJson(res, 400, { error: "Select a verification channel first." });
+          await verifyMod.sendVerifyPanel(botGuild, chId);
+          return sendJson(res, 200, { ok: true, ...verifyMod.getOverview(guildId) });
+        }
+        verifyMod.saveConfig(guildId, body);
+        return sendJson(res, 200, { ok: true, ...verifyMod.getOverview(guildId) });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+  }
+
+  // ==================== 7. WEB EMBED BUILDER, SELF-ROLES & AUTO-RESPONDER ====================
+  if (action === "automation") {
+    if (req.method === "GET") return sendJson(res, 200, autoMod.getOverview(guildId));
+    if (req.method === "POST") {
+      try {
+        const body = await readJsonBody(req);
+        const op = String(body.op || "");
+        if (op === "send-embed") {
+          const resData = await autoMod.sendRichEmbed(botGuild, body.channelId, body.embed || body, auth.user.username);
+          return sendJson(res, 200, { ok: true, sent: resData });
+        }
+        if (op === "send-selfrole") {
+          const resData = await autoMod.sendSelfRoleMenu(botGuild, body.channelId, body, auth.user.username);
+          return sendJson(res, 200, { ok: true, sent: resData });
+        }
+        if (op === "ar-add") {
+          autoMod.addAutoResponder(guildId, body);
+          return sendJson(res, 200, { ok: true, ...autoMod.getOverview(guildId) });
+        }
+        if (op === "ar-del") {
+          autoMod.deleteAutoResponder(guildId, Number(body.id));
+          return sendJson(res, 200, { ok: true, ...autoMod.getOverview(guildId) });
+        }
+        if (op === "ar-toggle") {
+          autoMod.toggleAutoResponder(guildId, Number(body.id), Boolean(body.enabled));
+          return sendJson(res, 200, { ok: true, ...autoMod.getOverview(guildId) });
+        }
+        if (op === "schedule-add") {
+          autoMod.addSchedule(guildId, body, auth.user.username);
+          return sendJson(res, 200, { ok: true, ...autoMod.getOverview(guildId) });
+        }
+        if (op === "schedule-del") {
+          autoMod.deleteSchedule(guildId, Number(body.id));
+          return sendJson(res, 200, { ok: true, ...autoMod.getOverview(guildId) });
+        }
+        return sendJson(res, 400, { error: "Unsupported automation operation" });
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
     }
   }
 

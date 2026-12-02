@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VALORANT PROTOCOL — Realistic 3D Tactical Spike Shooter (3 Maps + Minimap)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; }
+  body { overflow: hidden; background: #0f1923; color: #ece8e1; font-family: "Segoe UI", system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hidden { display: none !important; }
+  .overlay { position: fixed; inset: 0; background: rgba(11, 18, 28, 0.9); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 16px; }
+  .card { width: min(740px, 95vw); background: #141f2c; border: 2px solid #ff4655; border-radius: 12px; padding: 22px 26px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.72); }
+  .badge { display: inline-block; padding: 4px 12px; background: rgba(255,70,85,0.16); border: 1px solid #ff4655; color: #ff4655; font-size: 11px; font-weight: 800; letter-spacing: 0.14em; margin-bottom: 8px; }
+  h1 { font-size: 36px; letter-spacing: 0.08em; margin-bottom: 6px; }
+  h1 span { color: #ff4655; }
+  .desc { color: #9fb0c2; font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
+  .sec-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; color: #2ee6c5; text-align: left; margin: 8px 0 6px; }
+  .maps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .map-btn { padding: 10px; border-radius: 8px; border: 1px solid #2b3c4f; background: #0f1923; color: #ece8e1; cursor: pointer; text-align: left; }
+  .map-btn.active { border: 2px solid #ff4655; background: #231823; }
+  .map-btn strong { display: block; font-size: 13.5px; color: #fff; }
+  .map-btn small { font-size: 10.5px; color: #9fb0c2; }
+  .agents { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .agent-btn { padding: 9px 8px; border-radius: 8px; border: 1px solid #2b3c4f; background: #0f1923; color: #ece8e1; cursor: pointer; }
+  .agent-btn.active { border: 2px solid #2ee6c5; background: #142a34; }
+  .agent-btn strong { display: block; font-size: 13.5px; color: #fff; }
+  .agent-btn small { font-size: 10.5px; color: #2ee6c5; }
+  .btn-val { padding: 12px 28px; border: 0; border-radius: 6px; background: #ff4655; color: #fff; font-weight: 900; font-size: 15px; letter-spacing: 0.1em; cursor: pointer; }
+  .btn-val:hover { background: #ff2c3e; }
+  .btn-sec { padding: 10px 20px; border: 1px solid #3c4f63; border-radius: 6px; background: #1a2736; color: #ece8e1; font-weight: 700; cursor: pointer; }
+  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; font-size: 11px; color: #9fb0c2; }
+  .keys b { color: #ff4655; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  #minimap-wrap { position: fixed; top: 14px; left: 14px; background: rgba(10,18,28,0.88); border: 2px solid #2ee6c5; border-radius: 10px; padding: 4px; }
+  #minimap-wrap canvas { width: 156px; height: 156px; display: block; border-radius: 6px; }
+  #minimap-lbl { font-size: 10px; font-weight: 800; color: #2ee6c5; text-align: center; margin-top: 3px; letter-spacing: 0.08em; }
+  #fps-tag { margin-top: 4px; font-size: 11px; font-weight: 800; color: #4ade80; text-align: center; }
+
+  #fullmap-overlay { position: fixed; inset: 0; background: rgba(6,11,18,0.82); display: flex; align-items: center; justify-content: center; z-index: 38; pointer-events: none; }
+  #fullmap-card { background: #0e1824; border: 2px solid #ff4655; border-radius: 14px; padding: 14px; text-align: center; }
+  #fullmap-card h3 { font-size: 14px; letter-spacing: 0.12em; color: #2ee6c5; margin-bottom: 8px; }
+  #fullmap-canvas { width: min(460px, 78vmin); height: min(460px, 78vmin); display: block; border-radius: 8px; }
+
+  #top-bar { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 8px 20px; background: rgba(15,25,35,0.92); border-bottom: 3px solid #ff4655; border-radius: 6px; font-weight: 900; font-size: 14.5px; }
+  .sc-blue { color: #2ee6c5; font-size: 20px; }
+  .sc-red { color: #ff4655; font-size: 20px; }
+  #killfeed { position: fixed; top: 14px; right: 16px; display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
+  .kf { padding: 4px 10px; background: rgba(15,25,35,0.88); border-right: 3px solid #ff4655; font-size: 12px; font-weight: 700; }
+  #banner { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); padding: 8px 22px; background: rgba(255,70,85,0.92); color: #fff; font-weight: 900; letter-spacing: 0.08em; border-radius: 6px; opacity: 0; transition: opacity 0.2s; }
+  #banner.show { opacity: 1; }
+  #prompt { position: fixed; bottom: 130px; left: 50%; transform: translateX(-50%); padding: 6px 14px; background: rgba(0,229,255,0.9); color: #09131c; font-weight: 900; border-radius: 6px; font-size: 13px; }
+  #bottom-hud { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 18px; }
+  .vitals { padding: 10px 16px; background: rgba(15,25,35,0.9); border-left: 3px solid #2ee6c5; border-radius: 6px; display: flex; gap: 16px; font-weight: 900; }
+  .vitals strong { font-size: 24px; color: #fff; }
+  .vitals small { display: block; font-size: 10px; color: #9fb0c2; }
+  .abilities { display: flex; gap: 8px; }
+  .ab { padding: 7px 11px; background: rgba(15,25,35,0.9); border: 1px solid #2ee6c5; border-radius: 6px; text-align: center; min-width: 72px; }
+  .ab.cd { opacity: 0.45; border-color: #475569; }
+  .ab b { color: #2ee6c5; font-size: 11px; }
+  .ab span { display: block; font-size: 11px; font-weight: 800; }
+  .ab small { font-size: 10px; color: #fde047; }
+  .ammo { padding: 10px 16px; background: rgba(15,25,35,0.9); border-right: 3px solid #ff4655; border-radius: 6px; text-align: right; }
+  .ammo strong { font-size: 26px; color: #fff; }
+  .ammo span { color: #9fb0c2; font-size: 13px; display: block; font-weight: 700; }
+  #crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); pointer-events: none; z-index: 25; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #2ee6c5; }
+  #crosshair::before { width: 16px; height: 2px; left: -8px; top: -1px; }
+  #crosshair::after { width: 2px; height: 16px; left: -1px; top: -8px; }
+  #scope { position: fixed; inset: 0; background: radial-gradient(circle, transparent 27%, #000 31%); display: none; pointer-events: none; z-index: 24; }
+  #scope.on { display: block; }
+  #scope::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(255,70,85,0.8); }
+  #scope::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: rgba(255,70,85,0.8); }
+  #hit-vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(circle, transparent 52%, rgba(255,30,60,0.75) 100%); opacity: 0; z-index: 22; }
+  .buy-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
+  .buy-btn { padding: 10px 12px; border: 1px solid #2ee6c5; border-radius: 6px; background: #0f1923; color: #fff; display: flex; justify-content: space-between; cursor: pointer; font-weight: 700; }
+  .buy-btn:hover { background: #172e3e; }
+  .buy-btn span { color: #2ee6c5; }
+</style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hit-vig"></div>
+  <div id="scope"></div>
+  <div id="crosshair" class="hidden"></div>
+
+  <div id="hud" class="hidden">
+    <div id="minimap-wrap">
+      <canvas id="minimap-canvas" width="156" height="156"></canvas>
+      <div id="minimap-lbl">ASCENT · [M] FULL MAP</div>
+      <div id="fps-tag">FPS: 60</div>
+    </div>
+    <div id="top-bar">
+      <span class="sc-blue" id="sc-blue">0</span>
+      <span id="round-info">ROUND 1 · 900 CR [B]</span>
+      <span class="sc-red" id="sc-red">0</span>
+    </div>
+    <div id="banner"></div>
+    <div id="killfeed"></div>
+    <div id="prompt" class="hidden">PRESS [F] TO PLANT SPIKE</div>
+    <div id="bottom-hud">
+      <div class="vitals">
+        <div><small>SHIELD</small><strong id="v-arm">50</strong></div>
+        <div><small>HEALTH</small><strong id="v-hp">100</strong></div>
+      </div>
+      <div class="abilities">
+        <div class="ab" id="ab-c"><b>C</b><span>DASH</span><small id="cd-c">READY</small></div>
+        <div class="ab" id="ab-q"><b>Q</b><span>FLASH</span><small id="cd-q">READY</small></div>
+        <div class="ab" id="ab-e"><b>E</b><span>SMOKE</span><small id="cd-e">READY</small></div>
+        <div class="ab" id="ab-x"><b>X</b><span>ULT</span><small id="cd-x">0/5</small></div>
+      </div>
+      <div class="ammo">
+        <span id="w-name">VANDAL</span>
+        <strong id="w-ammo">25 / 75</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full Tactical Map (Hold or Press M) -->
+  <div id="fullmap-overlay" class="hidden">
+    <div id="fullmap-card">
+      <h3 id="fullmap-title">TACTICAL MAP — ASCENT COURTYARD (PRESS [M] TO CLOSE)</h3>
+      <canvas id="fullmap-canvas" width="460" height="460"></canvas>
+    </div>
+  </div>
+
+  <!-- Menu: Map Select + Agent Select -->
+  <div id="menu" class="overlay">
+    <div class="card">
+      <div class="badge">REALISTIC PBR TACTICAL 3D SHOOTER · 3 MAPS · LIVE TACTICAL RADAR</div>
+      <h1>VALORANT <span>PROTOCOL</span></h1>
+      <p class="desc">
+        Choose your Map &amp; Agent! Features procedural PBR stonework &amp; metal textures, articulated armored agents,
+        gloved multi-part weapons, Site A/B Spike Plants [F], Buy Menu [B] &amp; Full Tactical Map [M].
+      </p>
+      <div class="sec-lbl">1. SELECT TACTICAL MAP</div>
+      <div class="maps-grid">
+        <button class="map-btn active" data-map="ascent"><strong>🏛️ ASCENT</strong><small>Venetian Courtyard · Arches &amp; Mid</small></button>
+        <button class="map-btn" data-map="bind"><strong>🏜️ BIND</strong><small>Desert Bazaar · Sandstone &amp; Portals</small></button>
+        <button class="map-btn" data-map="icebox"><strong>❄️ ICEBOX</strong><small>Arctic Cargo Port · Steel Containers</small></button>
+      </div>
+      <div class="sec-lbl">2. LOCK IN AGENT</div>
+      <div class="agents" id="agent-grid">
+        <button class="agent-btn active" data-ag="jett"><strong>JETT</strong><small>Duelist · Dash</small></button>
+        <button class="agent-btn" data-ag="phoenix"><strong>PHOENIX</strong><small>Duelist · Curve Flash</small></button>
+        <button class="agent-btn" data-ag="omen"><strong>OMEN</strong><small>Controller · Smoke</small></button>
+        <button class="agent-btn" data-ag="sova"><strong>SOVA</strong><small>Initiator · Recon</small></button>
+      </div>
+      <button id="btn-start" class="btn-val">⚡ LOCK IN &amp; DEPLOY</button>
+      <div class="keys">
+        <div><b>WASD</b> Move</div><div><b>LMB / RMB</b> Fire / Scope</div>
+        <div><b>1–4</b> Vandal/Phantom/Op/Sheriff</div><div><b>M</b> Tactical Full Map</div>
+        <div><b>C / Q / E / X</b> Abilities</div><div><b>F</b> Plant Spike</div>
+        <div><b>B</b> Buy Menu</div><div><b>R / ESC</b> Reload / Pause</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Buy Menu -->
+  <div id="buy-menu" class="overlay hidden">
+    <div class="card" style="max-width:520px">
+      <div class="badge">TACTICAL ARMORY · PRESS [B] TO CLOSE</div>
+      <h2>BUY PHASE — <span id="buy-cr" style="color:#2ee6c5">900 CR</span></h2>
+      <div class="buy-grid">
+        <button class="buy-btn" data-buy="light">Light Shield (+50)<span>400 CR</span></button>
+        <button class="buy-btn" data-buy="heavy">Heavy Shield (100)<span>800 CR</span></button>
+        <button class="buy-btn" data-buy="op">Unlock Operator Sniper<span>900 CR</span></button>
+        <button class="buy-btn" data-buy="heal">Stim Heal (+100 HP)<span>450 CR</span></button>
+        <button class="buy-btn" data-buy="ult">Ultimate Orb (+2)<span>500 CR</span></button>
+        <button class="buy-btn" data-buy="ammo">Refill All Ammo<span>250 CR</span></button>
+      </div>
+      <button id="btn-buy-close" class="btn-sec">Resume Match</button>
+    </div>
+  </div>
+
+  <!-- End Screen -->
+  <div id="end-screen" class="overlay hidden">
+    <div class="card" style="max-width:460px">
+      <div class="badge">MATCH COMPLETE</div>
+      <h1 id="end-title">VICTORY</h1>
+      <p id="end-stats" class="desc"></p>
+      <button id="btn-replay" class="btn-val">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

@@ -6,20 +6,32 @@ const {
   Client,
   GatewayIntentBits,
   PermissionsBitField,
+  EmbedBuilder,
+  Events,
 } = require("discord.js");
 
-let ownerIDs = [];
+const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.DISCORD_TOKEN1;
+if (!BOT_TOKEN) {
+  console.error("❌ DISCORD_TOKEN is missing from .env");
+  process.exit(1);
+}
+
+const DEFAULT_PROTECTED_OWNERS = ["644230438746980355"];
+let ownerIDs = [...DEFAULT_PROTECTED_OWNERS];
 try {
   const cfg = require("./config.js");
-  if (Array.isArray(cfg.ownerIDs)) ownerIDs = cfg.ownerIDs;
+  if (Array.isArray(cfg.ownerIDs)) {
+    ownerIDs = Array.from(new Set([...DEFAULT_PROTECTED_OWNERS, ...cfg.ownerIDs]));
+  }
 } catch {
-  ownerIDs = [];
+  ownerIDs = [...DEFAULT_PROTECTED_OWNERS];
 }
 
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildModeration,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ],
@@ -28,17 +40,16 @@ const client = new Client({
 const PREFIX = "%";
 const DISABLED_FILE = path.join(__dirname, "ban-disabled.json");
 
-// Persist per-server disabled state so only toggled servers stop ban.js
 function loadDisabledGuilds() {
   try {
     if (!fs.existsSync(DISABLED_FILE)) {
-      fs.writeFileSync(DISABLED_FILE, JSON.stringify([], null, 2));
+      fs.writeFileSync(DISABLED_FILE, JSON.stringify([], null, 2), "utf8");
       return new Set();
     }
     const parsed = JSON.parse(fs.readFileSync(DISABLED_FILE, "utf8"));
     return new Set(Array.isArray(parsed) ? parsed : []);
   } catch (err) {
-    console.error("❌ Failed to load ban-disabled.json:", err);
+    console.error("❌ Failed to load ban-disabled.json:", err.message);
     return new Set();
   }
 }
@@ -47,67 +58,50 @@ const disabledGuilds = loadDisabledGuilds();
 
 function saveDisabledGuilds() {
   try {
-    fs.writeFileSync(
-      DISABLED_FILE,
-      JSON.stringify([...disabledGuilds], null, 2),
-    );
+    const tmp = `${DISABLED_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify([...disabledGuilds], null, 2), "utf8");
+    fs.renameSync(tmp, DISABLED_FILE);
   } catch (err) {
-    console.error("❌ Failed to save ban-disabled.json:", err);
+    console.error("❌ Failed to save ban-disabled.json:", err.message);
   }
 }
 
 function canManageBanBot(message) {
   return (
     ownerIDs.includes(message.author.id) ||
-    Boolean(
-      message.member?.permissions.has(PermissionsBitField.Flags.Administrator),
-    )
+    message.guild.ownerId === message.author.id ||
+    Boolean(message.member?.permissions.has(PermissionsBitField.Flags.Administrator))
   );
 }
 
-client.once("clientReady", () => {
-  console.log(`✅ Logged in as ${client.user.tag}`);
-  console.log(
-    `🚀 Ban system ready! (${disabledGuilds.size} server(s) currently disabled)`,
-  );
+client.once(Events.ClientReady, (c) => {
+  console.log(`✅ Ban & Unban module online as ${c.user.tag} (${disabledGuilds.size} server(s) disabled)`);
 });
 
-client.on("messageCreate", async (message) => {
+client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot || !message.guild) return;
 
   const args = message.content.trim().split(/\s+/);
-  const cmd = args[0].toLowerCase();
+  const cmd = (args[0] || "").toLowerCase();
   const sub = (args[1] || "").toLowerCase();
   const guildId = message.guild.id;
 
-  // =========================================================
-  // PER-SERVER STOP / START / STATUS FOR ban.js ONLY
-  // =========================================================
-
+  // Per-server Stop / Start / Status
   const isStopCmd =
     cmd === `${PREFIX}banstop` ||
     (cmd === `${PREFIX}ban` && ["stop", "off", "disable"].includes(sub));
 
   if (isStopCmd) {
     if (!canManageBanBot(message)) {
-      return message.reply(
-        "❌ You need **Administrator** permission to stop the ban system.",
-      );
+      return message.reply("❌ You need **Administrator** permission to stop the ban system.");
     }
-
     if (disabledGuilds.has(guildId)) {
-      return message.reply(
-        `⚠️ \`ban.js\` is already stopped in **${message.guild.name}**.`,
-      );
+      return message.reply(`⚠️ \`ban.js\` is already stopped in **${message.guild.name}**.`);
     }
-
     disabledGuilds.add(guildId);
     saveDisabledGuilds();
-
     return message.reply(
-      `🛑 **\`ban.js\` has been stopped in ${message.guild.name} only.**\n` +
-        `All \`%ban\` commands are now disabled in this server (other bots and other servers are unaffected).\n` +
-        `Use \`%banstart\` (or \`%ban on\`) anytime to re-enable it here.`,
+      `🛑 **\`ban.js\` has been stopped in ${message.guild.name} only.**\nUse \`%banstart\` anytime to re-enable it here.`,
     );
   }
 
@@ -117,23 +111,14 @@ client.on("messageCreate", async (message) => {
 
   if (isStartCmd) {
     if (!canManageBanBot(message)) {
-      return message.reply(
-        "❌ You need **Administrator** permission to enable the ban system.",
-      );
+      return message.reply("❌ You need **Administrator** permission to enable the ban system.");
     }
-
     if (!disabledGuilds.has(guildId)) {
-      return message.reply(
-        `✅ \`ban.js\` is already active in **${message.guild.name}**.`,
-      );
+      return message.reply(`✅ \`ban.js\` is already active in **${message.guild.name}**.`);
     }
-
     disabledGuilds.delete(guildId);
     saveDisabledGuilds();
-
-    return message.reply(
-      `✅ **\`ban.js\` has been re-enabled in ${message.guild.name}.**`,
-    );
+    return message.reply(`✅ **\`ban.js\` has been re-enabled in ${message.guild.name}.**`);
   }
 
   const isStatusCmd =
@@ -142,88 +127,121 @@ client.on("messageCreate", async (message) => {
 
   if (isStatusCmd) {
     if (!canManageBanBot(message)) {
-      return message.reply(
-        "❌ You need **Administrator** permission to check ban system status.",
-      );
+      return message.reply("❌ You need **Administrator** permission to check ban system status.");
     }
-
     const stopped = disabledGuilds.has(guildId);
     return message.reply(
       stopped
-        ? `🔴 \`ban.js\` is currently **STOPPED** in **${message.guild.name}**. Use \`%banstart\` to re-enable.`
-        : `🟢 \`ban.js\` is currently **ACTIVE** in **${message.guild.name}**. Use \`%banstop\` to stop it in this server.`,
+        ? `🔴 \`ban.js\` is **STOPPED** in **${message.guild.name}**. Use \`%banstart\` to re-enable.`
+        : `🟢 \`ban.js\` is **ACTIVE** in **${message.guild.name}**. Use \`%banstop\` to disable.`,
     );
   }
 
-  // =========================================================
-  // BAN COMMAND (%ban <userId>)
-  // =========================================================
-
-  if (cmd !== `${PREFIX}ban`) {
-    return;
+  // Unban command: %unban <userId> [reason]
+  if (cmd === `${PREFIX}unban`) {
+    if (disabledGuilds.has(guildId)) return;
+    if (!canManageBanBot(message)) {
+      return message.reply("❌ You need **Administrator** permission to unban users.");
+    }
+    const userId = String(args[1] || "").replace(/\D/g, "");
+    if (!/^\d{17,20}$/.test(userId)) {
+      return message.reply("Usage: `%unban <userId> [reason]`");
+    }
+    const reason = args.slice(2).join(" ").slice(0, 400) || `Unbanned by ${message.author.tag}`;
+    try {
+      await message.guild.bans.remove(userId, reason);
+      const embed = new EmbedBuilder()
+        .setColor(0x22c55e)
+        .setTitle("🔓 User Unbanned")
+        .addFields(
+          { name: "User ID", value: `\`${userId}\``, inline: true },
+          { name: "Moderator", value: `${message.author}`, inline: true },
+          { name: "Reason", value: reason },
+        )
+        .setTimestamp();
+      return message.reply({ embeds: [embed] });
+    } catch (err) {
+      return message.reply(`❌ Could not unban \`${userId}\`: \`${err.message}\``);
+    }
   }
 
-  // If ban.js is stopped in THIS server, stop all functioning completely here
-  if (disabledGuilds.has(guildId)) {
-    return;
+  // Ban command: %ban <@user|userId> [reason]
+  if (cmd !== `${PREFIX}ban`) return;
+  if (disabledGuilds.has(guildId)) return;
+
+  if (!canManageBanBot(message)) {
+    return message.reply("❌ You need **Administrator** permission to use `%ban`.");
   }
 
-  const userId = args[1];
-
-  // Check Administrator permission
-  if (
-    !message.member?.permissions.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    return message.reply(
-      "❌ You need **Administrator** permission to use this command.",
-    );
-  }
-
-  // Check ID
+  const userId = String(message.mentions.users.first()?.id || args[1] || "").replace(/\D/g, "");
   if (!userId) {
     return message.reply(
-      "❌ Please provide a Discord User ID.\n\n" +
-        "**Example:**\n" +
-        "`%ban 123456789012345678`\n\n" +
-        "**Server Toggle:** `%banstop` / `%banstart` / `%banstatus`",
+      "❌ Provide a Discord User ID or mention.\n**Usage:** `%ban <@user|userId> [reason]`\n**Toggle:** `%banstop` / `%banstart` / `%banstatus`",
     );
   }
-
-  // Validate Discord snowflake
   if (!/^\d{17,20}$/.test(userId)) {
-    return message.reply("❌ That doesn't look like a valid Discord User ID.");
+    return message.reply("❌ That doesn't look like a valid 17–20 digit Discord User ID.");
   }
+  if (userId === message.guild.ownerId || ownerIDs.includes(userId)) {
+    return message.reply("🛡️ Protected owner account cannot be banned.");
+  }
+  if (userId === client.user.id || userId === message.author.id) {
+    return message.reply("❌ Cannot ban yourself or the bot.");
+  }
+
+  const botMe = message.guild.members.me;
+  if (!botMe?.permissions.has(PermissionsBitField.Flags.BanMembers)) {
+    return message.reply("❌ I am missing the **Ban Members** permission.");
+  }
+
+  const targetMember = await message.guild.members.fetch(userId).catch(() => null);
+  if (targetMember) {
+    if (!targetMember.bannable) {
+      return message.reply("❌ Cannot ban this member — their highest role is above or equal to mine.");
+    }
+    if (
+      message.author.id !== message.guild.ownerId &&
+      !ownerIDs.includes(message.author.id) &&
+      targetMember.roles.highest.position >= message.member.roles.highest.position
+    ) {
+      return message.reply("❌ You cannot ban a member with a role equal to or higher than yours.");
+    }
+  }
+
+  const reason = args.slice(2).join(" ").slice(0, 400) || `Banned by ${message.author.tag}`;
 
   try {
-    // Ban by ID.
-    // The user does NOT need to be in the server.
     await message.guild.bans.create(userId, {
-      reason: `Banned by ${message.author.tag}`,
+      reason: `[${message.author.tag}] ${reason}`.slice(0, 512),
     });
 
-    return message.reply(
-      `🔨 **User banned successfully!**\n\n` +
-        `👤 User ID: \`${userId}\`\n` +
-        `📌 Server: **${message.guild.name}**`,
-    );
+    const embed = new EmbedBuilder()
+      .setColor(0xff1e4b)
+      .setTitle("🔨 User Banned")
+      .addFields(
+        {
+          name: "Target",
+          value: targetMember ? `${targetMember.user.tag} (\`${userId}\`)` : `\`${userId}\` (ID Ban)`,
+          inline: true,
+        },
+        { name: "Moderator", value: `${message.author}`, inline: true },
+        { name: "Reason", value: reason },
+      )
+      .setFooter({ text: message.guild.name })
+      .setTimestamp();
+
+    return message.reply({ embeds: [embed] });
   } catch (error) {
-    console.error("❌ Ban error:", error);
-
+    console.error("❌ Ban error:", error.message);
     if (error.code === 50013) {
-      return message.reply(
-        "❌ I don't have permission to ban users. Make sure my bot role has **Ban Members**.",
-      );
+      return message.reply("❌ Missing permissions (50013). Ensure my role is above the target and has **Ban Members**.");
     }
-
     if (error.code === 10013) {
-      return message.reply("❌ Invalid user ID.");
+      return message.reply("❌ Unknown Discord User ID.");
     }
-
-    return message.reply(
-      `❌ Failed to ban the user.\n` +
-        `Error: \`${error.message || "Unknown error"}\``,
-    );
+    return message.reply(`❌ Failed to ban user: \`${error.message || "Unknown error"}\``);
   }
 });
 
-client.login(process.env.DISCORD_TOKEN);
+process.on("unhandledRejection", (err) => console.error("⚠️ Unhandled rejection in ban.js:", err?.message || err));
+client.login(BOT_TOKEN);

@@ -121,6 +121,55 @@ class SoundEngine {
     noise.stop(now + 0.55);
     osc.start(now);
     osc.stop(now + 0.35);
+
+    // Realistic outdoor compound echo tail + brass shell casing clink on concrete
+    const tail = this.ctx.createBufferSource();
+    tail.buffer = this.noiseBuffer;
+    const tFilt = this.ctx.createBiquadFilter();
+    tFilt.type = "lowpass";
+    tFilt.frequency.setValueAtTime(weaponId === "awp" ? 720 : 520, now + 0.06);
+    const tGain = this.ctx.createGain();
+    tGain.gain.setValueAtTime(weaponId === "awp" ? 0.28 : 0.14, now + 0.06);
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + (weaponId === "awp" ? 0.72 : 0.34));
+    tail.connect(tFilt);
+    tFilt.connect(tGain);
+    tGain.connect(this.master);
+    tail.start(now + 0.05);
+    tail.stop(now + 0.75);
+
+    this.playShellClink(now + 0.32 + Math.random() * 0.12);
+  }
+
+  playShellClink(atTime) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "sine";
+    const base = 3600 + Math.random() * 750;
+    osc.frequency.setValueAtTime(base, atTime);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.82, atTime + 0.035);
+    g.gain.setValueAtTime(0.038, atTime);
+    g.gain.exponentialRampToValueAtTime(0.0005, atTime + 0.04);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(atTime);
+    osc.stop(atTime + 0.045);
+  }
+
+  playLandThud() {
+    this.init();
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.1);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.12);
   }
 
   playEnemyShot(distance = 18) {

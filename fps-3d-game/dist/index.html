@@ -3,18 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SHADOW PROTOCOL — Realistic 3D Tactical FPS</title>
-    <script type="module" crossorigin src="/assets/index-Bf8YYrhv.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-mFEjsBQF.css">
+    <title>SHADOW PROTOCOL: OMNIVERSE — 3D FPS · Valorant · Genshin · TDM · Minecraft</title>
+    <script type="module" crossorigin src="./assets/index-3pTd5b1K.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DCGbZs2A.css">
   </head>
   <body>
     <canvas id="game-canvas"></canvas>
+
+    <!-- Floating 3D-to-2D Damage & Elemental Reaction Numbers -->
+    <div id="damage-floaters"></div>
+
+    <!-- Simulated 6-Digit OTP Inbox Toast -->
+    <div id="otp-toast">
+      <div class="otp-toast-head">
+        <span>🔐 SECURITY OTP INBOX</span>
+        <span id="otp-toast-timer">120s</span>
+        <button type="button" id="otp-toast-close">✕</button>
+      </div>
+      <div id="otp-toast-msg" class="otp-toast-msg">Your verification code:</div>
+      <div class="otp-toast-row">
+        <code id="otp-toast-code">000000</code>
+        <button type="button" id="otp-toast-copy">Copy</button>
+      </div>
+    </div>
 
     <!-- Damage Vignette & Directional Hit Indicator -->
     <div id="damage-vignette"></div>
     <div id="damage-dir-ring"><div id="damage-dir-arc"></div></div>
 
-    <!-- Sniper Scope Overlay (AWP Right-Click ADS) -->
+    <!-- Sniper Scope Overlay -->
     <div id="sniper-scope">
       <div class="scope-lens">
         <div class="scope-line-h"></div>
@@ -41,28 +58,43 @@
 
     <!-- Active Tactical HUD -->
     <div id="hud" class="hidden">
-      <!-- Top Left: Radar Minimap -->
+      <!-- Top Left: Radar Minimap & Match Info -->
       <div class="hud-top-left">
         <div class="radar-frame">
           <canvas id="radar-canvas" width="164" height="164"></canvas>
-          <span class="radar-label">TAC-RADAR</span>
+          <span class="radar-label">TAC-RADAR · [M]</span>
         </div>
         <div class="wave-box">
           <div class="wave-title" id="hud-wave">WAVE 1</div>
           <div class="wave-sub" id="hud-enemies">HOSTILES: 0</div>
           <div class="wave-score" id="hud-score">SCORE: 0</div>
           <div class="wave-fps" id="hud-fps">FPS: 60</div>
+          <div class="wave-hw" id="hud-hw-stat">AUTO DRS · 100%</div>
         </div>
       </div>
 
-      <!-- Top Center: Wave / Streak Announcement Banner -->
+      <!-- Multiplayer Live Chat Overlay (Press T in Multiplayer) -->
+      <div id="mp-chat-wrap" class="hidden">
+        <div id="mp-chat-log"></div>
+        <input type="text" id="mp-chat-input" class="hidden" placeholder="Type message & press Enter..." maxlength="160" />
+      </div>
+
+      <!-- Top Center: Mode Scoreboard Strip & Announcements -->
+      <div id="hud-mode-strip" class="hidden"></div>
       <div id="center-banner"></div>
+      <div id="hud-action-prompt" class="hidden"></div>
 
       <!-- Top Right: Killfeed -->
       <div id="killfeed"></div>
 
-      <!-- Bottom Left: Health, Armor & Stamina -->
+      <!-- Bottom Left: Health, Armor, Stamina & Abilities -->
       <div class="hud-bottom-left">
+        <div id="hud-ability-bar" class="hidden">
+          <div class="ab-slot" id="ab-q"><b>Q</b><span id="ab-q-name">FLASH</span><small id="ab-q-cd">READY</small></div>
+          <div class="ab-slot" id="ab-e"><b>E</b><span id="ab-e-name">SMOKE</span><small id="ab-e-cd">READY</small></div>
+          <div class="ab-slot ult" id="ab-x"><b>X</b><span id="ab-x-name">ULT</span><small id="ab-x-cd">0/5</small></div>
+        </div>
+
         <div class="vital-row">
           <span class="vital-icon hp">✚</span>
           <span class="vital-num" id="hud-hp-num">100</span>
@@ -85,13 +117,25 @@
         </div>
       </div>
 
-      <!-- Bottom Center: Weapon Hotbar -->
-      <div class="weapon-hotbar" id="weapon-hotbar">
-        <div class="slot active" data-slot="0"><b>1</b><span>M4A1-S</span></div>
-        <div class="slot" data-slot="1"><b>2</b><span>M870</span></div>
-        <div class="slot" data-slot="2"><b>3</b><span>AWP</span></div>
-        <div class="slot" data-slot="3"><b>4</b><span>GLOCK-19</span></div>
-        <div class="slot nade"><b>G</b><span id="hud-nades">FRAG ×3</span></div>
+      <!-- Bottom Center: Weapon Hotbar + Minecraft Voxel Hotbar -->
+      <div class="hud-center-stack">
+        <div id="voxel-hotbar" class="hidden">
+          <div class="vslot active" data-vslot="0"><b>5</b><span>🟩 Grass</span><small id="vqty-grass">32</small></div>
+          <div class="vslot" data-vslot="1"><b>6</b><span>🪨 Stone</span><small id="vqty-stone">48</small></div>
+          <div class="vslot" data-vslot="2"><b>7</b><span>🪵 Wood</span><small id="vqty-wood">40</small></div>
+          <div class="vslot" data-vslot="3"><b>8</b><span>🧱 Brick</span><small id="vqty-brick">32</small></div>
+          <div class="vslot" data-vslot="4"><b>9</b><span>🧨 TNT</span><small id="vqty-tnt">12</small></div>
+          <div class="vslot" data-vslot="5"><b>0</b><span>💡 Glow</span><small id="vqty-glow">16</small></div>
+          <div class="vslot fly" id="vslot-fly"><b>V</b><span>FLY: OFF</span></div>
+        </div>
+
+        <div class="weapon-hotbar" id="weapon-hotbar">
+          <div class="slot active" data-slot="0"><b>1</b><span>M4A1-S</span></div>
+          <div class="slot" data-slot="1"><b>2</b><span>M870</span></div>
+          <div class="slot" data-slot="2"><b>3</b><span>AWP</span></div>
+          <div class="slot" data-slot="3"><b>4</b><span>GLOCK-19</span></div>
+          <div class="slot nade"><b>G</b><span id="hud-nades">FRAG ×3</span></div>
+        </div>
       </div>
 
       <!-- Bottom Right: Ammo & Reload Progress -->
@@ -106,61 +150,286 @@
           <span id="reload-text">RELOADING...</span>
           <div class="reload-track"><div id="reload-fill"></div></div>
         </div>
-        <div class="controls-hint">LMB Fire · RMB Aim · R Reload · G Frag · Shift Sprint · C Crouch · ESC Pause</div>
+        <div class="controls-hint" id="hud-controls-hint">
+          LMB Fire · RMB Aim · R Reload · G Frag · M Full Map · TAB Board · ESC Pause
+        </div>
       </div>
     </div>
 
-    <!-- Main Menu / Mission Briefing Overlay -->
-    <div id="menu-overlay" class="overlay visible">
-      <div class="menu-card">
-        <div class="menu-badge">TACTICAL 3D COMBAT ENGINE · WEBGL PBR</div>
-        <h1>SHADOW <span>PROTOCOL</span></h1>
+    <!-- Full Tactical Map Overlay (Press M in-game) -->
+    <div id="fullmap-overlay" class="hidden">
+      <div class="fullmap-card">
+        <div class="fullmap-head">
+          <h3 id="fullmap-title">🗺️ TACTICAL COMPOUND MAP</h3>
+          <span>PRESS [M] TO CLOSE</span>
+        </div>
+        <canvas id="fullmap-canvas" width="440" height="440"></canvas>
+        <div class="fullmap-legend">
+          <span><i style="background:#38bdf8"></i>You / Allies</span>
+          <span><i style="background:#ff4d6d"></i>Hostiles</span>
+          <span><i style="background:#fb923c"></i>Explosive Barrels</span>
+          <span><i style="background:#facc15"></i>Sites A/B / Humans</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live TAB Scoreboard -->
+    <div id="tab-scoreboard" class="hidden">
+      <div class="tab-sb-card">
+        <div class="tab-sb-head">
+          <h3 id="tab-sb-title">MATCH SCOREBOARD</h3>
+          <span id="tab-sb-sub">Hold TAB</span>
+        </div>
+        <div id="tab-sb-rows"></div>
+      </div>
+    </div>
+
+    <!-- Valorant Buy Menu Overlay (Press B in Valorant Mode) -->
+    <div id="val-buy-overlay" class="overlay">
+      <div class="menu-card compact">
+        <div class="menu-badge">VALORANT TACTICAL ARMORY · PRESS [B] TO CLOSE</div>
+        <h2>BUY MENU — <span id="val-buy-credits" style="color:#4ade80">900 CR</span></h2>
+        <div class="buy-grid">
+          <button type="button" class="buy-item" data-buy="armor_light">
+            <strong>🛡️ Light Shield (+50 Armor)</strong><span>400 CR</span>
+          </button>
+          <button type="button" class="buy-item" data-buy="armor_heavy">
+            <strong>🛡️ Heavy Shield (Full 100 Armor)</strong><span>700 CR</span>
+          </button>
+          <button type="button" class="buy-item" data-buy="med_full">
+            <strong>✚ Tactical Stim (Full HP)</strong><span>500 CR</span>
+          </button>
+          <button type="button" class="buy-item" data-buy="ammo_full">
+            <strong>🔫 Full Ammo + Frag Pack</strong><span>350 CR</span>
+          </button>
+          <button type="button" class="buy-item" data-buy="ult_orb">
+            <strong>⚡ Ultimate Orb (+2 Ult Pts)</strong><span>600 CR</span>
+          </button>
+        </div>
+        <button type="button" id="btn-close-buy" class="btn-secondary">Resume Combat</button>
+      </div>
+    </div>
+
+    <!-- ==================== AUTH OVERLAY (LOGIN / SIGN UP / OTP RESET) ==================== -->
+    <div id="auth-overlay" class="overlay visible">
+      <div class="menu-card auth-card">
+        <div class="menu-badge">☁️ BATTAMIZDILL CLOUD ACCOUNT · ONLINE LOGIN REQUIRED</div>
+        <h1>SHADOW <span>OMNIVERSE</span></h1>
         <p class="menu-desc">
-          Deploy into an active hostile compound. Eliminate waves of armored troops, breachers,
-          marksmen, and juggernauts using 4 realistic weapons, tactical ADS sights, frag grenades,
-          and destructible cover.
+          Connect online to your <strong>battamizdill.com</strong> cloud account to sync your
+          <strong>Account Level, Competitive Rank, Battle Pass (Tier 1–30)</strong>, Weapon Skins,
+          Primogems &amp; Match History across Web and Windows PC!
         </p>
 
-        <div class="difficulty-row" id="difficulty-row">
-          <button type="button" class="diff-btn" data-diff="recruit">Recruit</button>
-          <button type="button" class="diff-btn active" data-diff="veteran">Veteran</button>
-          <button type="button" class="diff-btn" data-diff="specops">Spec-Ops</button>
+        <div id="cloud-net-status" class="auth-msg ok" style="display:block;margin-bottom:10px">
+          🔄 Connecting to battamizdill.com cloud backend...
         </div>
 
-        <div class="quality-row">
-          <span class="quality-label">GRAPHICS:</span>
-          <button type="button" class="qual-btn" data-qual="low">Low (Max FPS)</button>
-          <button type="button" class="qual-btn active" data-qual="medium">Medium</button>
-          <button type="button" class="qual-btn" data-qual="high">High</button>
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab-btn active" data-authtab="login">🔐 Login</button>
+          <button type="button" class="auth-tab-btn" data-authtab="signup">✨ Sign Up (OTP)</button>
+          <button type="button" class="auth-tab-btn" data-authtab="reset">🔑 Forgot Password</button>
         </div>
 
-        <div class="settings-grid">
-          <label>
-            Mouse Sensitivity: <strong id="sens-val">1.0</strong>
-            <input type="range" id="sens-slider" min="0.3" max="2.5" step="0.1" value="1.0" />
-          </label>
-          <label>
-            Master Volume: <strong id="vol-val">75%</strong>
-            <input type="range" id="vol-slider" min="0" max="100" step="5" value="75" />
-          </label>
+        <div id="auth-msg" class="auth-msg" style="display:none"></div>
+
+        <!-- Login Pane -->
+        <div id="auth-pane-login" class="auth-pane active">
+          <input type="text" id="login-id" placeholder="Username or Email" autocomplete="username" />
+          <input type="password" id="login-pass" placeholder="Password" autocomplete="current-password" />
+          <button type="button" id="btn-auth-login" class="btn-primary">⚡ LOGIN TO COMMAND HUB</button>
         </div>
 
-        <button type="button" id="btn-deploy" class="btn-primary">
-          ⚡ DEPLOY INTO COMBAT
-        </button>
-
-        <div class="keybinds-grid">
-          <div><b>WASD</b> Move</div>
-          <div><b>MOUSE</b> Look / Aim</div>
-          <div><b>LMB / RMB</b> Fire / ADS Scope</div>
-          <div><b>1 – 4 / Scroll</b> Switch Weapons</div>
-          <div><b>R</b> Reload</div>
-          <div><b>G</b> Throw Frag Grenade</div>
-          <div><b>SHIFT / SPACE</b> Sprint / Jump</div>
-          <div><b>C / CTRL</b> Tactical Crouch</div>
+        <!-- Sign Up Pane with 6-Digit OTP -->
+        <div id="auth-pane-signup" class="auth-pane">
+          <input type="text" id="signup-user" placeholder="Callsign / Username (3–20 chars)" />
+          <div class="otp-input-row">
+            <input type="email" id="signup-email" placeholder="Email Address" />
+            <button type="button" id="btn-signup-otp" class="btn-otp">Send 6-Digit OTP</button>
+          </div>
+          <input type="text" id="signup-otp" placeholder="Enter 6-Digit OTP Code" maxlength="6" />
+          <input type="password" id="signup-pass" placeholder="Create Password (min 6 chars)" />
+          <button type="button" id="btn-auth-signup" class="btn-primary">✨ VERIFY OTP &amp; CREATE ACCOUNT</button>
         </div>
 
-        <div class="best-record" id="menu-best-record"></div>
+        <!-- Forgot Password Pane with 6-Digit OTP -->
+        <div id="auth-pane-reset" class="auth-pane">
+          <div class="otp-input-row">
+            <input type="text" id="reset-id" placeholder="Registered Email or Username" />
+            <button type="button" id="btn-reset-otp" class="btn-otp">Send Reset OTP</button>
+          </div>
+          <input type="text" id="reset-otp" placeholder="Enter 6-Digit OTP Code" maxlength="6" />
+          <input type="password" id="reset-newpass" placeholder="New Password (min 6 chars)" />
+          <button type="button" id="btn-auth-reset" class="btn-primary">🔑 VERIFY OTP &amp; RESET PASSWORD</button>
+        </div>
+
+        <details style="margin-top:12px;font-size:11.5px;color:#94a3b8;text-align:left">
+          <summary style="cursor:pointer;text-align:center">⚙️ Cloud Backend Server Settings (Retry Connection)</summary>
+          <div class="otp-input-row" style="margin-top:8px">
+            <input type="text" id="cloud-api-input" placeholder="https://battamizdill.com" />
+            <button type="button" id="btn-cloud-retry" class="btn-otp">Retry Online</button>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- ==================== OMNIVERSE COMMAND HUB (MAIN MENU) ==================== -->
+    <div id="menu-overlay" class="overlay">
+      <div class="menu-card hub-card">
+        <!-- Top Account & Currency Strip -->
+        <div class="hub-top-bar">
+          <div class="hub-user-pill">
+            <strong id="hub-user-name">⚡ Operator</strong>
+            <span id="hub-user-rank">🪨 IRON · LVL 1</span>
+          </div>
+          <div class="hub-currencies">
+            <span class="curr-pill" id="hub-bp" style="border-color:#a855f7;color:#d8b4fe">🎟️ BP T1/30</span>
+            <span class="curr-pill cr" id="hub-credits">600 CR</span>
+            <span class="curr-pill primo" id="hub-primos">480 ✨</span>
+            <button type="button" id="btn-hub-logout" class="btn-mini">Switch Account</button>
+          </div>
+        </div>
+
+        <!-- Hub Section Tabs -->
+        <div class="hub-tabs">
+          <button type="button" class="hub-tab active" data-hubtab="play">🎮 Play Modes (6)</button>
+          <button type="button" class="hub-tab" data-hubtab="armory">🎨 Armory &amp; Crosshair</button>
+          <button type="button" class="hub-tab" data-hubtab="wish">✨ Genshin Wish</button>
+          <button type="button" class="hub-tab" data-hubtab="missions">📋 Missions</button>
+          <button type="button" class="hub-tab" data-hubtab="leaderboard">🏆 Leaderboard</button>
+          <button type="button" class="hub-tab" data-hubtab="profile">👤 Profile &amp; OTP</button>
+        </div>
+
+        <!-- TAB 1: PLAY MODES -->
+        <div id="hub-panel-play" class="hub-panel active">
+          <!-- Single Player vs Multiplayer Mode Bar -->
+          <div class="play-type-bar">
+            <div class="play-type-toggle">
+              <button type="button" class="ptype-btn active" data-ptype="single">🎯 Single Player</button>
+              <button type="button" class="ptype-btn" data-ptype="multi">🌐 Multiplayer (LAN / Online)</button>
+            </div>
+            <div id="hw-detect-pill" class="hw-detect-pill">⚡ Detecting GPU / CPU / RAM...</div>
+          </div>
+
+          <!-- Multiplayer Lobby Controls (Visible when Multiplayer selected) -->
+          <div id="mp-lobby-box" class="mp-lobby-box hidden">
+            <div class="mp-row">
+              <input type="text" id="mp-server-url" placeholder="ws://127.0.0.1:4173/ws" />
+              <label class="mp-check"><input type="checkbox" id="mp-fill-bots" checked /> Fill w/ AI Bots</label>
+            </div>
+            <div class="mp-row">
+              <button type="button" id="btn-mp-create" class="btn-mp-create">➕ Create Room &amp; Deploy</button>
+              <input type="text" id="mp-room-code" placeholder="Enter Room Code (e.g. SHD492)" maxlength="8" style="max-width:210px;text-transform:uppercase" />
+              <button type="button" id="btn-mp-join" class="btn-mp-join">🔗 Join Room</button>
+            </div>
+            <div id="mp-status-msg" class="mp-status-msg">Run Launch-Shadow-Omniverse-Windows.bat or <code>npm run server</code> for LAN/Desktop Multiplayer.</div>
+          </div>
+
+          <div id="mode-cards-grid" class="mode-cards-grid"></div>
+          <div id="mode-specific-options" class="mode-specific-options"></div>
+
+          <div class="hub-quick-settings">
+            <div class="map-selector-row" id="map-selector-row">
+              <span class="quality-label">MAP:</span>
+              <button type="button" class="map-btn active" data-map="compound">🌆 Dusk Compound</button>
+              <button type="button" class="map-btn" data-map="desert">🏜️ Desert Outpost</button>
+              <button type="button" class="map-btn" data-map="arctic">❄️ Arctic Hangar</button>
+            </div>
+            <div class="difficulty-row" id="difficulty-row">
+              <button type="button" class="diff-btn" data-diff="recruit">Recruit</button>
+              <button type="button" class="diff-btn active" data-diff="veteran">Veteran</button>
+              <button type="button" class="diff-btn" data-diff="specops">Spec-Ops</button>
+            </div>
+            <div class="quality-row">
+              <span class="quality-label">PERF:</span>
+              <button type="button" class="qual-btn active" data-qual="auto">Auto (HW)</button>
+              <button type="button" class="qual-btn" data-qual="potato">Ultra-FPS</button>
+              <button type="button" class="qual-btn" data-qual="low">Low</button>
+              <button type="button" class="qual-btn" data-qual="medium">Med</button>
+              <button type="button" class="qual-btn" data-qual="high">High</button>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <label>
+              Mouse Sensitivity: <strong id="sens-val">1.0</strong>
+              <input type="range" id="sens-slider" min="0.3" max="2.5" step="0.1" value="1.0" />
+            </label>
+            <label>
+              Master Volume: <strong id="vol-val">75%</strong>
+              <input type="range" id="vol-slider" min="0" max="100" step="5" value="75" />
+            </label>
+          </div>
+
+          <button type="button" id="btn-deploy" class="btn-primary">
+            ⚡ DEPLOY INTO SELECTED MODE
+          </button>
+        </div>
+
+        <!-- TAB 2: ARMORY & CROSSHAIR STUDIO -->
+        <div id="hub-panel-armory" class="hub-panel">
+          <div class="sub-selector-title">🎨 WEAPON SKINS (Applied Live to All 3D Weapons)</div>
+          <div id="armory-skins-grid" class="skins-grid"></div>
+          <div class="crosshair-studio">
+            <div class="sub-selector-title">🎯 CROSSHAIR CUSTOMIZER</div>
+            <div class="ch-controls">
+              <label>Color: <input type="color" id="ch-color-picker" value="#00f0ff" /></label>
+              <label><input type="checkbox" id="ch-dot-toggle" checked /> Center Dot</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: GENSHIN WISH GACHA BANNER -->
+        <div id="hub-panel-wish" class="hub-panel">
+          <div class="wish-banner">
+            <div class="menu-badge">GENSHIN-STYLE EVENT WISH BANNER</div>
+            <h2>✨ CELESTIAL SOVEREIGN BANNER</h2>
+            <p>Spend <strong>160 Primogems</strong> to pull 5★ Mythic Weapon Skins, Titles, Credits &amp; Rank Boosts! Guaranteed 5★ every 10 pulls.</p>
+            <div id="wish-pity-text" class="wish-pity">5★ Pity: 0 / 10</div>
+            <button type="button" id="btn-wish-roll" class="btn-primary">✨ WISH ×1 (160 Primogems)</button>
+            <div id="wish-result-box" class="wish-result-box"></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: MISSIONS -->
+        <div id="hub-panel-missions" class="hub-panel">
+          <div class="sub-selector-title">📋 CAREER &amp; DAILY MISSIONS (Claim Credits &amp; Primogems)</div>
+          <div id="missions-list" class="missions-list"></div>
+        </div>
+
+        <!-- TAB 5: LEADERBOARD -->
+        <div id="hub-panel-leaderboard" class="hub-panel">
+          <div class="sub-selector-title">🏆 OMNIVERSE RANKED LEADERBOARD</div>
+          <div id="leaderboard-list" class="lb-list"></div>
+        </div>
+
+        <!-- TAB 6: PROFILE, HISTORY & CHANGE PASSWORD WITH OTP -->
+        <div id="hub-panel-profile" class="hub-panel">
+          <div id="prof-summary" class="prof-stats-grid"></div>
+
+          <div class="prof-two-col">
+            <div class="prof-box">
+              <div class="sub-selector-title">🔐 CHANGE PASSWORD (6-DIGIT OTP VERIFIED)</div>
+              <div id="chpass-msg" class="auth-msg" style="display:none"></div>
+              <input type="password" id="chpass-cur" placeholder="Current Password" />
+              <div class="otp-input-row">
+                <input type="text" id="chpass-otp" placeholder="6-Digit OTP" maxlength="6" />
+                <button type="button" id="btn-chpass-otp" class="btn-otp">Send OTP</button>
+              </div>
+              <input type="password" id="chpass-new" placeholder="New Password (min 6 chars)" />
+              <button type="button" id="btn-chpass-save" class="btn-secondary">Update Password</button>
+            </div>
+
+            <div class="prof-box">
+              <div class="sub-selector-title">📜 RECENT MATCH HISTORY &amp; SAVE BACKUP</div>
+              <div id="prof-history" class="hist-list"></div>
+              <div class="save-io-row">
+                <button type="button" id="btn-export-save" class="btn-mini">⬇ Export Save JSON</button>
+                <label class="btn-mini file-lbl">⬆ Import Save JSON<input type="file" id="input-import-save" accept=".json" hidden /></label>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -170,9 +439,11 @@
         <div class="menu-badge">MISSION PAUSED</div>
         <h2>PAUSED</h2>
         <div class="quality-row">
-          <span class="quality-label">GRAPHICS:</span>
-          <button type="button" class="qual-btn" data-qual="low">Low (Max FPS)</button>
-          <button type="button" class="qual-btn active" data-qual="medium">Medium</button>
+          <span class="quality-label">PERF:</span>
+          <button type="button" class="qual-btn active" data-qual="auto">Auto</button>
+          <button type="button" class="qual-btn" data-qual="potato">Ultra-FPS</button>
+          <button type="button" class="qual-btn" data-qual="low">Low</button>
+          <button type="button" class="qual-btn" data-qual="medium">Med</button>
           <button type="button" class="qual-btn" data-qual="high">High</button>
         </div>
         <div class="settings-grid">
@@ -188,24 +459,29 @@
         <div class="btn-row">
           <button type="button" id="btn-resume" class="btn-primary">▶ RESUME</button>
           <button type="button" id="btn-restart" class="btn-secondary">↻ RESTART</button>
+          <button type="button" id="btn-back-hub" class="btn-secondary">🏠 HUB</button>
         </div>
       </div>
     </div>
 
-    <!-- Game Over / After Action Report -->
+    <!-- Game Over / Match Summary After Action Report -->
     <div id="gameover-overlay" class="overlay">
       <div class="menu-card compact">
-        <div class="menu-badge danger">OPERATOR KIA · AFTER ACTION REPORT</div>
-        <h2 style="color: #ff3b5c">MISSION FAILED</h2>
+        <div class="menu-badge danger" id="aar-badge">AFTER ACTION REPORT</div>
+        <h2 id="aar-title" style="color: #ff3b5c">MATCH COMPLETE</h2>
+        <div id="aar-rewards" class="aar-rewards"></div>
         <div class="aar-grid">
           <div class="aar-stat"><span>FINAL SCORE</span><strong id="aar-score">0</strong></div>
-          <div class="aar-stat"><span>WAVE REACHED</span><strong id="aar-wave">1</strong></div>
+          <div class="aar-stat"><span>WAVE / ROUND</span><strong id="aar-wave">1</strong></div>
           <div class="aar-stat"><span>ELIMINATIONS</span><strong id="aar-kills">0</strong></div>
           <div class="aar-stat"><span>HEADSHOTS</span><strong id="aar-hs">0</strong></div>
           <div class="aar-stat"><span>ACCURACY</span><strong id="aar-acc">0%</strong></div>
-          <div class="aar-stat"><span>BEST SCORE</span><strong id="aar-best">0</strong></div>
+          <div class="aar-stat"><span>MODE BEST</span><strong id="aar-best">0</strong></div>
         </div>
-        <button type="button" id="btn-play-again" class="btn-primary">⚡ REDEPLOY</button>
+        <div class="btn-row">
+          <button type="button" id="btn-play-again" class="btn-primary">⚡ PLAY AGAIN</button>
+          <button type="button" id="btn-aar-hub" class="btn-secondary">🏠 COMMAND HUB</button>
+        </div>
       </div>
     </div>
 

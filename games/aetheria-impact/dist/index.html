@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AETHERIA IMPACT — Infinite Open-World 3D Elemental RPG &amp; Story</title>
+<style>
+  * { box-sizing: border-box; margin: 0; user-select: none; }
+  body { overflow: hidden; background: #0f1b2e; color: #f8fafc; font-family: "Segoe UI", system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hidden { display: none !important; }
+  .overlay { position: fixed; inset: 0; background: rgba(10, 18, 36, 0.88); display: flex; align-items: center; justify-content: center; z-index: 40; padding: 16px; }
+  .card { width: min(700px, 95vw); background: linear-gradient(150deg, #16223c, #1d1538); border: 2px solid #facc15; border-radius: 16px; padding: 24px 26px; text-align: center; box-shadow: 0 22px 64px rgba(0,0,0,0.65); }
+  .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(250,204,21,0.16); border: 1px solid #facc15; color: #fde047; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; margin-bottom: 10px; }
+  h1 { font-size: 36px; margin-bottom: 8px; }
+  h1 span { color: #facc15; }
+  .desc { color: #cbd5e1; font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
+  .seed-row { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 12.5px; }
+  .seed-row input { width: 160px; padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(250,204,21,0.45); background: #0b1326; color: #fde047; font-weight: 800; text-align: center; }
+  .party-preview { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .hero-chip { padding: 9px 8px; border-radius: 10px; background: rgba(8,14,28,0.8); border: 1px solid var(--col); }
+  .hero-chip strong { display: block; color: var(--col); font-size: 12.5px; }
+  .hero-chip small { font-size: 10.5px; color: #cbd5e1; }
+  .btn-gold { padding: 12px 26px; border: 0; border-radius: 999px; background: linear-gradient(135deg, #facc15, #f59e0b); color: #1c1404; font-weight: 900; font-size: 14.5px; cursor: pointer; }
+  .btn-sec { padding: 10px 16px; border: 1px solid #facc15; border-radius: 999px; background: rgba(250,204,21,0.12); color: #fde047; font-weight: 800; cursor: pointer; margin-left: 6px; font-size: 13px; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
+  #top-left { position: fixed; top: 12px; left: 14px; display: flex; flex-direction: column; gap: 8px; max-width: 340px; }
+  .top-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill { padding: 5px 11px; border-radius: 999px; background: rgba(12,20,38,0.86); border: 1px solid rgba(250,204,21,0.38); font-size: 11.5px; font-weight: 800; }
+
+  /* Archon Story Quest Tracker */
+  #quest-box { padding: 10px 14px; border-radius: 12px; background: rgba(10,18,36,0.88); border-left: 4px solid #facc15; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+  #quest-act { font-size: 10.5px; font-weight: 900; letter-spacing: 0.1em; color: #fde047; }
+  #quest-title { font-size: 14px; font-weight: 800; color: #fff; margin: 2px 0; }
+  #quest-obj { font-size: 12px; color: #7dd3fc; }
+
+  /* Compass & Biome Strip */
+  #compass-bar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); padding: 6px 16px; border-radius: 999px; background: rgba(10,18,36,0.88); border: 1px solid rgba(56,189,248,0.45); font-size: 12.5px; font-weight: 800; display: flex; gap: 14px; }
+  #biome-name { color: #4ade80; }
+  #waypoint-dir { color: #fde047; }
+
+  #party-bar { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; }
+  .p-slot { padding: 7px 13px; border-radius: 10px; background: rgba(10,18,34,0.85); border: 2px solid transparent; text-align: right; min-width: 144px; }
+  .p-slot.active { border-color: var(--col); background: rgba(24,38,68,0.95); }
+  .p-slot b { color: var(--col); margin-right: 6px; }
+  .p-slot small { display: block; font-size: 10px; color: #94a3b8; }
+
+  #bottom-bar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; }
+  .hp-box { width: 280px; }
+  .hp-track { height: 12px; border-radius: 999px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2); overflow: hidden; }
+  #hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #4ade80, #22c55e); }
+  .hp-txt { font-size: 12px; font-weight: 800; margin-bottom: 4px; display: flex; justify-content: space-between; }
+  .skills { display: flex; gap: 10px; }
+  .sk { width: 64px; height: 64px; border-radius: 50%; background: rgba(10,18,34,0.9); border: 2px solid #facc15; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; }
+  .sk.cd { opacity: 0.45; border-color: #64748b; }
+  .sk small { font-size: 10px; color: #fde047; }
+
+  /* Interactive Story Cutscene Dialogue Box */
+  #dialogue-box { position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%); width: min(720px, 92vw); padding: 16px 20px; border-radius: 14px; background: rgba(10, 16, 32, 0.95); border: 2px solid #facc15; box-shadow: 0 18px 50px rgba(0,0,0,0.75); z-index: 35; pointer-events: auto; }
+  #dlg-speaker { font-size: 13px; font-weight: 900; color: #fde047; letter-spacing: 0.08em; margin-bottom: 5px; }
+  #dlg-text { font-size: 14.5px; line-height: 1.55; color: #f1f5f9; margin-bottom: 10px; }
+  #dlg-hint { font-size: 11px; color: #7dd3fc; text-align: right; font-weight: 700; }
+
+  /* Boss HP Bar */
+  #boss-bar { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); width: min(460px, 86vw); text-align: center; }
+  #boss-name { font-size: 13px; font-weight: 900; color: #ff4d6d; letter-spacing: 0.1em; margin-bottom: 4px; text-shadow: 0 2px 6px #000; }
+  .boss-track { height: 14px; border-radius: 999px; background: rgba(0,0,0,0.72); border: 1px solid #ff4d6d; overflow: hidden; }
+  #boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff1e4b, #a855f7); }
+
+  #prompt { position: fixed; bottom: 104px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(250,204,21,0.92); color: #1a1204; font-weight: 900; font-size: 12.5px; }
+  #crosshair { position: fixed; top: 50%; left: 50%; width: 10px; height: 10px; border: 2px solid #fde047; border-radius: 50%; transform: translate(-50%,-50%); pointer-events: none; z-index: 25; }
+  #floaters { position: fixed; inset: 0; pointer-events: none; z-index: 28; overflow: hidden; }
+  .fl { position: absolute; font-weight: 900; font-size: 18px; text-shadow: 0 2px 8px #000; transform: translate(-50%,-50%); animation: up 0.9s ease-out forwards; white-space: nowrap; }
+  @keyframes up { 0% { opacity: 1; transform: translate(-50%,-50%) scale(1.2); } 100% { opacity: 0; transform: translate(-50%,-150%) scale(0.9); } }
+  #banner { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); padding: 8px 20px; border-radius: 999px; background: rgba(15,25,48,0.92); border: 1px solid #facc15; color: #fde047; font-weight: 900; opacity: 0; transition: opacity 0.2s; }
+  #banner.show { opacity: 1; }
+  #wish-result { margin-top: 10px; min-height: 36px; font-size: 13.5px; font-weight: 800; color: #fde047; }
+
+  /* Corner Biome Minimap & [M] Full World Map */
+  #minimap-wrap { position: fixed; top: 14px; right: 14px; background: rgba(10,18,34,0.88); border: 2px solid rgba(250,204,21,0.55); border-radius: 14px; padding: 6px; box-shadow: 0 10px 28px rgba(0,0,0,0.55); }
+  #minimap-canvas { display: block; width: 152px; height: 152px; border-radius: 9px; }
+  #minimap-lbl { text-align: center; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; color: #fde047; margin-top: 4px; }
+  #fullmap-modal { position: fixed; inset: 0; background: rgba(6,12,26,0.86); display: flex; align-items: center; justify-content: center; z-index: 45; pointer-events: auto; }
+  .fullmap-box { background: linear-gradient(155deg, #13203b, #1b1334); border: 2px solid #facc15; border-radius: 18px; padding: 18px 22px; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,0.75); }
+  .fullmap-box h2 { font-size: 18px; color: #fde047; letter-spacing: 0.08em; margin-bottom: 10px; }
+  #fullmap-canvas { display: block; width: 440px; height: 440px; max-width: 82vw; max-height: 66vh; border-radius: 12px; border: 1px solid rgba(250,204,21,0.45); margin: 0 auto; }
+  .map-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; font-size: 11px; color: #cbd5e1; font-weight: 700; }
+  .map-legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .map-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+</style>
+  <script type="module" crossorigin src="./assets/index-COKZqvSU.js"></script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="floaters"></div>
+  <div id="crosshair" class="hidden"></div>
+
+  <div id="hud" class="hidden">
+    <div id="top-left">
+      <div class="top-pills">
+        <div class="pill" id="fps-el">FPS: 60</div>
+        <div class="pill" id="primo-el">✨ 480</div>
+        <div class="pill" id="coord-el">0, 0</div>
+      </div>
+      <div id="quest-box">
+        <div id="quest-act">ARCHON QUEST · ACT I</div>
+        <div id="quest-title">Awakening of the Shattered Sky</div>
+        <div id="quest-obj">Speak with Lyra at the Wind Shrine [F]</div>
+      </div>
+    </div>
+
+    <div id="compass-bar">
+      <span id="biome-name">🌿 WINDRISE MEADOW</span>
+      <span id="waypoint-dir">⭐ Objective: 18m N</span>
+      <span style="color:#94a3b8">[M] World Map</span>
+    </div>
+
+    <div id="minimap-wrap">
+      <canvas id="minimap-canvas" width="152" height="152"></canvas>
+      <div id="minimap-lbl">WORLD MAP · [M]</div>
+    </div>
+
+    <div id="fullmap-modal" class="hidden">
+      <div class="fullmap-box">
+        <h2 id="fullmap-title">🗺️ AETHERIA WORLD ATLAS · PRESS [M] TO CLOSE</h2>
+        <canvas id="fullmap-canvas" width="440" height="440"></canvas>
+        <div class="map-legend">
+          <span><i class="map-dot" style="background:#56b856"></i>Meadow</span>
+          <span><i class="map-dot" style="background:#d9b870"></i>Desert</span>
+          <span><i class="map-dot" style="background:#d8e8f8"></i>Frostpeaks</span>
+          <span><i class="map-dot" style="background:#522a40"></i>Caldera</span>
+          <span><i class="map-dot" style="background:#facc15"></i>Shrines / Quest</span>
+          <span><i class="map-dot" style="background:#ff3b6b"></i>Boss Citadel</span>
+          <span><i class="map-dot" style="background:#38bdf8"></i>You</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="boss-bar" class="hidden">
+      <div id="boss-name">👑 ABYSSAL SOVEREIGN — LORD OF THE SHATTERED SKY</div>
+      <div class="boss-track"><div id="boss-fill"></div></div>
+    </div>
+
+    <div id="banner"></div>
+    <div id="prompt" class="hidden">PRESS [F] TO INTERACT</div>
+
+    <div id="dialogue-box" class="hidden">
+      <div id="dlg-speaker">✨ LYRA — KEEPER OF THE WIND</div>
+      <div id="dlg-text"></div>
+      <div id="dlg-hint">Press [F] or [Enter] to continue...</div>
+    </div>
+
+    <div id="party-bar">
+      <div class="p-slot active" data-h="0" style="--col:#34d399"><b>1</b>KAZUHA<small>🌪️ Anemo · Swirl</small></div>
+      <div class="p-slot" data-h="1" style="--col:#ff5722"><b>2</b>HU TAO<small>🔥 Pyro · Melt 2x</small></div>
+      <div class="p-slot" data-h="2" style="--col:#c084fc"><b>3</b>RAIDEN<small>⚡ Electro · Overload</small></div>
+      <div class="p-slot" data-h="3" style="--col:#7dd3fc"><b>4</b>AYAKA<small>❄️ Cryo · Freeze</small></div>
+    </div>
+
+    <div id="bottom-bar">
+      <div class="hp-box">
+        <div class="hp-txt"><span id="hero-title">🌪️ KAZUHA · ATK ×1.0</span><span id="hp-txt">1000 / 1000</span></div>
+        <div class="hp-track"><div id="hp-fill"></div></div>
+      </div>
+      <div class="skills">
+        <div class="sk" id="sk-e"><span>E</span><small id="cd-e">SKILL</small></div>
+        <div class="sk" id="sk-q"><span>Q</span><small id="cd-q">0%</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="menu" class="overlay">
+    <div class="card">
+      <div class="badge">INFINITE PROCEDURAL MULTI-BIOME WORLD · 5-ACT ARCHON STORYLINE</div>
+      <h1>AETHERIA <span>IMPACT</span></h1>
+      <p class="desc">
+        Explore an <strong>endless self-generating 3D world</strong> across <strong>Windrise Meadow</strong>,
+        <strong>Sunspire Desert</strong>, <strong>Dragonspine Frostpeaks</strong> &amp; the
+        <strong>Obsidian Caldera</strong>. Follow the <strong>5-Act Archon Story Quest</strong>, recover the
+        Sky Seals, trigger Elemental Reactions, glide on wind currents &amp; defeat the <strong>Abyssal Sovereign</strong>!
+      </p>
+      <div class="seed-row">
+        <span>World Seed:</span>
+        <input id="seed-input" type="text" value="AETHER-777" maxlength="16" />
+        <button id="btn-rand-seed" class="btn-sec" style="padding:6px 12px;margin:0">🎲 Random</button>
+      </div>
+      <div class="party-preview">
+        <div class="hero-chip" style="--col:#34d399"><strong>🌪️ KAZUHA</strong><small>Anemo Vortex</small></div>
+        <div class="hero-chip" style="--col:#ff5722"><strong>🔥 HU TAO</strong><small>Pyro Blazing Spear</small></div>
+        <div class="hero-chip" style="--col:#c084fc"><strong>⚡ RAIDEN</strong><small>Electro Musou</small></div>
+        <div class="hero-chip" style="--col:#7dd3fc"><strong>❄️ AYAKA</strong><small>Cryo Soumetsu</small></div>
+      </div>
+      <div>
+        <button id="btn-play" class="btn-gold">✨ ENTER WORLD &amp; STORY</button>
+        <button id="btn-wish" class="btn-sec">🌠 WISH ×1 (160 ✨)</button>
+        <button id="btn-reset-story" class="btn-sec">↻ New Story</button>
+      </div>
+      <div id="wish-result"></div>
+    </div>
+  </div>
+
+</body>
+</html>

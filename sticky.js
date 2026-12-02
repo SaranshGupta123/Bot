@@ -1,40 +1,47 @@
 require("dotenv").config();
 
+const fs = require("fs");
+const path = require("path");
 const {
   Client,
   GatewayIntentBits,
   PermissionsBitField,
+  Events,
 } = require("discord.js");
-const fs = require("fs");
+
+const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.DISCORD_TOKEN1;
+if (!BOT_TOKEN) {
+  console.error("❌ DISCORD_TOKEN is missing from .env");
+  process.exit(1);
+}
 
 const PREFIX = "%";
-const DB_FILE = "./stickies.json";
+const DB_FILE = path.join(__dirname, "stickies.json");
 
 let stickies = {};
-const timeouts = {};
+const timeouts = new Map();
+const inFlight = new Set();
 
-// ===============================
-// Load saved sticky messages
-// ===============================
 if (fs.existsSync(DB_FILE)) {
   try {
-    stickies = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+    const parsed = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+    stickies = parsed && typeof parsed === "object" ? parsed : {};
   } catch (error) {
-    console.error("❌ Failed to load stickies.json:", error);
+    console.error("❌ Failed to load stickies.json:", error.message);
     stickies = {};
   }
 }
 
-// ===============================
-// Save sticky messages
-// ===============================
 function saveStickies() {
-  fs.writeFileSync(DB_FILE, JSON.stringify(stickies, null, 2));
+  try {
+    const tmp = `${DB_FILE}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(stickies, null, 2), "utf8");
+    fs.renameSync(tmp, DB_FILE);
+  } catch (err) {
+    console.error("❌ Failed to save stickies.json:", err.message);
+  }
 }
 
-// ===============================
-// Discord Client
-// ===============================
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -43,244 +50,134 @@ const client = new Client({
   ],
 });
 
-// ===============================
-// Bot Ready
-// ===============================
-client.once("clientReady", () => {
-  console.log(`✅ Logged in as ${client.user.tag}!`);
-  console.log("✅ Prefix commands active!");
-  console.log("👉 Use %stickstart and %stickstop");
+client.once(Events.ClientReady, (c) => {
+  console.log(`📌 Sticky bot online as ${c.user.tag} (${Object.keys(stickies).length} active channel(s))`);
 });
 
-// ===============================
-// Message Handler
-// ===============================
-client.on("messageCreate", async (message) => {
-  // Ignore bots
-  if (message.author.bot) return;
+// Clean up DB if a channel with an active sticky gets deleted
+client.on(Events.ChannelDelete, (channel) => {
+  if (stickies[channel.id]) {
+    delete stickies[channel.id];
+    if (timeouts.has(channel.id)) {
+      clearTimeout(timeouts.get(channel.id));
+      timeouts.delete(channel.id);
+    }
+    saveStickies();
+  }
+});
+
+client.on(Events.MessageCreate, async (message) => {
+  if (message.author.bot || !message.guild) return;
 
   const channelId = message.channelId;
 
-  // =========================================================
-  // PREFIX COMMANDS
-  // =========================================================
-  if (message.guild && message.content.startsWith(PREFIX)) {
-    const args = message.content.slice(PREFIX.length).trim().split(/ +/);
+  if (message.content.startsWith(PREFIX)) {
+    const args = message.content.slice(PREFIX.length).trim().split(/\s+/);
+    const command = (args.shift() || "").toLowerCase();
 
-    const command = args.shift()?.toLowerCase();
-
-    // =======================================================
-    // %stickstart
-    // =======================================================
     if (command === "stickstart") {
-      if (
-        !message.member?.permissions.has(
-          PermissionsBitField.Flags.Administrator,
-        )
-      ) {
-        return message.reply(
-          "❌ You need **Administrator** permission to use `%stickstart`.",
-        );
+      if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
+        return message.reply("❌ You need **Administrator** permission to use `%stickstart`.");
       }
 
-      let content = args.join(" ");
-
+      let content = args.join(" ").trim();
       if (!content) {
-        return message.reply(
-          "⚠️ Please provide a message to stick!\n" +
-            "Example: `%stickstart Read the rules!`",
-        );
+        return message.reply("⚠️ Provide a message to stick!\nExample: `%stickstart Read the rules!`");
       }
 
-      // Convert literal \n into actual line breaks
-      content = content.replace(/\\n/g, "\n");
+      content = content.replace(/\\n/g, "\n").slice(0, 1950);
 
-      // If an old sticky exists, delete it first
       if (stickies[channelId]) {
-        try {
-          const oldSticky = await message.channel.messages.fetch(
-            stickies[channelId].lastMessageId,
-          );
-
-          if (oldSticky) {
-            await oldSticky.delete();
-          }
-        } catch (error) {
-          // Old sticky may already be deleted
-        }
-
-        // Clear old timer
-        if (timeouts[channelId]) {
-          clearTimeout(timeouts[channelId]);
-          delete timeouts[channelId];
+        await message.channel.messages.delete(stickies[channelId].lastMessageId).catch(() => { });
+        if (timeouts.has(channelId)) {
+          clearTimeout(timeouts.get(channelId));
+          timeouts.delete(channelId);
         }
       }
 
-      // Send new sticky
       const stickyMsg = await message.channel.send(content);
-
-      // Save sticky
       stickies[channelId] = {
-        content: content,
+        guildId: message.guild.id,
+        content,
         lastMessageId: stickyMsg.id,
       };
-
       saveStickies();
 
-      // Delete command message
-      try {
-        await message.delete();
-      } catch (error) {}
-
-      // Confirmation message
-      const confirmMsg = await message.channel.send(
-        "✅ Sticky message started!",
-      );
-
-      setTimeout(() => {
-        confirmMsg.delete().catch(() => {});
-      }, 5000);
-
+      await message.delete().catch(() => { });
+      const confirmMsg = await message.channel.send("✅ Sticky message started!");
+      setTimeout(() => confirmMsg.delete().catch(() => { }), 4000);
       return;
     }
 
-    // =======================================================
-    // %stickstop
-    // =======================================================
     if (command === "stickstop") {
-      if (
-        !message.member?.permissions.has(
-          PermissionsBitField.Flags.Administrator,
-        )
-      ) {
-        return message.reply(
-          "❌ You need **Administrator** permission to use `%stickstop`.",
-        );
+      if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
+        return message.reply("❌ You need **Administrator** permission to use `%stickstop`.");
       }
 
       if (stickies[channelId]) {
         const lastId = stickies[channelId].lastMessageId;
-
-        // Remove sticky from database
         delete stickies[channelId];
         saveStickies();
 
-        // Cancel pending timer
-        if (timeouts[channelId]) {
-          clearTimeout(timeouts[channelId]);
-          delete timeouts[channelId];
+        if (timeouts.has(channelId)) {
+          clearTimeout(timeouts.get(channelId));
+          timeouts.delete(channelId);
         }
 
-        // Delete sticky message
-        try {
-          const oldMsg = await message.channel.messages.fetch(lastId);
+        await message.channel.messages.delete(lastId).catch(() => { });
+        await message.delete().catch(() => { });
 
-          if (oldMsg) {
-            await oldMsg.delete();
-          }
-        } catch (error) {
-          // Message may already be deleted
-        }
-
-        // Delete !stickstop command
-        try {
-          await message.delete();
-        } catch (error) {}
-
-        // Confirmation
-        const confirmMsg = await message.channel.send(
-          "🛑 Sticky message stopped.",
-        );
-
-        setTimeout(() => {
-          confirmMsg.delete().catch(() => {});
-        }, 5000);
+        const confirmMsg = await message.channel.send("🛑 Sticky message stopped.");
+        setTimeout(() => confirmMsg.delete().catch(() => { }), 4000);
       } else {
-        const confirmMsg = await message.channel.send(
-          "⚠️ No active sticky message in this channel.",
-        );
-
-        setTimeout(() => {
-          confirmMsg.delete().catch(() => {});
-        }, 5000);
+        const confirmMsg = await message.channel.send("⚠️ No active sticky message in this channel.");
+        setTimeout(() => confirmMsg.delete().catch(() => { }), 4000);
       }
-
-      return;
-    }
-  }
-
-  // =========================================================
-  // STICKY REPOSTING
-  // =========================================================
-
-  const stickyData = stickies[channelId];
-
-  // No sticky in this channel
-  if (!stickyData) return;
-
-  // ---------------------------------------------------------
-  // IMPORTANT:
-  // Cancel the previous timer.
-  //
-  // This means if:
-  //
-  // User A -> message
-  // User B -> message
-  // User C -> message
-  //
-  // the timer keeps getting reset.
-  //
-  // Sticky will only appear 2 seconds after the LAST message.
-  // ---------------------------------------------------------
-  if (timeouts[channelId]) {
-    clearTimeout(timeouts[channelId]);
-  }
-
-  timeouts[channelId] = setTimeout(async () => {
-    // Check if sticky still exists
-    const currentSticky = stickies[channelId];
-
-    if (!currentSticky) {
-      delete timeouts[channelId];
       return;
     }
 
-    // =======================================================
-    // Delete previous sticky
-    // =======================================================
-    try {
-      const oldMsg = await message.channel.messages.fetch(
-        currentSticky.lastMessageId,
+    if (command === "sticklist") {
+      if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
+        return message.reply("❌ Administrator permission required.");
+      }
+      const list = Object.entries(stickies)
+        .filter(([, data]) => !data.guildId || data.guildId === message.guild.id)
+        .map(([chId, data]) => `• <#${chId}> — \`${data.content.replace(/\n/g, " ").slice(0, 60)}\``);
+      return message.reply(
+        list.length ? `📌 **Active Sticky Messages:**\n${list.join("\n")}` : "📭 No active sticky messages in this server.",
       );
-
-      if (oldMsg) {
-        await oldMsg.delete();
-      }
-    } catch (error) {
-      // Old message may already be deleted
     }
+  }
 
-    // =======================================================
-    // Send sticky again
-    // =======================================================
+  // Debounced sticky reposting (2s idle delay + single inFlight lock)
+  if (!stickies[channelId]) return;
+
+  if (timeouts.has(channelId)) {
+    clearTimeout(timeouts.get(channelId));
+  }
+
+  const timer = setTimeout(async () => {
+    timeouts.delete(channelId);
+    const currentSticky = stickies[channelId];
+    if (!currentSticky || inFlight.has(channelId)) return;
+
+    inFlight.add(channelId);
     try {
+      await message.channel.messages.delete(currentSticky.lastMessageId).catch(() => { });
       const newMsg = await message.channel.send(currentSticky.content);
-
-      // Make sure sticky wasn't stopped while sending
       if (stickies[channelId]) {
         stickies[channelId].lastMessageId = newMsg.id;
         saveStickies();
       }
     } catch (error) {
-      console.error(`❌ Failed to send sticky message in ${channelId}:`, error);
+      console.error(`❌ Failed to repost sticky in ${channelId}:`, error.message);
+    } finally {
+      inFlight.delete(channelId);
     }
-
-    // Remove timer reference
-    delete timeouts[channelId];
   }, 2000);
+
+  timeouts.set(channelId, timer);
 });
 
-// ===============================
-// Login
-// ===============================
-client.login(process.env.DISCORD_TOKEN);
+process.on("unhandledRejection", (err) => console.error("⚠️ Unhandled rejection in sticky.js:", err?.message || err));
+client.login(BOT_TOKEN);
