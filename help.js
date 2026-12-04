@@ -26,187 +26,141 @@ const client = new Client({
 // ============================================================
 
 const commandCategories = {
-  "🎵 Music": [
+  "📚 Study & Focus Bot (Members • Admin • Whitelist)": [
     {
-      name: "`%lofi`",
-      value:
-        "Starts playing 24/7 Lofi music in your voice channel.\n**Example:** `%lofi`",
+      name: "`%pomo [work] [break] [subject]` / `%focus [mins] [subject]`",
+      value: "Interactive Pomodoro / Focus timer with **Pause**, **+10m**, and **Finish & Log** buttons.\n**Example:** `%pomo 25 5 Math` · `%study strict 45 Coding`",
     },
     {
-      name: "`%stop`",
-      value: "Stops the music and disconnects the bot.\n**Example:** `%stop`",
-    },
-  ],
-
-  "🛠️ Utilities": [
-    {
-      name: "`/poll`",
-      value:
-        "Create a beautiful embedded poll.\n**Example:** `/poll question:Best Game? option1:Valorant option2:Minecraft`",
+      name: "`%studylb [daily|weekly|monthly|all|streak]` & `%study stats [@user]`",
+      value: "Multi-timeframe Study Leaderboards, profile stats, `%forest`, `%goal <mins>`, `%checkin <goal>`, `%study group <mins> <topic>`.",
     },
     {
-      name: "`%vanity`",
-      value: "Shows the server's custom vanity URL.\n**Example:** `%vanity`",
+      name: "`%todo` · `%exam` · `%flash`",
+      value: "Personal Checklist (`%todo add|list|done`), Exam Countdowns (`%exam add YYYY-MM-DD Name`), Interactive Flashcards (`%flash add Q | A` + `%flash study`).",
     },
     {
-      name: "`%find <channel-name>`",
-      value: "Search for a channel by name.\n**Example:** `%find general`",
-    },
-    {
-      name: "`%commands`",
-      value: "View the full list of commands across all bots.\n**Example:** `%commands`",
+      name: "`%study` Staff Controls",
+      value: "**Mod:** `%study grant @user <mins>` · **Admin:** `%study setvc #vc`, `setlog #ch`, `setfocusrole @Role`, `addrank <hrs> @Role`, `config` · **Whitelist:** `%study reset`",
     },
   ],
 
-  "🎉 Community & Giveaways": [
+  "⚡ Leveling & Economy (Members • Admin • Whitelist)": [
     {
-      name: "`%giveaway <time> <prize>`",
-      value:
-        "Start a giveaway in the current channel.\n**Examples:**\n`%giveaway 10m Discord Nitro`\n`%giveaway 1h ₹500 Gift Card`\n`%giveaway 1d Steam Key`",
+      name: "`%rank [@user]` · `%xp [@user]` · `%lb [xp|voice|coins]`",
+      value: "View PNG rank cards, XP progress, and server leaderboards (**Everyone**).",
     },
     {
-      name: "`%stickstart <message>`",
-      value:
-        "Attach a sticky message to the bottom of a channel.\n**Example:** `%stickstart Please read the rules!`",
+      name: "`%daily` · `%bal` · `%pay @user <amt>` · `%shop` · `%buy <id>`",
+      value: "Daily coins & streaks, wallet transfers, and coin shop (**Everyone**; `%shop add` = **Admin**).",
     },
     {
-      name: "`%stickstop`",
-      value:
-        "Stop the active sticky message in the current channel.\n**Example:** `%stickstop`",
+      name: "`%levelchannel` · `%leveling` · `%levelrole` (Admin)",
+      value: "`%levelchannel set #ch | current | off` · `%leveling on|off|status|multiplier <x>` · `%levelrole enable|disable|add <lvl> @Role|remove|list` · `%xp set|reset` (**Whitelist**).",
     },
   ],
 
-  "🧹 Moderation": [
+  "🎵 Music & 24/7 Multi-Song Radio": [
     {
-      name: "`%purge <amount>`",
-      value:
-        "Delete multiple messages from the current channel.\n**Example:** `%purge 10`\n\nRequires **Administrator** permission.",
+      name: "`%play <song/URL>` · `%search` · `%queue` · `%np` · `%skip` · `%pause`",
+      value: "Stream YouTube, Spotify, Apple Music, Deezer & SoundCloud (**Everyone**). Audio FX: `%8d [on|off|slow|fast]`, `%filter <name>`, `%loop`, `%volume`.",
     },
     {
-      name: "`%purge 99`",
-      value:
-        "Delete up to 99 messages at once.\n\nMessages older than Discord's bulk-delete limit are automatically ignored.",
+      name: "`%247 on|off` · `%247add <song/playlist>` · `%247list`",
+      value: "**24/7 Multi-Song Continuous Radio** (auto-loops multiple songs forever & auto-resumes after restarts!): `%247remove <#>`, `%247shuffle`, `%247clear`.",
     },
     {
-      name: "`%ban <userId>`",
-      value:
-        "Ban a user by Discord User ID.\n**Example:** `%ban 123456789012345678`\n\nRequires **Administrator** permission.",
+      name: "`%lofi` · `%stop` · `%grant @user` · `%revoke @user`",
+      value: "24/7 Lofi stream (`musicBot.js` — **Mod/Whitelist**; `%grant`/`%revoke` = **Whitelist**).",
     },
   ],
 
-  "⚙️ Administration": [
+  "🔐 4-Tier Permissions & Whitelist (`%perms`)": [
     {
-      name: "`%setup <roleId...> #channel`",
-      value:
-        "Setup the tag roles and announcement channel for this server.\n**Example:** `%setup 123456789012345678 #tag-log`",
+      name: "`%perms status` · `%perms matrix` · `%perms check [@user]`",
+      value: "View server role tiers, command access matrix, or check your own permission tier (**Everyone**).",
     },
     {
-      name: "`%grant @user`",
-      value:
-        "Grant a user access to use the MusicBot.\n**Example:** `%grant @Saransh`",
+      name: "`%perms addrole|removerole <whitelist|admin|mod> @Role`",
+      value: "Assign roles to **Whitelist** (Owner only — sensitive commands), **Admin**, or **Mod** across ALL bots! Also supports `adduser` / `removeuser`.",
     },
   ],
 
-  "🛡️ Anti-Nuke Protection": [
+  "📋 All-in-One Logging & Channel Router": [
     {
-      name: "`%antinuke setup #channel`",
-      value:
-        "Set the security logs channel.\n**Example:** `%antinuke setup #security-logs`",
+      name: "`%logs setall #all-logs` · `%logs set <category> #ch` (Admin)",
+      value: "Log **everything** (`messages`, `members`, `voice`, `channels`, `roles`, `bans`, `server`, `invites`, `commands`)! Toggle with `%logs toggle <cat|all> <on|off>`, `%logs ignore #ch`, `%logs status`, `%logs clear` (**Whitelist**).",
     },
     {
-      name: "`%antinuke whitelist add @user`",
-      value:
-        "Add a user to the anti-nuke whitelist.\n**Example:** `%antinuke whitelist add @User`",
-    },
-    {
-      name: "`%antinuke whitelist remove @user`",
-      value:
-        "Remove a user from the anti-nuke whitelist.\n**Example:** `%antinuke whitelist remove @User`",
-    },
-    {
-      name: "`%antinuke whitelist addbots`",
-      value:
-        "Whitelist all bots in the server.\n**Example:** `%antinuke whitelist addbots`",
-    },
-    {
-      name: "`%antinuke whitelist removebots`",
-      value:
-        "Remove all bots from the anti-nuke whitelist.\n**Example:** `%antinuke whitelist removebots`",
-    },
-    {
-      name: "`%antinuke dc @user`",
-      value:
-        "Disconnect a user from voice chat.\n**Example:** `%antinuke dc @User`",
-    },
-    {
-      name: "`%antinuke t @user 10m`",
-      value: "Timeout a user.\n**Example:** `%antinuke t @User 10m`",
-    },
-    {
-      name: "`%antinuke b @user`",
-      value: "Ban a user.\n**Example:** `%antinuke b @User`",
-    },
-    {
-      name: "`%antinuke k @user`",
-      value: "Kick a user.\n**Example:** `%antinuke k @User`",
+      name: "`%setchannel <feature> #channel` · `%setchannel list` (Admin)",
+      value: "Push embeds for any feature (`levelup`, `levelcmds`, `study`, `autorole`, `giveaway`, `poll`, `vanity`, `welcome`, `leave`, `alllogs`, `botembeds`) to a specific channel! Clear with `%setchannel clear <feature|all>`.",
     },
   ],
 
-  "👋 Welcome": [
+  "🎭 Auto-Role, Welcome & Leaves (Admin)": [
     {
-      name: "`%welcome #channel`",
-      value:
-        "Set the channel where welcome embeds will be sent.\n**Example:** `%welcome #welcome`",
+      name: "`%autorole add|remove @Role` · `%autorole on|off`",
+      value: "Auto-assign role(s) on join for humans & bots (`%autorole bot add @Role`, `%autorole delay <sec>`, `%autorole status`, `%autorole clear`).",
     },
     {
-      name: "`%disablewelcome`",
-      value:
-        "Disable the welcome embed system for the server.\n**Example:** `%disablewelcome`",
-    },
-    {
-      name: "`%welcomestatus`",
-      value:
-        "Check whether the welcome embed system is enabled and which channel is configured.\n**Example:** `%welcomestatus`",
-    },
-    {
-      name: "`%setwelcome #channel`",
-      value:
-        "Set the channel where new-member welcome pings will be sent.\n**Example:** `%setwelcome #welcome`",
-    },
-    {
-      name: "`%disableping`",
-      value:
-        "Disable the new-member welcome ping system.\n**Example:** `%disableping`",
+      name: "`%welcome #ch` · `%setwelcome #ch` · `%setleaves #ch`",
+      value: "Welcome embeds (`%disablewelcome`, `%welcomestatus`), temporary join pings (`%disableping`, `%pingstatus`), and Leave logs (`/setup-leaves`, `%disableleaves`, `%testleave`).",
     },
   ],
 
-  "👋 Member Leaves": [
+  "🎫 Tickets, Temp VC, Verification & Auto-Responders": [
     {
-      name: "`/setup-leaves #channel`",
-      value:
-        "Set the channel where member leave notifications will be sent.\n**Example:** `/setup-leaves channel:#leave-logs`",
+      name: "`%ticket setup|panel|add|remove|close|stats`",
+      value: "Interactive Ticket panels (**Admin** setup; **Mod/Staff** manage; **Members** open/close own tickets).",
     },
     {
-      name: "`📤 Automatic Leave Tracker`",
-      value:
-        "Automatically sends a leave notification when a member leaves the server. The message includes their username, user ID, join date, avatar, and server information.",
+      name: "`%vc setup|set|enable|disable|panel|status` (Admin)",
+      value: "Join-to-Create Temp Voice Channels with owner control buttons for **Members**.",
+    },
+    {
+      name: "`%verify setup|altage|raidmode` & `%ar add|del|list`",
+      value: "Alt/Raid Verification Gate (`raidmode` = **Whitelist**!), Auto-Responders (`%ar` = **Admin**), and Role Quiz Panels (`/panel` = **Whitelist**).",
     },
   ],
 
-  "📢 Member Join": [
+  "🛡️ Anti-Nuke & Server Backups (Whitelist — Sensitive)": [
     {
-      name: "`%setwelcome #channel`",
-      value:
-        "Configure the channel for temporary welcome pings when a new member joins.\n**Example:** `%setwelcome #welcome`",
+      name: "`%antinuke setup|on|off|status|punish|toggle|lockdown|whitelist|perms`",
+      value: "Full Anti-Nuke shield, lockdown & rapid actions (`dc`, `t`, `b`, `k`). Edits require **Whitelisted Role / Owner**.",
     },
     {
-      name: "`%disableping`",
-      value: "Disable temporary welcome pings.\n**Example:** `%disableping`",
+      name: "`%backup create|list|info|restore|delete|auto` & `%botlock`",
+      value: "Full server snapshots & instant nuke recovery (**Whitelist**). Lock manager: `%botlock status` (**Admin**) / `%botlock clear` (**Whitelist**).",
+    },
+  ],
+
+  "🧹 Moderation, Giveaways & Sticky": [
+    {
+      name: "`%warn` · `%cases` · `%clearwarn` · `%modlog`",
+      value: "Warning cases & auto-escalation (**Mod**; own `%cases` = **Everyone**; `%modlog` = **Admin**).",
     },
     {
-      name: "`👋 Automatic Welcome`",
-      value:
-        "When a member joins, the bot sends a welcome message and automatically removes the ping message after 20 seconds.",
+      name: "`%purge <1-100>` · `%ban` / `%unban`",
+      value: "Bulk delete messages (`%purge` = **Mod**). Ban / Unban by ID or mention (`%ban`, `%unban` = **Whitelist**).",
+    },
+    {
+      name: "`%giveaway <time> <prize>` · `%stickstart` / `%stickstop` (Mod)",
+      value: "Host reaction giveaways (supports `%setchannel giveaway #ch`) and channel sticky messages.",
+    },
+  ],
+
+  "🛠️ Polls, Vanity, AI, Invites & Utilities": [
+    {
+      name: "`/poll` · `%poll Q | Opt1 | Opt2` · `%vanity`",
+      value: "Create 2–6 option polls (`%poll mode public|mod|admin`, `%poll channel #ch`) & server vanity link (`%vanity channel #ch`).",
+    },
+    {
+      name: "`/invites user|all|reset` · `@AI-Bot` · `%imagine` / `%video`",
+      value: "Invite tracker (`user|all` = **Everyone**; `reset` = **Whitelist**), AI chat (`@Bot` = **Everyone**; `%teach` = **Admin**), AI Image/Video (`%aigen`).",
+    },
+    {
+      name: "`%find <name>` · `/mcstatus` · `%setup` (Server Tag) · `%commands`",
+      value: "Channel search (**Admin**), Minecraft status (**Admin**), Server Tag roles (**Admin**), full command index (`%commands` = **Everyone**).",
     },
   ],
 };
@@ -325,7 +279,6 @@ async function sendHelp(interactionOrMessage, user) {
 const helpCommand = new SlashCommandBuilder()
   .setName("help")
   .setDescription("Displays the paginated help dashboard with all commands")
-  .setDefaultMemberPermissions(PermissionsBitField.Flags.Administrator)
   .setDMPermission(false);
 
 const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
@@ -361,14 +314,6 @@ client.on("messageCreate", async (message) => {
   const content = message.content.toLowerCase().trim();
 
   if (content === "%help") {
-    if (
-      !message.member?.permissions.has(PermissionsBitField.Flags.Administrator)
-    ) {
-      return message.reply(
-        "❌ You need **Administrator** permission to use `%help`.",
-      );
-    }
-
     await sendHelp(message, message.author);
   }
 });
@@ -384,18 +329,7 @@ client.on("interactionCreate", async (interaction) => {
 
   if (interaction.isChatInputCommand()) {
     if (interaction.commandName === "help") {
-      if (
-        !interaction.guild ||
-        !interaction.memberPermissions?.has(
-          PermissionsBitField.Flags.Administrator,
-        )
-      ) {
-        return interaction.reply({
-          content: "❌ You need **Administrator** permission to use `/help`.",
-          ephemeral: true,
-        });
-      }
-
+      if (!interaction.guild) return;
       await sendHelp(interaction, interaction.user);
     }
 
@@ -418,15 +352,7 @@ client.on("interactionCreate", async (interaction) => {
     return;
   }
 
-  if (
-    !interaction.guild ||
-    !interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    return interaction.reply({
-      content: "❌ You need **Administrator** permission to use this menu.",
-      ephemeral: true,
-    });
-  }
+  if (!interaction.guild) return;
 
   // Make sure only the original requester can use buttons
   const originalUserId = interaction.message.interaction?.user?.id;

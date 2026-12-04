@@ -22,6 +22,8 @@ const VALID_ROUTES = {
   study: "Study Session & Leaderboard Embeds",
   autorole: "Auto-Role Join Logs & Notifications",
   giveaway: "Giveaway Embeds",
+  poll: "Poll & Voting Embeds",
+  vanity: "Vanity Link Embeds",
   welcome: "Welcome Embeds",
   leave: "Leave Embeds",
   tickets: "Ticket Panels & Transcripts",

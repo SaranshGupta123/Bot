@@ -29,7 +29,91 @@ const {
 
 const execFileAsync = promisify(execFile);
 const botLock = require("./modules/botLock");
+const perms = require("./modules/permissions");
+const channelRouter = require("./modules/channelRouter");
 botLock.registerBotProcess("music.js", { installExitHooks: false });
+
+// ============================================================
+// PERSISTENT 24/7 MULTI-SONG ROTATION STORE (data/music_247.json)
+// ============================================================
+const MUSIC_247_DIR = path.join(__dirname, "data");
+const MUSIC_247_FILE = path.join(MUSIC_247_DIR, "music_247.json");
+
+const DEFAULT_247_SONGS = [
+  "Kesariya Arijit Singh",
+  "Apna Bana Le Arijit Singh",
+  "Lofi Hip Hop Chill Study Beats",
+  "Blinding Lights The Weeknd",
+  "Tum Hi Ho Arijit Singh",
+  "Starboy The Weeknd",
+  "Raataan Lambiyan Jubin Nautiyal",
+  "Night Changes One Direction",
+];
+
+function load247Store() {
+  try {
+    if (!fs.existsSync(MUSIC_247_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(MUSIC_247_FILE, "utf8"));
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function save247Store(store) {
+  try {
+    fs.mkdirSync(MUSIC_247_DIR, { recursive: true });
+    const tmp = `${MUSIC_247_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2), "utf8");
+    fs.renameSync(tmp, MUSIC_247_FILE);
+  } catch { }
+}
+
+function getGuild247(guildId) {
+  const store = load247Store();
+  const cur = store[guildId] || {};
+  const songs = Array.isArray(cur.songs) && cur.songs.length ? cur.songs : [...DEFAULT_247_SONGS];
+  return {
+    enabled: Boolean(cur.enabled),
+    voiceChannelId: cur.voiceChannelId || null,
+    textChannelId: cur.textChannelId || null,
+    shuffle: cur.shuffle !== undefined ? Boolean(cur.shuffle) : true,
+    cursor: Number(cur.cursor || 0),
+    songs,
+    isCustom: Boolean(Array.isArray(cur.songs) && cur.songs.length),
+  };
+}
+
+function updateGuild247(guildId, patch) {
+  const store = load247Store();
+  const cur = getGuild247(guildId);
+  store[guildId] = {
+    enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : cur.enabled,
+    voiceChannelId: patch.voiceChannelId !== undefined ? patch.voiceChannelId : cur.voiceChannelId,
+    textChannelId: patch.textChannelId !== undefined ? patch.textChannelId : cur.textChannelId,
+    shuffle: patch.shuffle !== undefined ? Boolean(patch.shuffle) : cur.shuffle,
+    cursor: patch.cursor !== undefined ? Number(patch.cursor) : cur.cursor,
+    songs: Array.isArray(patch.songs) ? patch.songs : (cur.isCustom ? cur.songs : []),
+  };
+  save247Store(store);
+  return getGuild247(guildId);
+}
+
+function pickNext247Query(guildId, lastTitle = "") {
+  const cfg = getGuild247(guildId);
+  if (!cfg.songs.length) return null;
+  let idx;
+  if (cfg.shuffle && cfg.songs.length > 1) {
+    idx = Math.floor(Math.random() * cfg.songs.length);
+    if (lastTitle && cfg.songs[idx].toLowerCase().includes(lastTitle.toLowerCase().slice(0, 12))) {
+      idx = (idx + 1) % cfg.songs.length;
+    }
+  } else {
+    idx = cfg.cursor % cfg.songs.length;
+  }
+  updateGuild247(guildId, { cursor: (idx + 1) % cfg.songs.length });
+  return cfg.songs[idx];
+}
 
 // ============================================================
 // CONFIGURATION (AUTO-FETCHES TOKEN FROM .env / config.js)
@@ -1273,7 +1357,24 @@ class GuildMusicQueue {
     this.clearIdleTimer();
 
     if (this.tracks.length === 0) {
-      if (this.autoplay && this.history.length > 0) {
+      // 24/7 MULTI-SONG CONTINUOUS ROTATION: keep music playing endlessly when 24/7 is ON!
+      if (this.stay247) {
+        for (let tries = 0; tries < 3; tries++) {
+          const nextQuery = pickNext247Query(this.guildId, this.history[0]?.title || "");
+          if (!nextQuery) break;
+          try {
+            const { tracks: resolved } = await resolveInput(nextQuery, "24/7 Radio");
+            if (resolved && resolved.length > 0) {
+              this.tracks.push(resolved[0]);
+              break;
+            }
+          } catch {
+            // Try next song in 24/7 rotation
+          }
+        }
+      }
+
+      if (this.tracks.length === 0 && this.autoplay && this.history.length > 0) {
         const seed = this.history[0];
         try {
           const suggestions = await searchTracks(
@@ -1297,6 +1398,15 @@ class GuildMusicQueue {
     }
 
     if (this.tracks.length === 0) {
+      if (this.stay247) {
+        // Retry 24/7 rotation cleanly after 4 seconds so it NEVER goes silent!
+        setTimeout(() => {
+          if (!this.destroyed && this.stay247 && !this.current && this.tracks.length === 0) {
+            this.playNext().catch(() => { });
+          }
+        }, 4000);
+        return;
+      }
       this.scheduleIdleDisconnect();
       return;
     }
@@ -1507,6 +1617,32 @@ client.once("clientReady", async () => {
   if (CONFIG.COOKIES_FILE) {
     console.log(`🍪 YouTube cookies loaded from: ${CONFIG.COOKIES_FILE}`);
   }
+
+  // Auto-rejoin & resume all saved 24/7 Multi-Song servers on bot startup/PM2 restart!
+  const store = load247Store();
+  for (const [gid, cfg] of Object.entries(store)) {
+    if (!cfg?.enabled || !cfg.voiceChannelId) continue;
+    try {
+      const guild = client.guilds.cache.get(gid) || (await client.guilds.fetch(gid).catch(() => null));
+      if (!guild) continue;
+      const vc = guild.channels.cache.get(cfg.voiceChannelId) || (await guild.channels.fetch(cfg.voiceChannelId).catch(() => null));
+      if (!vc || vc.type !== ChannelType.GuildVoice) continue;
+      const tc =
+        (cfg.textChannelId && (guild.channels.cache.get(cfg.textChannelId) || (await guild.channels.fetch(cfg.textChannelId).catch(() => null)))) ||
+        channelRouter.resolveRouteChannel(guild, "botembeds", null) ||
+        guild.channels.cache.find((c) => c.isTextBased?.());
+      if (!tc) continue;
+
+      const queue = new GuildMusicQueue(guild, tc, vc);
+      queue.stay247 = true;
+      queue.autoplay = true;
+      queues.set(gid, queue);
+      console.log(`♾️ Auto-resumed 24/7 Multi-Song Radio in ${guild.name} (#${vc.name})`);
+      queue.playNext().catch(() => { });
+    } catch (err) {
+      console.warn(`⚠️ Could not auto-resume 24/7 for guild ${gid}:`, err.message);
+    }
+  }
 });
 
 // Handle Interactive Player Control Buttons
@@ -1645,13 +1781,12 @@ client.on("messageCreate", async (message) => {
           inline: false,
         },
         {
-          name: "🎛️ 8D Sound, Filters & Extras",
+          name: "♾️ 24/7 Multi-Song Radio & Filters",
           value:
-            `\`${p}8d [on|off|slow|fast]\` — Toggle 360° Spatial 8D Sound 🎧\n` +
-            `\`${p}filter <off|8d|8d-slow|8d-fast|bassboost|nightcore|slowed|vaporwave|treble|karaoke>\`\n` +
-            `\`${p}247\` — Toggle 24/7 stay in VC\n` +
-            `\`${p}autoplay\` — Auto-queue related songs\n` +
-            `Search prefixes: \`${p}p yt:...\`, \`${p}p sc:...\`, \`${p}p am:...\`, \`${p}p dz:...\``,
+            `\`${p}247 [on|off]\` — Start/stop continuous 24/7 multi-song music in your VC (auto-resumes after restarts!)\n` +
+            `\`${p}247add <song or playlist URL>\` — Add song(s) to the 24/7 playlist\n` +
+            `\`${p}247list\` · \`${p}247remove <#>\` · \`${p}247shuffle\` · \`${p}247clear\`\n` +
+            `\`${p}8d [on|off|slow|fast]\` · \`${p}filter <name>\` · \`${p}autoplay\``,
           inline: false,
         },
       )
@@ -1813,6 +1948,127 @@ client.on("messageCreate", async (message) => {
     return;
   }
 
+  // ============================================================
+  // 24/7 MULTI-SONG CONTINUOUS PLAYBACK COMMANDS (Work even when idle!)
+  // ============================================================
+  if (cmd === "247list" || cmd === "247playlist") {
+    const cfg247 = getGuild247(guildId);
+    const lines = cfg247.songs.slice(0, 25).map((s, i) => `**${i + 1}.** ${s}`);
+    return message.reply({
+      embeds: [
+        new EmbedBuilder()
+          .setColor(cfg247.enabled ? 0x22c55e : 0x5865f2)
+          .setTitle(`♾️ 24/7 Multi-Song Playlist (${cfg247.songs.length} songs)`)
+          .setDescription(
+            `**Status:** ${cfg247.enabled ? `🟢 LIVE in <#${cfg247.voiceChannelId}>` : "🔴 OFF"} · **Shuffle:** ${cfg247.shuffle ? "ON" : "OFF"} · **Mode:** ${cfg247.isCustom ? "Custom" : "Default Curated"}\n\n` +
+            lines.join("\n") +
+            (cfg247.songs.length > 25 ? `\n*...and ${cfg247.songs.length - 25} more*` : ""),
+          )
+          .setFooter({ text: `Add songs: ${CONFIG.PREFIX}247add <song or URL> • Start: ${CONFIG.PREFIX}247 on` }),
+      ],
+    });
+  }
+
+  if (cmd === "247add") {
+    if (!(await perms.requireTierMessage(message, "mod", "add songs to the 24/7 playlist"))) return;
+    if (!query) return message.reply(`Usage: \`${CONFIG.PREFIX}247add <song name or YouTube/Spotify URL>\``);
+    const cfg247 = getGuild247(guildId);
+    const list = cfg247.isCustom ? [...cfg247.songs] : [];
+
+    // If user pasted a playlist URL, expand all tracks into the 24/7 rotation!
+    if (/^https?:\/\//i.test(query) && /list=|playlist|album/i.test(query)) {
+      const statusMsg = await message.reply("🔎 Importing playlist tracks into your 24/7 rotation...");
+      try {
+        const { playlistTitle, tracks } = await resolveInput(query, message.author.tag);
+        for (const t of tracks.slice(0, 60)) {
+          list.push(t.url || `${t.title} ${t.artist}`);
+        }
+        updateGuild247(guildId, { songs: list });
+        return statusMsg.edit(`✅ Added **${Math.min(60, tracks.length)} songs** from **${playlistTitle || "Playlist"}** to the 24/7 multi-song rotation! (Total: **${list.length}**)`);
+      } catch (err) {
+        return statusMsg.edit(`❌ Could not import playlist: \`${err.message}\``);
+      }
+    }
+
+    list.push(query);
+    updateGuild247(guildId, { songs: list });
+    return message.reply(`✅ Added **${query}** to the 24/7 multi-song playlist! (Total: **${list.length} songs** — view with \`${CONFIG.PREFIX}247list\`)`);
+  }
+
+  if (cmd === "247remove" || cmd === "247rm") {
+    if (!(await perms.requireTierMessage(message, "mod", "remove songs from the 24/7 playlist"))) return;
+    const cfg247 = getGuild247(guildId);
+    if (!cfg247.isCustom) return message.reply(`ℹ️ Using default curated songs. Add custom songs first with \`${CONFIG.PREFIX}247add <song>\`.`);
+    const idx = parseInt(args[0], 10) - 1;
+    if (Number.isNaN(idx) || idx < 0 || idx >= cfg247.songs.length) {
+      return message.reply(`Usage: \`${CONFIG.PREFIX}247remove <1-${cfg247.songs.length}>\``);
+    }
+    const list = [...cfg247.songs];
+    const [removed] = list.splice(idx, 1);
+    updateGuild247(guildId, { songs: list });
+    return message.reply(`🗑️ Removed **${removed}** from the 24/7 playlist.`);
+  }
+
+  if (cmd === "247shuffle") {
+    if (!(await perms.requireTierMessage(message, "mod", "toggle 24/7 shuffle"))) return;
+    const cfg247 = getGuild247(guildId);
+    const next = updateGuild247(guildId, { shuffle: !cfg247.shuffle });
+    return message.reply(`🔀 24/7 Multi-Song Shuffle is now **${next.shuffle ? "ON" : "OFF"}**.`);
+  }
+
+  if (cmd === "247clear") {
+    if (!(await perms.requireTierMessage(message, "admin", "reset the 24/7 playlist"))) return;
+    updateGuild247(guildId, { songs: [], cursor: 0 });
+    return message.reply("🧹 Cleared custom 24/7 songs (reverted to built-in curated multi-song rotation).");
+  }
+
+  if (cmd === "247" || cmd === "247start" || cmd === "247stop") {
+    if (!(await perms.requireTierMessage(message, "mod", "control 24/7 continuous music mode"))) return;
+    const modeArg = cmd === "247start" ? "on" : cmd === "247stop" ? "off" : (args[0] || "").toLowerCase();
+    const curCfg = getGuild247(guildId);
+    let q = queues.get(guildId);
+    const turnOn = modeArg === "on" ? true : modeArg === "off" ? false : !(q?.stay247 || curCfg.enabled);
+
+    if (!turnOn) {
+      updateGuild247(guildId, { enabled: false });
+      if (q) {
+        q.stay247 = false;
+        if (cmd === "247stop") q.destroy();
+      }
+      return message.reply("⏱️ **24/7 Multi-Song Mode DISABLED** — I will no longer auto-loop 24/7.");
+    }
+
+    const vc = message.member?.voice?.channel || q?.voiceChannel;
+    if (!vc || vc.type !== ChannelType.GuildVoice) {
+      return message.reply("⚠️ Join a standard **Voice Channel** first, then run `%247 on`!");
+    }
+
+    if (!q) {
+      q = new GuildMusicQueue(message.guild, message.channel, vc);
+      queues.set(guildId, q);
+    }
+    q.stay247 = true;
+    q.autoplay = true;
+    q.clearIdleTimer();
+    const saved = updateGuild247(guildId, {
+      enabled: true,
+      voiceChannelId: vc.id,
+      textChannelId: message.channel.id,
+    });
+
+    await message.reply(
+      `♾️ **24/7 Multi-Song Radio ENABLED in <#${vc.id}>!**\n` +
+      `• Rotating **${saved.songs.length} songs** non-stop (Shuffle: **${saved.shuffle ? "ON" : "OFF"}**)\n` +
+      `• Auto-rejoins & resumes after bot restarts!\n` +
+      `• Add your own songs/playlists anytime with \`${CONFIG.PREFIX}247add <song or URL>\` · View with \`${CONFIG.PREFIX}247list\``,
+    );
+
+    if (!q.current && q.tracks.length === 0) {
+      q.playNext().catch(() => { });
+    }
+    return;
+  }
+
   // Remaining commands require an active queue
   const queue = queues.get(guildId);
   const musicCommands = new Set([
@@ -1840,7 +2096,6 @@ client.on("messageCreate", async (message) => {
     "seek",
     "filter",
     "8d",
-    "247",
     "autoplay",
   ]);
   if (!musicCommands.has(cmd)) return;
@@ -2071,17 +2326,6 @@ client.on("messageCreate", async (message) => {
       await queue.replayWithOptions(elapsed);
     }
     return;
-  }
-
-  // %247
-  if (cmd === "247") {
-    queue.stay247 = !queue.stay247;
-    if (queue.stay247) queue.clearIdleTimer();
-    return message.reply(
-      queue.stay247
-        ? "♾️ **24/7 Mode ENABLED** — I will stay in the voice channel indefinitely."
-        : "⏱️ **24/7 Mode DISABLED** — I will auto-leave after 3 minutes of inactivity.",
-    );
   }
 
   // %autoplay
