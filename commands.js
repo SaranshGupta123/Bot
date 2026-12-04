@@ -122,12 +122,12 @@ const commandCategories = [
     name: "📚 Study & Focus Bot (Members • Admin Config • Whitelist Reset)",
     commands: [
       "`%pomo [work] [break] [subject]` / `%focus [mins] [subject]` — Interactive focus timers with Pause/+10m/Finish buttons",
-      "`%study start|strict|stop|status|log <mins> [subject]` — Focus timer, Strict Focus Role mode & manual logging",
+      "`%dnd [mins] [subject]` / `%study lock [mins] [subject]` — **Role-Lock DND Mode**: temporarily strips roles, tags `[DND]` nick, enables DND Ping Shield & sends DM unlock button",
+      "`%undnd` / `%unfocus` / `%study unlock` — Self-exit Focus/DND Mode anytime & restore all roles immediately (or click the button in server/DM)",
       "`%studylb [daily|weekly|monthly|all|streak]` — Study leaderboards & `%study stats [@user]` / `%forest`",
       "`%study group <mins> <topic>` — Joinable Group Focus session for study buddies",
       "`%todo add|list|done|del|clear` · `%exam add|list|del` · `%flash add|list|study|del` — Checklist, Exams & Flashcards",
-      "`%goal <mins>` · `%checkin <goal>` · `%study quote|tip|subjects|history|ranks|vcs`",
-      "**Staff:** `%study grant` (Mod) · `%study setvc|setlog|setfocusrole|addrank|config` (Admin) · `%study reset` (Whitelist)",
+      "**Staff:** `%study grant|restore @user` (Mod) · `%study setupdnd|hidechannel|showchannel|setvc|setlog|setfocusrole|addrank|config` (Admin) · `%study reset` (Whitelist)",
     ],
   },
   {

@@ -50,7 +50,11 @@ const commandCategories = {
   "📚 Study & Focus Bot (Members • Admin • Whitelist)": [
     {
       name: "`%pomo [work] [break] [subject]` / `%focus [mins] [subject]`",
-      value: "Interactive Pomodoro / Focus timer with **Pause**, **+10m**, and **Finish & Log** buttons.\n**Example:** `%pomo 25 5 Math` · `%study strict 45 Coding`",
+      value: "Interactive Pomodoro / Focus timer with **Pause**, **+10m**, and **Finish & Log** buttons.\n**Example:** `%pomo 25 5 Math` · `%focus 45 Coding`",
+    },
+    {
+      name: "`%dnd [mins] [subject]` · `%undnd` / `%unfocus` (Role-Lock DND Mode)",
+      value: "Temporarily removes your server roles (safely backed up in SQLite), sets `[DND]` nickname, enables auto-reply **DND Ping Shield**, and restores all roles when done OR anytime you click **🔓 Exit Focus & Restore My Roles** (works in server & DM) or run `%undnd` / `%unfocus` / `%study unlock`!",
     },
     {
       name: "`%studylb [daily|weekly|monthly|all|streak]` & `%study stats [@user]`",
@@ -62,7 +66,7 @@ const commandCategories = {
     },
     {
       name: "`%study` Staff Controls",
-      value: "**Mod:** `%study grant @user <mins>` · **Admin:** `%study setvc #vc`, `setlog #ch`, `setfocusrole @Role`, `addrank <hrs> @Role`, `config` · **Whitelist:** `%study reset`",
+      value: "**Mod:** `%study grant @user <mins>`, `%study restore @user` · **Admin:** `%study setupdnd`, `hidechannel #ch`, `showchannel #ch`, `setvc #vc`, `setlog #ch`, `setfocusrole @Role`, `addrank <hrs> @Role`, `config` · **Whitelist:** `%study reset`",
     },
   ],
 

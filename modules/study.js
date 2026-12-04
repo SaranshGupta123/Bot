@@ -15,6 +15,7 @@ const {
   ButtonStyle,
   Events,
   ChannelType,
+  PermissionsBitField,
 } = require("discord.js");
 const perms = require("./permissions");
 const channelRouter = require("./channelRouter");
@@ -168,13 +169,28 @@ function initStudyModule(ctx) {
       role_id TEXT NOT NULL,
       PRIMARY KEY (guild_id, hours)
     );
+
+    CREATE TABLE IF NOT EXISTS study_role_locks (
+      guild_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      saved_roles_json TEXT NOT NULL,
+      saved_nickname TEXT,
+      had_nickname INTEGER NOT NULL DEFAULT 0,
+      focus_role_id TEXT,
+      subject TEXT NOT NULL DEFAULT 'Deep Focus',
+      channel_id TEXT,
+      started_at INTEGER NOT NULL,
+      ends_at INTEGER NOT NULL,
+      PRIMARY KEY (guild_id, user_id)
+    );
   `);
 
-  // In-memory active focus timers, group sessions, VC trackers & flashcard quiz states
+  // In-memory active focus timers, group sessions, VC trackers, DND ping cooldowns & flashcard quiz states
   const activeTimers = new Map(); // `${guildId}:${userId}` -> timer state
   const activeGroupSessions = new Map(); // groupId -> { guildId, channelId, hostId, topic, minutes, participants: Set, started, timeout }
   const activeVcSessions = new Map(); // `${guildId}:${userId}` -> { guildId, userId, channelId, startedAt }
   const flashQuizState = new Map(); // `${guildId}:${userId}` -> { cards, idx, revealed }
+  const dndMentionCooldowns = new Map(); // `${guildId}:${userId}` -> timestamp
 
   // ==========================================================================
   // CONFIG & DB HELPERS
@@ -341,19 +357,198 @@ function initStudyModule(ctx) {
     };
   }
 
-  async function toggleFocusRole(guild, userId, add) {
-    const cfg = getConfig(guild.id);
-    if (!cfg.focusRoleId) return false;
-    const member = await guild.members.fetch(userId).catch(() => null);
-    if (!member) return false;
-    if (add) {
-      return member.roles.add(cfg.focusRoleId, "Started Strict Focus session").then(() => true).catch(() => false);
-    }
-    return member.roles.remove(cfg.focusRoleId, "Finished Strict Focus session").then(() => true).catch(() => false);
+  // ==========================================================================
+  // PERSISTENT ROLE-LOCK + DND FOCUS ENGINE (Crash-Safe SQLite Backup!)
+  // ==========================================================================
+  function getRoleLock(guildId, userId) {
+    return db.prepare("SELECT * FROM study_role_locks WHERE guild_id = ? AND user_id = ?").get(guildId, userId) || null;
   }
 
-  function buildTimerControls(ownerId, paused = false) {
-    return new ActionRowBuilder().addComponents(
+  async function lockMemberRolesForStudy(guild, member, { minutes, subject, channelId }) {
+    const cfg = getConfig(guild.id);
+    const botMe = guild.members.me;
+    const canManageRoles = Boolean(botMe?.permissions?.has?.(PermissionsBitField.Flags.ManageRoles));
+    const botTopPos = botMe?.roles?.highest?.position ?? 0;
+
+    // Collect every role below the bot that isn't @everyone, managed (booster/bot), or already the focus role
+    const removableRoles = [];
+    if (canManageRoles && member?.roles?.cache) {
+      for (const r of member.roles.cache.values()) {
+        if (r.id === guild.id) continue;
+        if (r.managed) continue;
+        if (cfg.focusRoleId && r.id === cfg.focusRoleId) continue;
+        if (r.position >= botTopPos) continue;
+        removableRoles.push(r.id);
+      }
+    }
+
+    const hadNick = Boolean(member.nickname);
+    const savedNick = member.nickname || null;
+    const now = Date.now();
+    const endsAt = now + minutes * 60 * 1000;
+
+    // Persist snapshot to SQLite BEFORE removing roles so even a VPS/PM2 crash NEVER loses roles!
+    db.prepare(
+      `INSERT INTO study_role_locks
+       (guild_id, user_id, saved_roles_json, saved_nickname, had_nickname, focus_role_id, subject, channel_id, started_at, ends_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(guild_id, user_id) DO UPDATE SET
+         saved_roles_json = excluded.saved_roles_json,
+         saved_nickname = excluded.saved_nickname,
+         had_nickname = excluded.had_nickname,
+         focus_role_id = excluded.focus_role_id,
+         subject = excluded.subject,
+         channel_id = excluded.channel_id,
+         started_at = excluded.started_at,
+         ends_at = excluded.ends_at`,
+    ).run(
+      guild.id,
+      member.id,
+      JSON.stringify(removableRoles),
+      savedNick,
+      hadNick ? 1 : 0,
+      cfg.focusRoleId || null,
+      subject,
+      channelId || null,
+      now,
+      endsAt,
+    );
+
+    let removedCount = 0;
+    if (removableRoles.length && canManageRoles) {
+      const ok = await member.roles.remove(removableRoles, `Focus/DND Mode (${minutes}m: ${subject})`).then(() => true).catch(() => false);
+      if (ok) removedCount = removableRoles.length;
+    }
+
+    let focusRoleAdded = false;
+    if (cfg.focusRoleId && canManageRoles && guild.roles.cache.has(cfg.focusRoleId)) {
+      focusRoleAdded = await member.roles.add(cfg.focusRoleId, "Entered Focus / DND Mode").then(() => true).catch(() => false);
+    }
+
+    // Apply [DND] nickname tag if bot can manage this member's nickname
+    let nickChanged = false;
+    if (
+      botMe?.permissions?.has?.(PermissionsBitField.Flags.ManageNicknames) &&
+      member.id !== guild.ownerId &&
+      (member.roles?.highest?.position ?? 0) < botTopPos
+    ) {
+      const baseName = member.nickname || member.user.username;
+      const dndNick = `[DND] ${baseName}`.slice(0, 32);
+      nickChanged = await member.setNickname(dndNick, "Entered Study Focus / DND Mode").then(() => true).catch(() => false);
+    }
+
+    // DM the member an instant self-unlock button so they can exit even if channels are hidden!
+    const dmRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`study_unlock:${guild.id}:${member.id}`)
+        .setLabel("🔓 Exit Focus & Restore My Roles")
+        .setStyle(ButtonStyle.Danger),
+    );
+    member.user
+      ?.send?.({
+        embeds: [
+          new EmbedBuilder()
+            .setColor(0xef4444)
+            .setTitle(`🔕 Focus / DND Mode Active — ${guild.name}`)
+            .setDescription(
+              `**Subject:** ${subject}\n` +
+              `**Ends:** <t:${Math.floor(endsAt / 1000)}:R>\n` +
+              `**Saved Roles:** **${removedCount}** role(s) safely backed up\n\n` +
+              `💡 *Tip: Click your Discord avatar → **🔴 Do Not Disturb** to also mute desktop/mobile sounds.*\n` +
+              `You can click the button below anytime (or run \`${prefix}undnd\` in server) to exit early and get all your roles back immediately!`,
+            ),
+        ],
+        components: [dmRow],
+      })
+      .catch(() => { });
+
+    return { removedCount, focusRoleAdded, nickChanged, totalSaved: removableRoles.length };
+  }
+
+  async function restoreMemberRolesFromStudy(guild, userId, { reason = "Focus session finished" } = {}) {
+    const lock = getRoleLock(guild.id, userId);
+    if (!lock) return { found: false, restoredCount: 0, lock: null };
+
+    // Remove lock row first so repeat clicks never double-fire
+    db.prepare("DELETE FROM study_role_locks WHERE guild_id = ? AND user_id = ?").run(guild.id, userId);
+
+    let savedIds = [];
+    try {
+      const parsed = JSON.parse(lock.saved_roles_json || "[]");
+      if (Array.isArray(parsed)) savedIds = parsed.map(String);
+    } catch { }
+
+    const member = await guild.members.fetch(userId).catch(() => null);
+    let restoredCount = 0;
+
+    if (member) {
+      const botMe = guild.members.me;
+      const canManageRoles = Boolean(botMe?.permissions?.has?.(PermissionsBitField.Flags.ManageRoles));
+      const botTopPos = botMe?.roles?.highest?.position ?? 0;
+
+      if (canManageRoles) {
+        if (lock.focus_role_id && member.roles.cache.has(lock.focus_role_id)) {
+          await member.roles.remove(lock.focus_role_id, reason).catch(() => { });
+        }
+        const validToAdd = savedIds.filter((id) => {
+          const r = guild.roles.cache.get(id);
+          return r && !r.managed && r.position < botTopPos && !member.roles.cache.has(id);
+        });
+        if (validToAdd.length) {
+          const ok = await member.roles.add(validToAdd, reason).then(() => true).catch(() => false);
+          if (ok) restoredCount = validToAdd.length;
+        }
+      }
+
+      if (
+        botMe?.permissions?.has?.(PermissionsBitField.Flags.ManageNicknames) &&
+        member.id !== guild.ownerId &&
+        (member.roles?.highest?.position ?? 0) < botTopPos &&
+        member.nickname?.startsWith("[DND] ")
+      ) {
+        const origNick = lock.had_nickname ? lock.saved_nickname : null;
+        await member.setNickname(origNick, reason).catch(() => { });
+      }
+    }
+
+    return { found: true, restoredCount, lock };
+  }
+
+  // Periodic sweep (every 30s + startup) to auto-restore any expired Role-Locks even after PM2 restarts!
+  async function sweepExpiredRoleLocks() {
+    try {
+      const expired = db.prepare("SELECT * FROM study_role_locks WHERE ends_at <= ?").all(Date.now());
+      for (const lock of expired) {
+        const key = `${lock.guild_id}:${lock.user_id}`;
+        if (activeTimers.has(key)) continue; // handled by live timer
+        const guild = client.guilds.cache.get(lock.guild_id);
+        if (!guild) continue;
+        const resRestore = await restoreMemberRolesFromStudy(guild, lock.user_id, { reason: "Study Focus/DND timer completed" });
+        const mins = Math.max(1, Math.round((lock.ends_at - lock.started_at) / 60000));
+        const user = await client.users.fetch(lock.user_id).catch(() => ({ id: lock.user_id, username: lock.user_id }));
+        await recordStudySession({
+          guild,
+          user,
+          minutes: mins,
+          subject: lock.subject,
+          source: "dnd-role-lock",
+        }).catch(() => { });
+        const ch = lock.channel_id ? guild.channels.cache.get(lock.channel_id) : null;
+        if (ch?.isTextBased?.()) {
+          ch.send(`🔓 <@${lock.user_id}> Focus / DND Mode finished (**${fmtMins(mins)}** logged for **${lock.subject}**)! Restored **${resRestore.restoredCount}** role(s).`).catch(() => { });
+        }
+      }
+    } catch { }
+  }
+
+  client.once(Events.ClientReady, () => {
+    sweepExpiredRoleLocks().catch(() => { });
+  });
+  const sweepInterval = setInterval(() => sweepExpiredRoleLocks().catch(() => { }), 30_000);
+  if (typeof sweepInterval.unref === "function") sweepInterval.unref();
+
+  function buildTimerControls(ownerId, paused = false, roleLocked = false, guildId = "") {
+    const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`study_pause:${ownerId}`)
         .setLabel(paused ? "▶ Resume" : "⏸ Pause")
@@ -363,10 +558,11 @@ function initStudyModule(ctx) {
         .setLabel("+10m")
         .setStyle(ButtonStyle.Primary),
       new ButtonBuilder()
-        .setCustomId(`study_finish:${ownerId}`)
-        .setLabel("⏹ Finish & Log")
+        .setCustomId(roleLocked && guildId ? `study_unlock:${guildId}:${ownerId}` : `study_finish:${ownerId}`)
+        .setLabel(roleLocked ? "🔓 Exit DND & Restore Roles" : "⏹ Finish & Log")
         .setStyle(ButtonStyle.Danger),
     );
+    return row;
   }
 
   async function finishTimer(key, completedNaturally = true, replyTarget = null) {
@@ -384,13 +580,17 @@ function initStudyModule(ctx) {
 
     const guild = client.guilds.cache.get(t.guildId);
     const user = await client.users.fetch(t.userId).catch(() => ({ id: t.userId, username: t.username }));
-    if (guild && t.strict) {
-      await toggleFocusRole(guild, t.userId, false);
+    let restoredInfo = "";
+    if (guild && t.roleLocked) {
+      const rr = await restoreMemberRolesFromStudy(guild, t.userId, { reason: completedNaturally ? "Focus timer finished" : "Exited Focus/DND Mode" });
+      if (rr.found) {
+        restoredInfo = `\n🔓 **Roles Restored:** Gave back **${rr.restoredCount}** saved role(s) & removed Focus/DND mode!`;
+      }
     }
 
     if (!guild || (totalWorkedMs < 60_000 && !completedNaturally)) {
       if (replyTarget) {
-        await replyTarget("⏹ Focus timer cancelled (less than 1 minute studied — nothing logged).").catch(() => { });
+        await replyTarget(`⏹ Focus session ended (<1m studied — nothing logged).${restoredInfo}`).catch(() => { });
       }
       return null;
     }
@@ -400,11 +600,12 @@ function initStudyModule(ctx) {
       user,
       minutes: loggedMins,
       subject: t.subject,
-      source: t.isPomodoro ? "pomodoro" : (t.strict ? "strict-focus" : "focus-timer"),
+      source: t.isPomodoro ? "pomodoro" : (t.roleLocked ? "dnd-role-lock" : "focus-timer"),
       isPomodoro: t.isPomodoro,
     });
 
     const extras = [];
+    if (restoredInfo) extras.push(restoredInfo.trim());
     if (res.grewTree) extras.push("🌳 **+1 Focus Tree** planted in your `%forest`!");
     if (res.hitDailyGoal) extras.push("🎉 **DAILY STUDY GOAL REACHED!**");
     if (res.grantedRoles.length) {
@@ -505,11 +706,38 @@ function initStudyModule(ctx) {
   });
 
   // ==========================================================================
-  // INTERACTIVE BUTTONS (Timer Controls, Flashcards, Group Focus Sessions)
+  // INTERACTIVE BUTTONS (Timer Controls, DM/Server Role Unlock, Flashcards, Group)
   // ==========================================================================
   client.on(Events.InteractionCreate, async (interaction) => {
-    if (!interaction.isButton() || !interaction.guild) return;
+    if (!interaction.isButton()) return;
     const cid = interaction.customId || "";
+
+    // 0. Self-Unlock Button (Works in BOTH Server Channels AND DMs!)
+    if (cid.startsWith("study_unlock:")) {
+      const [, gid, ownerId] = cid.split(":");
+      if (interaction.user.id !== ownerId) {
+        return interaction.reply({ content: "❌ Only the student who started Focus/DND Mode can click this button.", ephemeral: true });
+      }
+      const key = `${gid}:${ownerId}`;
+      await interaction.deferUpdate().catch(() => { });
+      if (activeTimers.has(key)) {
+        await finishTimer(key, false, (payload) => interaction.editReply(payload));
+        return;
+      }
+      const guild = client.guilds.cache.get(gid);
+      if (!guild) return interaction.followUp({ content: "❌ Server not found.", ephemeral: true }).catch(() => { });
+      const rr = await restoreMemberRolesFromStudy(guild, ownerId, { reason: "Self-exited Focus/DND Mode via button" });
+      if (!rr.found) {
+        return interaction.editReply({ content: "ℹ️ Your Focus/DND Mode was already unlocked and roles restored.", embeds: [], components: [] }).catch(() => { });
+      }
+      return interaction.editReply({
+        content: `🔓 **Focus / DND Mode Ended!** Restored **${rr.restoredCount}** saved role(s) in **${guild.name}**.`,
+        embeds: [],
+        components: [],
+      }).catch(() => { });
+    }
+
+    if (!interaction.guild) return;
 
     // 1. Personal Timer Controls
     if (cid.startsWith("study_pause:") || cid.startsWith("study_extend:") || cid.startsWith("study_finish:")) {
@@ -535,7 +763,7 @@ function initStudyModule(ctx) {
                 .setTitle(`⏸ Focus Paused — ${t.subject}`)
                 .setDescription(`Studied so far: **${fmtMins(Math.round(t.elapsedMs / 60000))}** / **${fmtMins(t.targetMinutes)}**\nClick **▶ Resume** when ready.`),
             ],
-            components: [buildTimerControls(ownerId, true)],
+            components: [buildTimerControls(ownerId, true, t.roleLocked, t.guildId)],
           });
         } else {
           t.paused = false;
@@ -547,7 +775,7 @@ function initStudyModule(ctx) {
                 .setTitle(`🍅 Focus Resumed — ${t.subject}`)
                 .setDescription(`Ends <t:${Math.floor(t.endsAt / 1000)}:R> · Target: **${fmtMins(t.targetMinutes)}**`),
             ],
-            components: [buildTimerControls(ownerId, false)],
+            components: [buildTimerControls(ownerId, false, t.roleLocked, t.guildId)],
           });
         }
       }
@@ -555,6 +783,9 @@ function initStudyModule(ctx) {
       if (action === "study_extend") {
         t.targetMinutes = Math.min(240, t.targetMinutes + 10);
         if (!t.paused) scheduleTimerTimeout(key);
+        if (t.roleLocked) {
+          db.prepare("UPDATE study_role_locks SET ends_at = ? WHERE guild_id = ? AND user_id = ?").run(t.endsAt, t.guildId, t.userId);
+        }
         return interaction.reply({ content: `➕ Extended session by **+10 minutes** (New target: **${fmtMins(t.targetMinutes)}**).`, ephemeral: true });
       }
 
@@ -692,15 +923,49 @@ function initStudyModule(ctx) {
   });
 
   // ==========================================================================
-  // MESSAGE COMMANDS (Accessible to ALL Members + Mod/Admin/Whitelist Controls)
+  // DND PING SHIELD + MESSAGE COMMANDS
   // ==========================================================================
   client.on(Events.MessageCreate, async (message) => {
     if (!message.guild || message.author.bot) return;
+
+    // Auto-reply DND Shield when someone @mentions a student who is in Focus / DND Mode!
+    if (message.mentions.users.size > 0 && !message.content.trim().startsWith(prefix)) {
+      for (const mentioned of message.mentions.users.values()) {
+        if (mentioned.bot || mentioned.id === message.author.id) continue;
+        const lock = getRoleLock(message.guild.id, mentioned.id);
+        const timer = activeTimers.get(`${message.guild.id}:${mentioned.id}`);
+        if (!lock && !timer) continue;
+        const ck = `${message.guild.id}:${mentioned.id}`;
+        if (Date.now() - (dndMentionCooldowns.get(ck) || 0) < 20_000) continue;
+        dndMentionCooldowns.set(ck, Date.now());
+        const subj = lock?.subject || timer?.subject || "Studying";
+        const ends = lock?.ends_at || timer?.endsAt;
+        message
+          .reply({
+            content: `🔕 **${mentioned.username}** is currently in **Focus / DND Mode** (**${subj}**${ends ? ` — ends <t:${Math.floor(ends / 1000)}:R>` : ""}). Please don't disturb them!`,
+            allowedMentions: { parse: [], repliedUser: false },
+          })
+          .catch(() => { });
+        break;
+      }
+    }
+
     const raw = message.content.trim();
     if (!raw.startsWith(prefix)) return;
 
     const args = raw.slice(prefix.length).trim().split(/\s+/);
     const cmd = (args[0] || "").toLowerCase();
+
+    // ---- DND ROLE-LOCK SHORTCUTS: %dnd / %undnd / %unfocus ----
+    if (cmd === "dnd" || cmd === "studyfocus" || cmd === "lockfocus") {
+      const mins = Math.max(5, Math.min(240, parseInt(args[1], 10) || 45));
+      const subject = args.slice(2).join(" ") || "Deep Focus";
+      return startFocusSession(message, { minutes: mins, breakMinutes: 5, subject, isPomodoro: false, strict: true, roleLock: true });
+    }
+
+    if (cmd === "undnd" || cmd === "unfocus" || cmd === "unlockstudy") {
+      return handleSelfUnlock(message);
+    }
 
     // ------------------------------------------------------------------------
     // SHORTCUTS: %pomo, %pomodoro, %focus, %studylb, %slb, %goal, %forest,
@@ -910,13 +1175,12 @@ function initStudyModule(ctx) {
         .setTitle("📚 Study & Focus Hub — All Commands")
         .addFields(
           {
-            name: "⏱️ Focus Timers & Group Study (Everyone)",
+            name: "⏱️ Focus Timers, Role-Lock DND & Group Study (Everyone)",
             value:
-              `\`${prefix}pomo [work=25] [break=5] [subject]\` — Interactive Pomodoro timer\n` +
-              `\`${prefix}focus [mins=45] [subject]\` / \`${prefix}study start [mins] [subject]\`\n` +
-              `\`${prefix}study strict [mins] [subject]\` — Deep focus + auto Focus Role\n` +
-              `\`${prefix}study stop\` · \`${prefix}study status\` · \`${prefix}study log <mins> [subject]\`\n` +
-              `\`${prefix}study group <mins> <topic>\` — Start a joinable Group Focus Session`,
+              `\`${prefix}dnd [mins=45] [subject]\` / \`${prefix}study lock [mins] [subject]\` — **Focus DND Role-Lock** (temporarily removes your roles, adds \`[DND]\` tag + ping shield & restores roles automatically!)\n` +
+              `\`${prefix}undnd\` / \`${prefix}unfocus\` / \`${prefix}study unlock\` — Exit Focus/DND Mode & restore all your roles anytime!\n` +
+              `\`${prefix}pomo [work=25] [break=5] [subject]\` · \`${prefix}focus [mins] [subject]\` · \`${prefix}study stop|status|log\`\n` +
+              `\`${prefix}study group <mins> <topic>\` — Joinable Group Focus Session`,
           },
           {
             name: "🏆 Leaderboards, Stats & Focus Forest (Everyone)",
@@ -936,8 +1200,8 @@ function initStudyModule(ctx) {
           {
             name: "⚙️ Staff & Admin Controls (Mod / Admin / Whitelist)",
             value:
-              `**Mod:** \`${prefix}study grant @user <mins> [subject]\`\n` +
-              `**Admin:** \`${prefix}study setvc <#vc>\`, \`removevc\`, \`vcs\`, \`setlog <#ch>\`, \`setfocusrole <@role>\`, \`addrank <hours> <@role>\`, \`removerank <hours>\`, \`ranks\`, \`config\`\n` +
+              `**Mod:** \`${prefix}study grant @user <mins>\` · \`${prefix}study restore @user\`\n` +
+              `**Admin:** \`${prefix}study setupdnd\`, \`hidechannel #ch\`, \`showchannel #ch\`, \`setvc #vc\`, \`setlog #ch\`, \`setfocusrole @Role\`, \`addrank <hrs> @Role\`, \`config\`\n` +
               `**Whitelist (Sensitive):** \`${prefix}study reset <@user|all>\``,
           },
         )
@@ -945,18 +1209,43 @@ function initStudyModule(ctx) {
       return message.reply({ embeds: [embed] });
     }
 
-    if (sub === "start" || sub === "strict") {
-      const mins = Math.max(5, Math.min(180, parseInt(args[2], 10) || 45));
+    if (sub === "start" || sub === "strict" || sub === "lock" || sub === "dnd") {
+      const mins = Math.max(5, Math.min(240, parseInt(args[2], 10) || 45));
       const subject = args.slice(3).join(" ") || "General Study";
-      return startFocusSession(message, { minutes: mins, breakMinutes: 5, subject, isPomodoro: false, strict: sub === "strict" });
+      const useRoleLock = sub === "strict" || sub === "lock" || sub === "dnd";
+      return startFocusSession(message, { minutes: mins, breakMinutes: 5, subject, isPomodoro: false, strict: useRoleLock, roleLock: useRoleLock });
+    }
+
+    if (sub === "unlock" || sub === "undnd" || sub === "unfocus") {
+      return handleSelfUnlock(message);
     }
 
     if (sub === "stop" || sub === "end") {
       const key = `${message.guild.id}:${message.author.id}`;
-      if (!activeTimers.has(key)) {
-        return message.reply("ℹ️ You don't have an active focus timer right now.");
+      if (activeTimers.has(key)) {
+        return finishTimer(key, false, (payload) => message.reply(payload));
       }
-      return finishTimer(key, false, (payload) => message.reply(payload));
+      if (getRoleLock(message.guild.id, message.author.id)) {
+        return handleSelfUnlock(message);
+      }
+      return message.reply("ℹ️ You don't have an active focus timer or DND role lock right now.");
+    }
+
+    if (sub === "restore") {
+      if (!(await perms.requireTierMessage(message, "mod", "restore a member's study-locked roles"))) return;
+      const target = message.mentions.users.first();
+      if (!target) return message.reply(`Usage: \`${prefix}study restore @user\``);
+      const key = `${message.guild.id}:${target.id}`;
+      if (activeTimers.has(key)) {
+        await finishTimer(key, false);
+        return message.reply(`✅ Ended ${target}'s active Focus/DND timer and restored their roles.`);
+      }
+      const rr = await restoreMemberRolesFromStudy(message.guild, target.id, { reason: `Restored by ${message.author.tag}` });
+      return message.reply(
+        rr.found
+          ? `✅ Restored **${rr.restoredCount}** saved role(s) for ${target}.`
+          : `ℹ️ ${target} does not have any saved Focus/DND locked roles.`,
+      );
     }
 
     if (sub === "status") {
@@ -1157,9 +1446,53 @@ function initStudyModule(ctx) {
       return message.reply(`✅ Granted **+${fmtMins(res.minutes)}** to ${target} (**${subject}**). New total: **${fmtMins(res.userRow.total_minutes)}**.`);
     }
 
-    // ---- ADMIN TIER: SERVER STUDY CONFIG ----
-    if (["setvc", "removevc", "setlog", "setfocusrole", "addrank", "removerank", "config"].includes(sub)) {
+    // ---- ADMIN TIER: SERVER STUDY CONFIG + DND CHANNEL SETUP ----
+    if (["setupdnd", "hidechannel", "showchannel", "setvc", "removevc", "setlog", "setfocusrole", "addrank", "removerank", "config"].includes(sub)) {
       if (!(await perms.requireTierMessage(message, "admin", "configure server study settings"))) return;
+
+      if (sub === "setupdnd") {
+        let role = message.guild.roles.cache.find((r) => r.name.toLowerCase().includes("focusing (dnd)"));
+        if (!role) {
+          role = await message.guild.roles
+            .create({
+              name: "📚 Focusing (DND)",
+              color: 0xef4444,
+              hoist: true,
+              reason: "Study Focus / DND Mode role created via %study setupdnd",
+            })
+            .catch(() => null);
+        }
+        if (!role) return message.reply("❌ Missing **Manage Roles** permission to create the Focusing (DND) role.");
+        saveConfig(message.guild.id, { focusRoleId: role.id });
+        return message.reply(
+          `✅ **DND Study Mode Ready!**\n` +
+          `• Focus Role: ${role}\n` +
+          `• Use \`${prefix}study hidechannel #gaming #memes\` to hide distracting channels while students are in \`${prefix}dnd\` mode!\n` +
+          `• Students start anytime with \`${prefix}dnd 45 Math\` and can exit anytime with \`${prefix}undnd\` or the DM button!`,
+        );
+      }
+
+      if (sub === "hidechannel" || sub === "showchannel") {
+        const cfg = getConfig(message.guild.id);
+        if (!cfg.focusRoleId) {
+          return message.reply(`⚠️ Run \`${prefix}study setupdnd\` (or \`${prefix}study setfocusrole @Role\`) first!`);
+        }
+        const channels = [...message.mentions.channels.values()];
+        if (!channels.length) return message.reply(`Usage: \`${prefix}study ${sub} #channel1 [#channel2 ...]\``);
+        const updated = [];
+        for (const ch of channels) {
+          const ok = await ch.permissionOverwrites
+            .edit(cfg.focusRoleId, { ViewChannel: sub === "hidechannel" ? false : null })
+            .then(() => true)
+            .catch(() => false);
+          if (ok) updated.push(`<#${ch.id}>`);
+        }
+        return message.reply(
+          sub === "hidechannel"
+            ? `🔕 Hidden ${updated.join(", ")} from <@&${cfg.focusRoleId}> during Focus/DND Mode!`
+            : `👁️ Restored visibility of ${updated.join(", ")} for <@&${cfg.focusRoleId}>.`,
+        );
+      }
 
       if (sub === "setvc" || sub === "removevc") {
         const ch = message.mentions.channels.first() || message.guild.channels.cache.get((args[2] || "").replace(/\D/g, "")) || message.member.voice?.channel;
@@ -1246,13 +1579,26 @@ function initStudyModule(ctx) {
     return message.reply(`❓ Unknown study command. Run \`${prefix}study help\` to see all Study & Focus features!`);
   });
 
-  async function startFocusSession(message, { minutes, breakMinutes, subject, isPomodoro, strict }) {
+  async function handleSelfUnlock(message) {
     const key = `${message.guild.id}:${message.author.id}`;
     if (activeTimers.has(key)) {
-      return message.reply(`⏱️ You already have an active focus timer! Check \`${prefix}study status\` or end it with \`${prefix}study stop\`.`);
+      return finishTimer(key, false, (payload) => message.reply(payload));
+    }
+    const rr = await restoreMemberRolesFromStudy(message.guild, message.author.id, { reason: "Self-exited Focus/DND Mode" });
+    if (!rr.found) {
+      return message.reply("ℹ️ You are not currently in Focus / DND Mode.");
+    }
+    return message.reply(`🔓 **Focus / DND Mode Removed!** Restored **${rr.restoredCount}** saved role(s) and reset your nickname.`);
+  }
+
+  async function startFocusSession(message, { minutes, breakMinutes, subject, isPomodoro, strict, roleLock = false }) {
+    const key = `${message.guild.id}:${message.author.id}`;
+    if (activeTimers.has(key)) {
+      return message.reply(`⏱️ You already have an active focus timer! Check \`${prefix}study status\` or end it with \`${prefix}undnd\` / \`${prefix}study stop\`.`);
     }
 
     const cleanSubj = String(subject || "General Study").trim().slice(0, 50) || "General Study";
+    const useRoleLock = Boolean(roleLock || strict);
     const state = {
       guildId: message.guild.id,
       channelId: message.channel.id,
@@ -1262,7 +1608,8 @@ function initStudyModule(ctx) {
       targetMinutes: minutes,
       breakMinutes,
       isPomodoro,
-      strict,
+      strict: useRoleLock,
+      roleLocked: useRoleLock,
       paused: false,
       elapsedMs: 0,
       segmentStartedAt: Date.now(),
@@ -1273,14 +1620,24 @@ function initStudyModule(ctx) {
     scheduleTimerTimeout(key);
 
     let roleMsg = "";
-    if (strict) {
-      const ok = await toggleFocusRole(message.guild, message.author.id, true);
-      if (ok) roleMsg = "\n🔕 **Strict Focus Mode ON** — Focus role assigned until session ends!";
+    if (useRoleLock) {
+      const lockRes = await lockMemberRolesForStudy(message.guild, message.member, {
+        minutes,
+        subject: cleanSubj,
+        channelId: message.channel.id,
+      });
+      roleMsg =
+        `\n🔕 **Focus / DND Role-Lock ON:** Temporarily stored & removed **${lockRes.removedCount}** role(s)` +
+        (lockRes.focusRoleAdded ? " + assigned Focus Role" : "") +
+        (lockRes.nickChanged ? " + tagged `[DND]` nickname" : "") +
+        `\n🛡️ **DND Ping Shield Active** — anyone who pings you gets notified you're focusing.\n` +
+        `🔓 **Self-Unlock Anytime:** Click the button below (or in your DM), or type \`${prefix}undnd\`!\n` +
+        `🔴 *Tip: Set your Discord status dot to **Do Not Disturb** to mute desktop/phone alerts too.*`;
     }
 
     const embed = new EmbedBuilder()
-      .setColor(strict ? 0xef4444 : 0x38bdf8)
-      .setTitle(`${isPomodoro ? "🍅 Pomodoro Started" : strict ? "🔒 Strict Focus Mode" : "⏱️ Focus Session Started"} — ${cleanSubj}`)
+      .setColor(useRoleLock ? 0xef4444 : 0x38bdf8)
+      .setTitle(`${isPomodoro ? "🍅 Pomodoro Started" : useRoleLock ? "🔕 Focus / DND Role-Lock Active" : "⏱️ Focus Session Started"} — ${cleanSubj}`)
       .setDescription(
         `**Student:** ${message.author}\n` +
         `**Duration:** **${fmtMins(minutes)}**${breakMinutes > 0 ? ` (+ ${breakMinutes}m break)` : ""}\n` +
@@ -1288,9 +1645,9 @@ function initStudyModule(ctx) {
         roleMsg +
         `\n\n_${STUDY_QUOTES[Math.floor(Math.random() * STUDY_QUOTES.length)]}_`,
       )
-      .setFooter({ text: "Use the buttons below to pause, extend +10m, or finish & log early." });
+      .setFooter({ text: "Use the buttons below (or %undnd) anytime to pause, extend +10m, or exit & restore roles!" });
 
-    return message.reply({ embeds: [embed], components: [buildTimerControls(message.author.id, false)] });
+    return message.reply({ embeds: [embed], components: [buildTimerControls(message.author.id, false, useRoleLock, message.guild.id)] });
   }
 
   async function sendStudyLeaderboard(message, mode = "all") {
@@ -1412,7 +1769,15 @@ function initStudyModule(ctx) {
     });
   }
 
-  return { getConfig, saveConfig, recordStudySession, db };
+  return {
+    getConfig,
+    saveConfig,
+    recordStudySession,
+    lockMemberRolesForStudy,
+    restoreMemberRolesFromStudy,
+    getRoleLock,
+    db,
+  };
 }
 
 module.exports = { initStudyModule };
