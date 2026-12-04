@@ -11,6 +11,7 @@ const {
 const fs = require("fs");
 
 const config = require("./config.js");
+const perms = require("./modules/permissions");
 
 // Set your prefix here
 const PREFIX = "%";
@@ -155,11 +156,13 @@ client.on("messageCreate", async (message) => {
   // If %stop is run when lofi isn't even active here, ignore it so music.js can handle %stop cleanly!
   if (commandName === "stop" && !activeStreams.has(guildId)) return;
 
-  // 1. SECURITY CHECK: Ensure user has access (ONLY for musicBot.js's own commands)
-  if (!isAuthorized(user.id, guildId)) {
-    return message.reply(
-      "❌ You don't have permission to use this command.",
-    );
+  // 1. TIERED SECURITY CHECK:
+  //    - %grant / %revoke (Sensitive) -> Whitelisted Role / User / Owner ONLY!
+  //    - %lofi / %stop -> Mod / Admin / Whitelist OR legacy per-user music whitelist!
+  if (commandName === "grant" || commandName === "revoke") {
+    if (!(await perms.requireTierMessage(message, "whitelist", "grant or revoke MusicBot access"))) return;
+  } else if (!isAuthorized(user.id, guildId) && !perms.isMod(message.member, user.id, message.guild)) {
+    return message.reply(perms.denyMessage("mod", "control 24/7 Lofi stream"));
   }
 
   if (commandName === "lofi") {

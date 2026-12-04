@@ -1,6 +1,8 @@
 const zlib = require("zlib");
 const { EmbedBuilder, AttachmentBuilder, Events } = require("discord.js");
 const botLock = require("./botLock");
+const perms = require("./permissions");
+const channelRouter = require("./channelRouter");
 
 // ============================================================================
 // ZERO-DEPENDENCY PURE-JS PNG RANK CARD RENDERER (Works on Windows & Linux!)
@@ -235,13 +237,15 @@ function computeLevelFromXp(totalXp) {
 }
 
 function initLevelingModule(ctx) {
-  const { client, db, prefix, isAdmin } = ctx;
+  const { client, db, prefix, isAdmin, logEvent } = ctx;
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS level_config (
       guild_id TEXT PRIMARY KEY,
       enabled INTEGER NOT NULL DEFAULT 1,
       announce_channel_id TEXT,
+      announce_enabled INTEGER NOT NULL DEFAULT 1,
+      role_rewards_enabled INTEGER NOT NULL DEFAULT 1,
       xp_multiplier REAL NOT NULL DEFAULT 1.0,
       voice_xp_per_min INTEGER NOT NULL DEFAULT 12
     );
@@ -278,6 +282,10 @@ function initLevelingModule(ctx) {
     );
   `);
 
+  // Safe schema migration for existing DBs
+  try { db.exec("ALTER TABLE level_config ADD COLUMN announce_enabled INTEGER NOT NULL DEFAULT 1"); } catch { }
+  try { db.exec("ALTER TABLE level_config ADD COLUMN role_rewards_enabled INTEGER NOT NULL DEFAULT 1"); } catch { }
+
   const xpCooldowns = new Map(); // `${guildId}:${userId}` -> timestamp
 
   function getConfig(guildId) {
@@ -286,10 +294,13 @@ function initLevelingModule(ctx) {
       db.prepare("INSERT INTO level_config (guild_id) VALUES (?)").run(guildId);
       row = db.prepare("SELECT * FROM level_config WHERE guild_id = ?").get(guildId);
     }
+    const routedCh = channelRouter.getRouteChannelId(guildId, "levelup");
     return {
       guildId,
       enabled: Boolean(row.enabled),
-      announceChannelId: row.announce_channel_id || null,
+      announceChannelId: routedCh || row.announce_channel_id || null,
+      announceEnabled: row.announce_enabled === undefined ? true : Boolean(row.announce_enabled),
+      roleRewardsEnabled: row.role_rewards_enabled === undefined ? true : Boolean(row.role_rewards_enabled),
       xpMultiplier: Number(row.xp_multiplier || 1.0),
       voiceXpPerMin: Number(row.voice_xp_per_min || 12),
     };
@@ -301,6 +312,10 @@ function initLevelingModule(ctx) {
       enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : cur.enabled,
       announceChannelId:
         patch.announceChannelId !== undefined ? patch.announceChannelId || null : cur.announceChannelId,
+      announceEnabled:
+        patch.announceEnabled !== undefined ? Boolean(patch.announceEnabled) : cur.announceEnabled,
+      roleRewardsEnabled:
+        patch.roleRewardsEnabled !== undefined ? Boolean(patch.roleRewardsEnabled) : cur.roleRewardsEnabled,
       xpMultiplier:
         patch.xpMultiplier !== undefined
           ? Math.max(0.25, Math.min(5, Number(patch.xpMultiplier) || 1))
@@ -312,9 +327,20 @@ function initLevelingModule(ctx) {
     };
     db.prepare(
       `UPDATE level_config
-       SET enabled = ?, announce_channel_id = ?, xp_multiplier = ?, voice_xp_per_min = ?
+       SET enabled = ?, announce_channel_id = ?, announce_enabled = ?, role_rewards_enabled = ?, xp_multiplier = ?, voice_xp_per_min = ?
        WHERE guild_id = ?`,
-    ).run(next.enabled ? 1 : 0, next.announceChannelId, next.xpMultiplier, next.voiceXpPerMin, guildId);
+    ).run(
+      next.enabled ? 1 : 0,
+      next.announceChannelId,
+      next.announceEnabled ? 1 : 0,
+      next.roleRewardsEnabled ? 1 : 0,
+      next.xpMultiplier,
+      next.voiceXpPerMin,
+      guildId,
+    );
+    if (patch.announceChannelId !== undefined) {
+      channelRouter.setRoute(guildId, "levelup", next.announceChannelId);
+    }
     return getConfig(guildId);
   }
 
@@ -331,6 +357,8 @@ function initLevelingModule(ctx) {
 
   async function syncMilestoneRoles(member, newLevel) {
     if (!member) return [];
+    const cfg = getConfig(member.guild.id);
+    if (!cfg.roleRewardsEnabled) return [];
     const rewards = db
       .prepare("SELECT level, role_id FROM level_roles WHERE guild_id = ? AND level <= ? ORDER BY level ASC")
       .all(member.guild.id, newLevel);
@@ -367,20 +395,39 @@ function initLevelingModule(ctx) {
     );
 
     if (leveledUp) {
-      const grantedRoles = await syncMilestoneRoles(member, newLevel);
       const cfg = getConfig(guild.id);
-      const announceCh =
-        (cfg.announceChannelId && guild.channels.cache.get(cfg.announceChannelId)) || fallbackChannel;
-      if (announceCh?.isTextBased?.()) {
-        const embed = new EmbedBuilder()
-          .setColor(0x00e5ff)
-          .setTitle("🎉 Level Up!")
-          .setDescription(
-            `${member} climbed to **Level ${newLevel}**! (+${newLevel * 25} bonus coins)` +
-              (grantedRoles.length ? `\n🏅 Unlocked Role(s): ${grantedRoles.map((id) => `<@&${id}>`).join(", ")}` : ""),
-          )
-          .setThumbnail(member.user.displayAvatarURL({ size: 128 }));
-        announceCh.send({ embeds: [embed] }).catch(() => { });
+      const grantedRoles = await syncMilestoneRoles(member, newLevel);
+      if (cfg.announceEnabled) {
+        const announceCh =
+          channelRouter.resolveRouteChannel(guild, "levelup", null) ||
+          (cfg.announceChannelId && guild.channels.cache.get(cfg.announceChannelId)) ||
+          fallbackChannel;
+        if (announceCh?.isTextBased?.()) {
+          const embed = new EmbedBuilder()
+            .setColor(0x00e5ff)
+            .setTitle("🎉 Level Up!")
+            .setDescription(
+              `${member} climbed to **Level ${newLevel}**! (+${newLevel * 25} bonus coins)` +
+                (grantedRoles.length ? `\n🏅 Unlocked Role(s): ${grantedRoles.map((id) => `<@&${id}>`).join(", ")}` : ""),
+            )
+            .setThumbnail(member.user.displayAvatarURL({ size: 128 }))
+            .setTimestamp();
+          announceCh.send({ embeds: [embed] }).catch(() => { });
+        }
+      }
+      if (typeof logEvent === "function") {
+        logEvent(
+          guild,
+          "commands",
+          new EmbedBuilder()
+            .setColor(0x00e5ff)
+            .setTitle("⚡ Member Leveled Up")
+            .setDescription(
+              `${member} reached **Level ${newLevel}**` +
+                (grantedRoles.length ? ` and earned ${grantedRoles.map((id) => `<@&${id}>`).join(", ")}` : ""),
+            )
+            .setTimestamp(),
+        );
       }
       db.prepare("UPDATE user_xp SET coins = coins + ? WHERE guild_id = ? AND user_id = ?").run(
         newLevel * 25,
@@ -435,6 +482,37 @@ function initLevelingModule(ctx) {
     const args = message.content.slice(prefix.length).trim().split(/\s+/);
     const cmd = (args[0] || "").toLowerCase();
 
+    if (cmd === "xp") {
+      const sub = (args[1] || "").toLowerCase();
+      if (sub === "set" || sub === "reset") {
+        if (!(await perms.requireTierMessage(message, "whitelist", "modify or reset server XP/leaderboard"))) return;
+        if (sub === "reset") {
+          const target = message.mentions.users.first();
+          if ((args[2] || "").toLowerCase() === "all") {
+            db.prepare("DELETE FROM user_xp WHERE guild_id = ?").run(message.guild.id);
+            return message.reply("🗑️ **Full Server XP & Leveling Leaderboard Reset** completed.");
+          }
+          if (!target) return message.reply("Usage: `%xp reset @user` or `%xp reset all`");
+          db.prepare("DELETE FROM user_xp WHERE guild_id = ? AND user_id = ?").run(message.guild.id, target.id);
+          return message.reply(`🗑️ Reset XP & level data for ${target}.`);
+        }
+        const target = message.mentions.users.first();
+        const amount = parseInt(args[3], 10);
+        if (!target || Number.isNaN(amount) || amount < 0) return message.reply("Usage: `%xp set @user <xpAmount>`");
+        ensureUserRow(message.guild.id, target);
+        const { level } = computeLevelFromXp(amount);
+        db.prepare("UPDATE user_xp SET xp = ?, level = ? WHERE guild_id = ? AND user_id = ?").run(amount, level, message.guild.id, target.id);
+        return message.reply(`✅ Set ${target}'s XP to **${amount.toLocaleString()}** (Level **${level}**).`);
+      }
+      // Member shortcut: `%xp [@user]` shows rank card!
+      const targetUser = message.mentions.users.first() || message.author;
+      const row = ensureUserRow(message.guild.id, targetUser);
+      const { level, currentXp, neededXp } = computeLevelFromXp(row.xp);
+      return message.reply(
+        `⚡ **${targetUser.username}** — Level **${level}** (${currentXp}/${neededXp} XP · Total: **${row.xp.toLocaleString()} XP** · Voice: **${row.voice_minutes}m** · 🪙 **${row.coins.toLocaleString()} coins**)`,
+      );
+    }
+
     if (cmd === "rank" || cmd === "level") {
       const targetUser = message.mentions.users.first() || message.author;
       const row = ensureUserRow(message.guild.id, targetUser);
@@ -461,7 +539,7 @@ function initLevelingModule(ctx) {
         .setTitle(`⚡ ${targetUser.username} — Rank #${rank}`)
         .setImage(`attachment://rank-${targetUser.id}.png`)
         .setFooter({ text: `Total XP: ${row.xp.toLocaleString()} • Messages: ${row.messages} • Voice: ${row.voice_minutes}m` });
-      return message.reply({ embeds: [embed], files: [att] });
+      return channelRouter.sendRoutedEmbed(message, "levelcmds", { embeds: [embed], files: [att] });
     }
 
     if (cmd === "lb" || cmd === "leaderboard" || cmd === "top") {
@@ -490,7 +568,7 @@ function initLevelingModule(ctx) {
         .setDescription(lines.join("\n"))
         .setFooter({ text: "Modes: %lb xp | %lb voice | %lb coins • Live on battamizdill.com" })
         .setTimestamp();
-      return message.reply({ embeds: [embed] });
+      return channelRouter.sendRoutedEmbed(message, "levelcmds", { embeds: [embed] });
     }
 
     if (cmd === "daily") {
@@ -554,9 +632,7 @@ function initLevelingModule(ctx) {
     if (cmd === "shop") {
       const sub = (args[1] || "list").toLowerCase();
       if (sub === "add") {
-        if (!isAdmin(message.member, message.author.id)) {
-          return message.reply("❌ Administrator permission required to add shop items.");
-        }
+        if (!(await perms.requireTierMessage(message, "admin", "add shop items"))) return;
         const price = parseInt(args[2], 10);
         const role = message.mentions.roles.first();
         const name = role ? role.name : args.slice(3).join(" ");
@@ -609,11 +685,91 @@ function initLevelingModule(ctx) {
       return message.reply(`🎉 Purchased **${item.name}** for **${item.price.toLocaleString()} coins**!`);
     }
 
-    if (cmd === "levelrole") {
-      if (!isAdmin(message.member, message.author.id)) {
-        return message.reply("❌ Administrator permission required.");
+    if (cmd === "levelchannel" || cmd === "leveling") {
+      const sub = (args[1] || "status").toLowerCase();
+      if (sub === "status" || sub === "config") {
+        const cur = getConfig(message.guild.id);
+        return message.reply({
+          embeds: [
+            new EmbedBuilder()
+              .setColor(cur.enabled ? 0x22c55e : 0xef4444)
+              .setTitle(`⚡ ${message.guild.name} — Leveling Configuration`)
+              .addFields(
+                { name: "Leveling System", value: cur.enabled ? "🟢 ON" : "🔴 OFF", inline: true },
+                { name: "Level-Up Embeds", value: cur.announceEnabled ? "🟢 ON" : "🔴 OFF (Silent)", inline: true },
+                { name: "Auto Role Rewards", value: cur.roleRewardsEnabled ? "🟢 ON" : "🔴 OFF", inline: true },
+                { name: "Level-Up Embed Channel", value: cur.announceChannelId ? `<#${cur.announceChannelId}>` : "_Current chat channel_", inline: true },
+                { name: "XP Multiplier", value: `**${cur.xpMultiplier}x**`, inline: true },
+                { name: "Voice XP / Min", value: `**${cur.voiceXpPerMin}**`, inline: true },
+                {
+                  name: "📌 Admin Commands",
+                  value:
+                    "`%levelchannel set #channel` — Push all level-up embeds to a specific channel\n" +
+                    "`%levelchannel current` — Send level-up embeds in active chat channel\n" +
+                    "`%levelchannel off` — Turn OFF level-up embeds completely\n" +
+                    "`%leveling on | off` · `%leveling multiplier <0.5-5>`\n" +
+                    "`%levelrole enable | disable | add <lvl> @Role | remove <lvl> | list`",
+                },
+              ),
+          ],
+        });
       }
+
+      if (!(await perms.requireTierMessage(message, "admin", "configure the leveling system"))) return;
+
+      if (cmd === "levelchannel") {
+        if (sub === "off" || sub === "disable") {
+          saveConfig(message.guild.id, { announceEnabled: false });
+          return message.reply("🔇 **Level-up embed announcements disabled** (members still earn XP silently).");
+        }
+        if (sub === "current" || sub === "reset" || sub === "default") {
+          saveConfig(message.guild.id, { announceEnabled: true, announceChannelId: null });
+          return message.reply("✅ Level-up embeds will now appear in the **current channel** where members chat.");
+        }
+        const ch = message.mentions.channels.first() || message.guild.channels.cache.get((args[2] || args[1] || "").replace(/\D/g, ""));
+        if (!ch || !ch.isTextBased()) {
+          return message.reply("Usage: `%levelchannel set #level-ups` | `%levelchannel current` | `%levelchannel off`");
+        }
+        saveConfig(message.guild.id, { announceEnabled: true, announceChannelId: ch.id });
+        return message.reply(`✅ All **Level-Up Embeds** will now be pushed to ${ch}!`);
+      }
+
+      if (sub === "on" || sub === "enable") {
+        saveConfig(message.guild.id, { enabled: true });
+        return message.reply("🟢 **Leveling system ENABLED!**");
+      }
+      if (sub === "off" || sub === "disable") {
+        saveConfig(message.guild.id, { enabled: false });
+        return message.reply("🔴 **Leveling system DISABLED.**");
+      }
+      if (sub === "multiplier" || sub === "mult") {
+        const val = parseFloat(args[2]);
+        if (Number.isNaN(val) || val < 0.25 || val > 5) return message.reply("Usage: `%leveling multiplier <0.25 - 5>`");
+        saveConfig(message.guild.id, { xpMultiplier: val });
+        return message.reply(`⚡ XP Multiplier set to **${val}x**!`);
+      }
+      if (sub === "voicexp") {
+        const val = parseInt(args[2], 10);
+        if (Number.isNaN(val) || val < 0 || val > 100) return message.reply("Usage: `%leveling voicexp <0 - 100>`");
+        saveConfig(message.guild.id, { voiceXpPerMin: val });
+        return message.reply(`🎙️ Voice XP per minute set to **${val}**.`);
+      }
+      return message.reply("Usage: `%leveling <status|on|off|multiplier|voicexp>` or `%levelchannel <set #ch|current|off|status>`");
+    }
+
+    if (cmd === "levelrole") {
       const sub = (args[1] || "list").toLowerCase();
+      if (["add", "remove", "enable", "disable", "on", "off"].includes(sub)) {
+        if (!(await perms.requireTierMessage(message, "admin", "manage milestone level roles"))) return;
+      }
+      if (sub === "enable" || sub === "on") {
+        saveConfig(message.guild.id, { roleRewardsEnabled: true });
+        return message.reply("🟢 **Level Role Rewards ENABLED!** Members will automatically receive configured milestone roles.");
+      }
+      if (sub === "disable" || sub === "off") {
+        saveConfig(message.guild.id, { roleRewardsEnabled: false });
+        return message.reply("🔴 **Level Role Rewards DISABLED.** Saved roles are kept, and no roles will be given on level-up until re-enabled (`%levelrole enable`).");
+      }
       if (sub === "add") {
         const lvl = parseInt(args[2], 10);
         const role = message.mentions.roles.first();
@@ -624,7 +780,7 @@ function initLevelingModule(ctx) {
           `INSERT INTO level_roles (guild_id, level, role_id) VALUES (?, ?, ?)
            ON CONFLICT(guild_id, level) DO UPDATE SET role_id = excluded.role_id`,
         ).run(message.guild.id, lvl, role.id);
-        return message.reply(`🏅 Level **${lvl}** will now auto-assign ${role}.`);
+        return message.reply(`🏅 Level **${lvl}** will now auto-assign ${role} (Toggle on/off anytime with \`%levelrole enable|disable\`).`);
       }
       if (sub === "remove") {
         const lvl = parseInt(args[2], 10);
@@ -632,10 +788,12 @@ function initLevelingModule(ctx) {
         db.prepare("DELETE FROM level_roles WHERE guild_id = ? AND level = ?").run(message.guild.id, lvl);
         return message.reply(`🗑️ Removed milestone role for Level **${lvl}**.`);
       }
+      const curCfg = getConfig(message.guild.id);
       const list = db.prepare("SELECT * FROM level_roles WHERE guild_id = ? ORDER BY level ASC").all(message.guild.id);
-      if (!list.length) return message.reply("📭 No milestone level roles configured. Add one with `%levelrole add 5 @Active`.");
+      const statusHdr = `🏅 **Milestone Level Roles** — Auto-Give: **${curCfg.roleRewardsEnabled ? "🟢 ON" : "🔴 OFF"}**\n`;
+      if (!list.length) return message.reply(`${statusHdr}📭 No milestone level roles configured. Add one with \`%levelrole add 5 @Active\`.`);
       return message.reply(
-        `🏅 **Milestone Level Roles**\n` + list.map((r) => `• Level **${r.level}** ➔ <@&${r.role_id}>`).join("\n"),
+        statusHdr + list.map((r) => `• Level **${r.level}** ➔ <@&${r.role_id}>`).join("\n"),
       );
     }
   });

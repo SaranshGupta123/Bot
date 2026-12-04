@@ -119,12 +119,45 @@ const commandCategories = [
     ],
   },
   {
-    name: "🌐 Public Commands (Not Admin Only)",
+    name: "📚 Study & Focus Bot (Members • Admin Config • Whitelist Reset)",
+    commands: [
+      "`%pomo [work] [break] [subject]` / `%focus [mins] [subject]` — Interactive focus timers with Pause/+10m/Finish buttons",
+      "`%study start|strict|stop|status|log <mins> [subject]` — Focus timer, Strict Focus Role mode & manual logging",
+      "`%studylb [daily|weekly|monthly|all|streak]` — Study leaderboards & `%study stats [@user]` / `%forest`",
+      "`%study group <mins> <topic>` — Joinable Group Focus session for study buddies",
+      "`%todo add|list|done|del|clear` · `%exam add|list|del` · `%flash add|list|study|del` — Checklist, Exams & Flashcards",
+      "`%goal <mins>` · `%checkin <goal>` · `%study quote|tip|subjects|history|ranks|vcs`",
+      "**Staff:** `%study grant` (Mod) · `%study setvc|setlog|setfocusrole|addrank|config` (Admin) · `%study reset` (Whitelist)",
+    ],
+  },
+  {
+    name: "⚡ Leveling, Auto-Role, Embed Routing & All-in-One Logs",
+    commands: [
+      "`%rank [@user]` / `%level` / `%xp [@user]` / `%lb [xp|voice|coins]` / `%daily` / `%bal` / `%pay` / `%shop` / `%buy` (Everyone)",
+      "**Level Config (Admin):** `%levelchannel set #ch | current | off` · `%leveling on|off|status|multiplier <x>` · `%levelrole enable|disable|add|remove|list`",
+      "**Auto-Role on Join (Admin):** `%autorole add|remove @Role` · `%autorole bot add|remove @Role` · `%autorole on|off|delay <s|0>|status`",
+      "**Embed Channel Router (Admin):** `%setchannel <levelup|levelcmds|study|giveaway|welcome|leave|autorole|alllogs|botembeds> #ch` · `%setchannel clear <feature>` · `%setchannel list`",
+      "**Everything Logger (Admin):** `%logs setall #all-logs` · `%logs set <messages|members|voice|channels|roles|bans|server|invites|commands> #ch` · `%logs toggle <cat|all> <on|off>` · `%logs ignore #ch` · `%logs status`",
+      "**Sensitive (Whitelist):** `%xp set|reset` · `%autorole clear` · `%logs clear`",
+    ],
+  },
+  {
+    name: "🔐 4-Tier Permissions & Whitelist System (%perms)",
+    commands: [
+      "`%perms check [@user]` / `%perms matrix` / `%perms status` — View your tier & server role permissions (Everyone)",
+      "`%perms addrole|removerole <whitelist|admin|mod> @Role` — Assign role tiers (Owner for Whitelist, Whitelist for Admin/Mod)",
+      "`%perms adduser|removeuser <whitelist|admin|mod> @User` — Grant or revoke direct user tier access",
+      "**Sensitive (Whitelist Only):** `%antinuke` edits, `%backup`, `%verify raidmode`, `%ban`/`%unban`, `%botlock clear`, `/panel`, `/invites reset`, `%study reset`, `%xp reset`",
+    ],
+  },
+  {
+    name: "🌐 Public Community Commands (Everyone)",
     commands: [
       "`%vanity` (or `vanity`) — Show the server's vanity URL (`vanity.js` • Everyone)",
+      "`/invites user|all` — Check invite stats & leaderboard (`invite.js` • Everyone; `/invites reset` = Whitelist)",
       "`/poll question option1 option2 [option3] [option4]` — Create a reaction poll (`voting.js` • Everyone)",
-      "`%lofi` / `%stop` — Start or stop 24/7 Lofi music in your VC (`musicBot.js` • Whitelist/Owners)",
-      "`%grant @user` / `%revoke @user` — Grant or revoke MusicBot access (`musicBot.js` • Whitelist/Owners)",
+      "`@AI-Bot <question>` — Chat with AI (`ai.js` • Everyone; `%teach`/`%learnweb` = Admin)",
+      "`%lofi` / `%stop` — 24/7 Lofi (`musicBot.js` • Mod/Whitelist; `%grant`/`%revoke` = Whitelist)",
     ],
   },
   {
@@ -152,8 +185,8 @@ function generateCommandsEmbed(user, botAvatarURL, page) {
     .setColor("#5865F2")
     .setTitle("📜 Full Bot Commands Reference")
     .setDescription(
-      `Prefix: \`${PREFIX}\` • Admin-only bots require Discord **Administrator** permission.\n` +
-        `Public exceptions: **Rainfall Music**, **Vanity**, **Voting**, and **MusicBot**.\n\n` +
+      `Prefix: \`${PREFIX}\` • **4-Tier Permissions:** 👤 Members · 🔧 Mods · ⚙️ Admins · 🛡️ Whitelisted Roles\n` +
+        `Check your access tier with \`%perms check\` or see the full matrix with \`%perms matrix\`.\n\n` +
         `📄 **Page ${page + 1} of ${TOTAL_PAGES}**`,
     )
     .setThumbnail(botAvatarURL)
@@ -202,7 +235,7 @@ function generatePaginationButtons(userId, page) {
 
 client.once(Events.ClientReady, () => {
   console.log(`✅ Commands bot logged in as ${client.user.tag}`);
-  console.log(`📜 Use ${PREFIX}commands (Admins only) • ${TOTAL_PAGES} pages`);
+  console.log(`📜 Use ${PREFIX}commands (All members!) • ${TOTAL_PAGES} pages`);
 });
 
 client.on(Events.MessageCreate, async (message) => {
@@ -210,14 +243,6 @@ client.on(Events.MessageCreate, async (message) => {
 
   const content = message.content.trim().toLowerCase();
   if (content !== `${PREFIX}commands`) return;
-
-  if (
-    !message.member?.permissions.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    return message.reply(
-      `❌ You need **Administrator** permission to use \`${PREFIX}commands\`.`,
-    );
-  }
 
   try {
     const embed = generateCommandsEmbed(
@@ -247,15 +272,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
 
-  if (
-    !interaction.guild ||
-    !interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    return interaction.reply({
-      content: "❌ You need **Administrator** permission to use this menu.",
-      ephemeral: true,
-    });
-  }
+  if (!interaction.guild) return;
 
   const parts = customId.split("_");
   const direction = parts[1];

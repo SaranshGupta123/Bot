@@ -1,6 +1,7 @@
 const ms = require("ms");
 const { EmbedBuilder, PermissionsBitField, Events } = require("discord.js");
 const botLock = require("./botLock");
+const perms = require("./permissions");
 
 const DEFAULT_ESCALATIONS = [
   { warns: 3, action: "timeout_1h", label: "1 Hour Timeout" },
@@ -173,11 +174,7 @@ function initModerationModule(ctx) {
   }
 
   function canModerate(member, userId) {
-    if (isAdmin(member, userId)) return true;
-    return Boolean(
-      member?.permissions.has(PermissionsBitField.Flags.ModerateMembers) ||
-        member?.permissions.has(PermissionsBitField.Flags.KickMembers),
-    );
+    return perms.isMod(member, userId);
   }
 
   // ============================================================================
@@ -477,9 +474,7 @@ function initModerationModule(ctx) {
     }
 
     if (cmd === "modlog") {
-      if (!isAdmin(message.member, message.author.id)) {
-        return message.reply("❌ Administrator permission required.");
-      }
+      if (!(await perms.requireTierMessage(message, "admin", "configure moderation logs"))) return;
       const sub = (args[1] || "status").toLowerCase();
       if (sub === "set") {
         const ch = message.mentions.channels.first();

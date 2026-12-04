@@ -8,6 +8,7 @@ const {
 } = require("discord.js");
 const { GoogleGenAI } = require("@google/genai");
 const fs = require("fs");
+const perms = require("./modules/permissions");
 
 // Initialize Discord Client and Gemini SDK
 const client = new Client({
@@ -147,21 +148,14 @@ client.on(Events.MessageCreate, async (message) => {
   // Ignore messages that are not aimed at ai.js
   if (!isTeachCmd && !isLearnWebCmd && !isMentioned) return;
 
-  // Admins only: must be inside a server and have Discord Administrator permission
+  // Must be inside a server
   if (!message.guild) {
-    return message.reply(
-      "❌ This bot can only be used inside a server by users with **Administrator** permission.",
-    );
+    return message.reply("❌ This bot can only be used inside a server.");
   }
 
-  const isAdmin = message.member?.permissions.has(
-    PermissionsBitField.Flags.Administrator,
-  );
-
-  if (!isAdmin) {
-    return message.reply(
-      "❌ You don't have permission to use this command.",
-    );
+  // Teaching/memory modification requires Admin tier; normal @mention AI chat is accessible to ALL members!
+  if (isTeachCmd || isLearnWebCmd) {
+    if (!(await perms.requireTierMessage(message, "admin", "teach or update AI bot memory"))) return;
   }
 
   // COMMAND 1: Direct admin teaching (%teach <fact>)

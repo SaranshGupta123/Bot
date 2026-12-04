@@ -23,6 +23,11 @@ const { initModerationModule } = require("./modules/moderation");
 const { initLevelingModule } = require("./modules/leveling");
 const { initVerificationModule } = require("./modules/verification");
 const { initAutomationModule } = require("./modules/automation");
+const { initStudyModule } = require("./modules/study");
+const { initAutoRoleModule } = require("./modules/autorole");
+const { initLoggerModule } = require("./modules/logger");
+const channelRouter = require("./modules/channelRouter");
+const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
 
 botLock.registerBotProcess("antinuke-suite", { installExitHooks: false });
@@ -483,25 +488,27 @@ const client = new Client({
 const restoreBypassGuilds = new Set();
 
 function isGuildOwnerOrGlobal(guild, userId) {
-  if (!userId) return false;
-  if (globalOwnerIDs.includes(userId)) return true;
-  return Boolean(guild && guild.ownerId === userId);
+  return perms.isOwner(guild, userId);
 }
 
 function isGuildAdminOrOwner(member, userId) {
-  if (!userId) return false;
-  if (globalOwnerIDs.includes(userId)) return true;
-  if (member?.guild?.ownerId === userId) return true;
-  return Boolean(member?.permissions?.has(PermissionsBitField.Flags.Administrator));
+  return perms.isAdmin(member, userId);
 }
+
+const loggerMod = initLoggerModule({ client, prefix: PREFIX });
 
 const moduleContext = {
   client,
   db,
   dataDir: DATA_DIR,
   prefix: PREFIX,
+  perms,
+  channelRouter,
+  logEvent: loggerMod.logEvent,
   isOwner: isGuildOwnerOrGlobal,
   isAdmin: isGuildAdminOrOwner,
+  isMod: perms.isMod,
+  isWhitelisted: perms.isWhitelisted,
   recordSecurityLog,
   getGuildConfig,
   setRestoreBypass: (guildId, active) => {
@@ -517,6 +524,8 @@ const modMod = initModerationModule(moduleContext);
 const levelMod = initLevelingModule(moduleContext);
 const verifyMod = initVerificationModule(moduleContext);
 const autoMod = initAutomationModule(moduleContext);
+const studyMod = initStudyModule(moduleContext);
+const autoRoleMod = initAutoRoleModule(moduleContext);
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -1296,20 +1305,37 @@ client.on(Events.MessageCreate, async (message) => {
   const guild = message.guild;
 
   // ============================================================================
-  // %botlock status | clear — Multi-Bot Server Lock Inspector & Force-Clear
+  // %perms — Unified 4-Tier Role & Whitelist Manager (Member / Mod / Admin / Whitelist)
+  // %setchannel / %route — Global Embed & Feature Channel Router
+  // ============================================================================
+  if (await perms.handlePermsCommand(message, PREFIX)) return;
+  if (
+    await channelRouter.handleChannelRouterCommand(message, PREFIX, {
+      onRouteChanged(gid, feature, chId) {
+        if (feature === "levelup") {
+          levelMod.saveConfig(gid, { announceChannelId: chId, announceEnabled: Boolean(chId) || true });
+        } else if (feature === "alllogs") {
+          loggerMod.saveLogConfig(gid, { masterChannelId: chId, enabled: Boolean(chId) });
+        } else if (feature === "study") {
+          studyMod.saveConfig(gid, { logChannelId: chId });
+        } else if (feature === "modlog") {
+          modMod.saveConfig(gid, { logChannelId: chId });
+        }
+      },
+    })
+  ) {
+    return;
+  }
+
+  // ============================================================================
+  // %botlock status (Admin) | clear (Whitelist — Sensitive)
   // ============================================================================
   if (trimmed.toLowerCase().startsWith(`${PREFIX}botlock`)) {
-    const isAdminOrOwner =
-      message.author.id === guild.ownerId ||
-      globalOwnerIDs.includes(message.author.id) ||
-      Boolean(message.member?.permissions.has(PermissionsBitField.Flags.Administrator));
-    if (!isAdminOrOwner) {
-      return message.reply("❌ Administrator permission required to manage `%botlock`.");
-    }
     const blArgs = trimmed.split(/\s+/).slice(1);
     const blSub = (blArgs[0] || "status").toLowerCase();
 
     if (blSub === "clear" || blSub === "unlock" || blSub === "reset") {
+      if (!(await perms.requireTierMessage(message, "whitelist", "force-clear active server locks"))) return;
       const removed = botLock.forceClearGuildLocks(guild.id);
       const stale = botLock.cleanupStaleLocks();
       return message.reply(
@@ -1317,6 +1343,7 @@ client.on(Events.MessageCreate, async (message) => {
       );
     }
 
+    if (!(await perms.requireTierMessage(message, "admin", "inspect active bot locks"))) return;
     const locks = botLock.listGuildLocks(guild.id);
     if (!locks.length) {
       return message.reply(
@@ -1328,7 +1355,7 @@ client.on(Events.MessageCreate, async (message) => {
       return `• **${l.bot_name}** (\`PID ${l.pid}\`) — scope: \`${l.scope}\` · task: \`${l.task_name}\` · expires in **${rem}s**`;
     });
     return message.reply(
-      `🔒 **Active Multi-Bot Locks in ${guild.name}:**\n${lines.join("\n")}\n\nUse \`%botlock clear\` to force-unlock this server.`,
+      `🔒 **Active Multi-Bot Locks in ${guild.name}:**\n${lines.join("\n")}\n\nUse \`%botlock clear\` (Whitelisted Role / Owner) to force-unlock this server.`,
     );
   }
 
@@ -1338,19 +1365,21 @@ client.on(Events.MessageCreate, async (message) => {
   const sub = (args[0] || "").toLowerCase();
   const config = getGuildConfig(guild.id);
 
-  const isServerOwner =
-    message.author.id === guild.ownerId ||
-    globalOwnerIDs.includes(message.author.id);
-  const isAdmin = Boolean(
-    message.member?.permissions.has(PermissionsBitField.Flags.Administrator),
-  );
-  const isWhitelisted = isAntinukeWhitelisted(guild, message.author.id);
+  const isServerOwner = perms.isOwner(guild, message.author.id);
+  const isAdmin = perms.isAdmin(message.member, message.author.id, guild);
+  const isWhitelisted =
+    isAntinukeWhitelisted(guild, message.author.id) ||
+    perms.isWhitelisted(message.member, message.author.id, guild);
   const hasPanelPerm = isPanelWhitelisted(guild.id, guild.ownerId, message.author.id);
 
-  if (!isServerOwner && !isAdmin && !isWhitelisted && !hasPanelPerm) {
-    return message.reply(
-      "❌ You need **Administrator** permission (or Server Owner approval) to use `%antinuke`.",
-    );
+  // Admins may view help/status/logs, but ALL sensitive Anti-Nuke mutations require Whitelisted Role/User or Owner!
+  const readOnlySubs = new Set(["", "help", "status", "logs"]);
+  if (readOnlySubs.has(sub)) {
+    if (!isServerOwner && !isAdmin && !isWhitelisted && !hasPanelPerm) {
+      return message.reply(perms.denyMessage("admin", "view `%antinuke` status"));
+    }
+  } else if (!isServerOwner && !isWhitelisted && !hasPanelPerm) {
+    return message.reply(perms.denyMessage("whitelist", "modify sensitive `%antinuke` security controls"));
   }
 
   // Help / overview if no subcommand

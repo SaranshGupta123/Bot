@@ -6,6 +6,7 @@ const {
   Events,
 } = require("discord.js");
 const botLock = require("./botLock");
+const perms = require("./permissions");
 
 const STYLE_MAP = {
   primary: ButtonStyle.Primary,
@@ -349,9 +350,7 @@ function initAutomationModule(ctx) {
 
     // Command: %ar add|list|del
     if (lower.startsWith(`${prefix}ar `) || lower === `${prefix}ar`) {
-      if (!isAdmin(message.member, message.author.id)) {
-        return message.reply("❌ Administrator permission required to manage auto-responders.");
-      }
+      if (!(await perms.requireTierMessage(message, "admin", "manage auto-responders"))) return;
       const parts = raw.slice(prefix.length + 2).trim();
       if (!parts || parts.toLowerCase() === "list") {
         const rules = listAutoResponders(message.guild.id);

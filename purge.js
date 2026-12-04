@@ -7,6 +7,7 @@ const {
   Events,
 } = require("discord.js");
 const botLock = require("./modules/botLock");
+const perms = require("./modules/permissions");
 botLock.registerBotProcess("purge.js");
 
 const BOT_TOKEN = process.env.DISCORD_TOKEN1 || process.env.DISCORD_TOKEN;
@@ -37,12 +38,7 @@ client.on(Events.MessageCreate, async (message) => {
   const command = (args.shift() || "").toLowerCase();
   if (command !== "purge" && command !== "clear") return;
 
-  if (
-    !message.member?.permissions.has(PermissionsBitField.Flags.ManageMessages) &&
-    !message.member?.permissions.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    return message.reply("❌ You need **Manage Messages** or **Administrator** permission to use `%purge`.");
-  }
+  if (!(await perms.requireTierMessage(message, "mod", "use `%purge`"))) return;
 
   const botPerms = message.channel.permissionsFor(message.guild.members.me);
   if (!botPerms?.has(PermissionsBitField.Flags.ManageMessages)) {

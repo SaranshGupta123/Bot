@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { width: 290px; margin: 0; padding: 14px; font-family: "Segoe UI", sans-serif; background: #0e1320; color: #f1f5f9; }
+    h3 { margin: 0 0 6px; font-size: 14px; color: #38bdf8; }
+    .status { font-size: 12px; padding: 8px 10px; border-radius: 8px; background: #161e30; margin-bottom: 12px; }
+    .ok { color: #4ade80; font-weight: 700; }
+    .err { color: #f87171; font-weight: 700; }
+    label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 10px; cursor: pointer; }
+    select { width: 100%; padding: 6px 8px; border-radius: 6px; background: #0c111d; color: #f1f5f9; border: 1px solid #334155; }
+    .hint { font-size: 11px; color: #94a3b8; margin-top: 10px; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <h3>⚡ NetMerger Chrome Accelerator</h3>
+  <div id="status" class="status">Checking NetMerger.exe...</div>
+  <label>
+    <input type="checkbox" id="autoCatch" />
+    Auto-accelerate Chrome downloads
+  </label>
+  <div style="font-size:11.5px;color:#94a3b8;margin-bottom:4px">Accelerate files larger than:</div>
+  <select id="minSize">
+    <option value="0">All files (0 MB+)</option>
+    <option value="1" selected>1 MB+ (Recommended)</option>
+    <option value="5">5 MB+</option>
+    <option value="10">10 MB+</option>
+  </select>
+  <div class="hint">
+    When enabled, Chrome downloads automatically hand off (with cookies) to NetMerger.exe and split across ALL your internet connections at combined speed!
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

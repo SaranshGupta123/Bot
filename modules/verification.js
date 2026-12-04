@@ -10,6 +10,7 @@ const {
   Events,
 } = require("discord.js");
 const botLock = require("./botLock");
+const perms = require("./permissions");
 
 function initVerificationModule(ctx) {
   const { client, db, prefix, isAdmin, recordSecurityLog, getGuildConfig } = ctx;
@@ -337,11 +338,12 @@ function initVerificationModule(ctx) {
     const args = content.slice(prefix.length).trim().split(/\s+/);
     if (args[0].toLowerCase() !== "verify") return;
 
-    if (!isAdmin(message.member, message.author.id)) {
-      return message.reply("❌ Administrator permission required.");
-    }
-
     const sub = (args[1] || "status").toLowerCase();
+    // Raid Mode is sensitive (locks new joins server-wide) -> Whitelist tier; setup/altage/status -> Admin tier!
+    const reqTier = sub === "raidmode" ? "whitelist" : "admin";
+    if (!(await perms.requireTierMessage(message, reqTier, sub === "raidmode" ? "toggle Raid Mode lockdown" : "configure verification gate"))) {
+      return;
+    }
 
     if (sub === "setup") {
       const vLock = botLock.acquireServerLock({

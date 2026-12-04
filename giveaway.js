@@ -183,6 +183,8 @@ const {
 const ms = require("ms");
 const fs = require("fs");
 const path = require("path");
+const perms = require("./modules/permissions");
+const channelRouter = require("./modules/channelRouter");
 
 const client = new Client({
   intents: [
@@ -271,13 +273,7 @@ client.on("messageCreate", async (message) => {
   const command = args.shift().toLowerCase();
 
   if (command === "giveaway") {
-    if (
-      !message.member?.permissions.has(PermissionsBitField.Flags.Administrator)
-    ) {
-      return message.reply(
-        "❌ You need **Administrator** permission to use `%giveaway`.",
-      );
-    }
+    if (!(await perms.requireTierMessage(message, "mod", "host a `%giveaway`"))) return;
 
     const time = args[0];
     const prize = args.slice(1).join(" ");
@@ -339,15 +335,19 @@ client.on("messageCreate", async (message) => {
       .setTimestamp(endsAt);
     // --------------------------------
 
-    const giveawayMessage = await message.channel.send({
+    const targetChannel = channelRouter.resolveRouteChannel(message.guild, "giveaway", message.channel, { allowGlobalFallback: true });
+    const giveawayMessage = await targetChannel.send({
       embeds: [embed],
       files: [file],
     });
     await giveawayMessage.react("🎉");
+    if (targetChannel.id !== message.channel.id) {
+      await message.reply(`🎉 Giveaway posted in ${targetChannel}!`).catch(() => { });
+    }
 
     const giveawayData = {
       messageId: giveawayMessage.id,
-      channelId: message.channel.id,
+      channelId: targetChannel.id,
       prize: prize,
       endsAt: endsAt,
     };

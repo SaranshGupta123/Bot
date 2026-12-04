@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "NetMerger Chrome Accelerator",
+  "version": "1.0.0",
+  "description": "Accelerate Chrome downloads at combined Multi-WAN speed (Wi-Fi + Ethernet + Mobile Hotspot) using NetMerger.",
+  "permissions": [
+    "downloads",
+    "cookies",
+    "storage",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "NetMerger Chrome Accelerator"
+  }
+}

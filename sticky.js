@@ -3,6 +3,7 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const botLock = require("./modules/botLock");
+const perms = require("./modules/permissions");
 botLock.registerBotProcess("sticky.js");
 const {
   Client,
@@ -78,9 +79,7 @@ client.on(Events.MessageCreate, async (message) => {
     const command = (args.shift() || "").toLowerCase();
 
     if (command === "stickstart") {
-      if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-        return message.reply("❌ You need **Administrator** permission to use `%stickstart`.");
-      }
+      if (!(await perms.requireTierMessage(message, "mod", "use `%stickstart`"))) return;
 
       let content = args.join(" ").trim();
       if (!content) {
@@ -112,9 +111,7 @@ client.on(Events.MessageCreate, async (message) => {
     }
 
     if (command === "stickstop") {
-      if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-        return message.reply("❌ You need **Administrator** permission to use `%stickstop`.");
-      }
+      if (!(await perms.requireTierMessage(message, "mod", "use `%stickstop`"))) return;
 
       if (stickies[channelId]) {
         const lastId = stickies[channelId].lastMessageId;
@@ -139,9 +136,7 @@ client.on(Events.MessageCreate, async (message) => {
     }
 
     if (command === "sticklist") {
-      if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-        return message.reply("❌ Administrator permission required.");
-      }
+      if (!(await perms.requireTierMessage(message, "mod", "list sticky messages"))) return;
       const list = Object.entries(stickies)
         .filter(([, data]) => !data.guildId || data.guildId === message.guild.id)
         .map(([chId, data]) => `• <#${chId}> — \`${data.content.replace(/\n/g, " ").slice(0, 60)}\``);

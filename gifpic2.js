@@ -131,8 +131,8 @@ const unix = (s) => Math.floor(new Date(s).getTime() / 1000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const holderCount = (rec) =>
   Object.values(rec.members).filter((m) => m.hasTag).length;
-const isAdmin = (member) =>
-  member.permissions.has(PermissionFlagsBits.Administrator);
+const perms = require("./modules/permissions");
+const isAdmin = (member) => perms.isAdmin(member, member?.id, member?.guild);
 
 /** True when the user is currently DISPLAYING this server's tag. */
 function wearsTag(user, guildId) {
@@ -771,7 +771,7 @@ client.on(Events.MessageCreate, async (message) => {
     if (!member || !isAdmin(member)) {
       return message
         .reply({
-          content: "❌ You need **Administrator** permission to use this command.",
+          content: perms.denyMessage("admin", "manage Server Tag settings"),
           allowedMentions: { parse: [], repliedUser: false },
         })
         .catch(() => {});

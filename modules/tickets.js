@@ -13,6 +13,7 @@ const {
   Events,
 } = require("discord.js");
 const botLock = require("./botLock");
+const perms = require("./permissions");
 
 const TICKET_CATEGORIES = [
   {
@@ -243,7 +244,7 @@ function initTicketsModule(ctx) {
 
   function isTicketStaff(member, cfg) {
     if (!member) return false;
-    if (isAdmin(member, member.id)) return true;
+    if (perms.isMod(member, member.id)) return true;
     if (cfg.staff_role_id && member.roles.cache.has(cfg.staff_role_id)) return true;
     return false;
   }
@@ -644,9 +645,7 @@ function initTicketsModule(ctx) {
     const cfg = getConfig(message.guild.id);
 
     if (sub === "setup") {
-      if (!isAdmin(message.member, message.author.id)) {
-        return message.reply("❌ Administrator permission required.");
-      }
+      if (!(await perms.requireTierMessage(message, "admin", "configure the ticket system"))) return;
       const mentionedChannels = [...message.mentions.channels.values()];
       const panelCh = mentionedChannels[0] || message.channel;
       const logCh = mentionedChannels[1] || null;
@@ -670,9 +669,7 @@ function initTicketsModule(ctx) {
     }
 
     if (sub === "panel") {
-      if (!isAdmin(message.member, message.author.id)) {
-        return message.reply("❌ Administrator permission required.");
-      }
+      if (!(await perms.requireTierMessage(message, "admin", "deploy a ticket panel"))) return;
       const target = message.mentions.channels.first() || message.channel;
       await sendTicketPanel(message.guild, target.id);
       return message.reply(`✅ Ticket panel posted in ${target}.`);

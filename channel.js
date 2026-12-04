@@ -7,6 +7,7 @@ const {
   ChannelType,
   PermissionsBitField,
 } = require("discord.js");
+const perms = require("./modules/permissions");
 
 const client = new Client({
   intents: [
@@ -34,14 +35,8 @@ client.on("messageCreate", async (message) => {
   const lower = trimmed.toLowerCase();
   if (lower !== "%find" && !lower.startsWith("%find ")) return;
 
-  // Check Administrator permission
-  if (
-    !message.member?.permissions.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    return message.reply(
-      "❌ You need **Administrator** permission to use `%find`."
-    );
-  }
+  // Check Admin tier (Administrator, Admin Role, or Whitelist)
+  if (!(await perms.requireTierMessage(message, "admin", "use `%find`"))) return;
 
   // Get everything after %find
   const input = trimmed.slice(5).trim();

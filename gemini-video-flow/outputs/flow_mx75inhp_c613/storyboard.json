@@ -1,0 +1,52 @@
+{
+  "title": "Pink Lips Dance Sequence",
+  "globalBible": "Subject is a graceful young woman with long dark hair, wearing a form-fitting black strapless ruched mini dress and black lace-up gladiator heels. She dances outdoors on an urban stone pathway beside a vibrant green leafy bush. Lighting is natural, warm, and soft daylight with realistic film grain, matching Cinematic 4K aesthetic.",
+  "clipSeconds": 10,
+  "totalSeconds": 60,
+  "aspectRatio": "16:9",
+  "plannerModel": "gemini-3.5-flash-lite",
+  "scenes": [
+    {
+      "index": 1,
+      "timeRange": "00:00 - 00:10",
+      "cameraMove": "Static medium shot transitioning to a smooth slow push-in matching reference image framing.",
+      "actionPrompt": "Starting from the exact reference pose with hands behind her head, the woman transitions into a rhythmic hip sway, syncing with the beat of a playback song, lowering her arms gracefully to her sides with a playful smile.",
+      "endState": "Standing centered, hands resting softly on her hips, looking directly into the camera with a confident smile."
+    },
+    {
+      "index": 2,
+      "timeRange": "00:10 - 00:20",
+      "cameraMove": "Smooth lateral tracking shot moving from left to right around the subject.",
+      "actionPrompt": "Continuing directly from the previous pose, she begins a fluid footwork sequence, stepping side to side while tracing her fingers along her collarbone and shoulders, lip-syncing to the rhythm.",
+      "endState": "Mid-step facing slightly to the right, right hand raised near her chin with fingers curved playfully."
+    },
+    {
+      "index": 3,
+      "timeRange": "00:20 - 00:30",
+      "cameraMove": "Gentle crane-up shot moving from medium to full body view.",
+      "actionPrompt": "She executes a graceful 360-degree spin, dress catching the breeze softly, arms extended outward elegantly before bringing them back in close to her chest as she faces the camera again.",
+      "endState": "Completing the spin, landing firmly on her heels with hands clasped gently in front of her waist."
+    },
+    {
+      "index": 4,
+      "timeRange": "00:30 - 00:40",
+      "cameraMove": "Dynamic push-in tracking shot focusing on upper body and expressive facial movements.",
+      "actionPrompt": "Leaning slightly forward with high energy, she performs sharp, synchronized arm and hand isolations, winking playfully at the camera and accentuating the lyrics with expressive facial cues.",
+      "endState": "Leaning back slightly with both hands framing her face, smiling brightly."
+    },
+    {
+      "index": 5,
+      "timeRange": "00:40 - 00:50",
+      "cameraMove": "Arc shot orbiting smoothly around the dancing subject from right to left.",
+      "actionPrompt": "She transitions into a dynamic contemporary dance routine, incorporating fluid body rolls and graceful arm sweeps against the backdrop of the green hedge.",
+      "endState": "Striking a dynamic pose with one arm raised high and one knee slightly bent."
+    },
+    {
+      "index": 6,
+      "timeRange": "00:50 - 01:00",
+      "cameraMove": "Slow pull-back wide tracking shot revealing the full environment.",
+      "actionPrompt": "She delivers a grand finale sequence of energetic steps, culminating in a pose where she tosses her hair back over her shoulder and laughs joyfully as the camera slowly pulls away.",
+      "endState": "Final pose looking over her shoulder at the camera with a radiant smile, hands resting on her hips."
+    }
+  ]
+}

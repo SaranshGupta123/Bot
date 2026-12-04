@@ -15,6 +15,8 @@ const {
   Events,
 } = require("discord.js");
 const Database = require("better-sqlite3");
+const perms = require("./modules/permissions");
+const channelRouter = require("./modules/channelRouter");
 
 // =====================================================
 // CONFIG
@@ -214,14 +216,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
   if (interaction.commandName !== "setup-leaves") return;
 
-  if (
-    !interaction.guild ||
-    !interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    return interaction.reply({
-      content: "❌ You need **Administrator** permission to use `/setup-leaves`.",
-      flags: MessageFlags.Ephemeral,
-    });
+  if (!interaction.guild || !(await perms.requireTierInteraction(interaction, "admin", "use `/setup-leaves`"))) {
+    return;
   }
 
   try {
@@ -280,11 +276,7 @@ client.on(Events.MessageCreate, async (message) => {
     return;
   }
 
-  if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-    return message.reply(
-      `❌ You need **Administrator** permission to use \`${PREFIX}${cmd}\`.`,
-    );
-  }
+  if (!(await perms.requireTierMessage(message, "admin", `use \`${PREFIX}${cmd}\``))) return;
 
   // %setleaves #channel (alias: %leaves #channel)
   if (cmd === "setleaves" || cmd === "leaves") {
@@ -376,7 +368,7 @@ client.on(Events.GuildMemberRemove, async (member) => {
     const guild = member.guild;
     if (!guild) return;
 
-    const channelId = getLeaveChannelId(guild.id);
+    const channelId = channelRouter.getRouteChannelId(guild.id, "leave") || getLeaveChannelId(guild.id);
     if (!channelId) return;
 
     // Fetch channel if not in cache!

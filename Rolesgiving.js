@@ -1,5 +1,6 @@
 require('dotenv').config();
 const fs = require('fs');
+const perms = require('./modules/permissions');
 const {
   Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
   StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
@@ -349,12 +350,14 @@ async function handleComponent(i) {
   if (kind === 'modal') return recordAnswer(i, p, s, i.fields.getTextInputValue('a'));
 }
 
-/* ───────────── admin commands ───────────── */
+/* ───────────── admin / whitelist commands ───────────── */
 async function handleCommand(i) {
   if (!i.guildId) return i.reply(eph('Use this in a server.'));
-  if (!i.memberPermissions.has(PermissionFlagsBits.Administrator)) return i.reply(eph('Admins only.'));
   const save = () => saveGuild(i.guildId);
   const sub = i.options.getSubcommand();
+  // Creating/deleting/editing role-granting panels is sensitive -> Whitelist tier; listing/viewing -> Admin tier!
+  const reqTier = ['list', 'view'].includes(sub) ? 'admin' : 'whitelist';
+  if (!(await perms.requireTierInteraction(i, reqTier, `run \`/panel ${sub}\``))) return;
 
   if (sub === 'create') {
     let color = 0x5865f2;

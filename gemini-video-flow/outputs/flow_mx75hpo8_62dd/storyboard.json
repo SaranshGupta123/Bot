@@ -1,0 +1,52 @@
+{
+  "title": "Pink Lips Dance Sequence",
+  "globalBible": "Subject is a young woman with long dark hair tied in a high ponytail, wearing a tight black strapless minidress, strappy lace-up heels, and delicate earrings. She is standing on an outdoor paved walkway next to a lush green leafy hedge. Lighting is soft, natural warm daylight with subtle cinematic film grain. 16:9 aspect ratio.",
+  "clipSeconds": 10,
+  "totalSeconds": 60,
+  "aspectRatio": "16:9",
+  "plannerModel": "gemini-3.5-flash-lite",
+  "scenes": [
+    {
+      "index": 1,
+      "timeRange": "00:00 - 00:10",
+      "cameraMove": "Static medium shot with slight gentle push-in",
+      "actionPrompt": "Starting from the exact pose of the reference image with hands in her hair, the woman begins swaying her hips smoothly to an upbeat rhythm. She lowers her arms gracefully to her sides, maintaining a confident, playful smile while lip-syncing to the song.",
+      "endState": "Standing straight, hands resting lightly on her hips, looking directly into the camera with a bright smile."
+    },
+    {
+      "index": 2,
+      "timeRange": "00:10 - 00:20",
+      "cameraMove": "Smooth pan tracking right following her movement",
+      "actionPrompt": "Continuing seamlessly from her ending pose, she shifts her weight to one leg and executes a fluid, rhythmic shoulder roll and hip circle, perfectly timed to the beat. Her hair sways behind her as she turns slightly sideways.",
+      "endState": "Turned three-quarters to the right, right arm raised near her face, looking back over her shoulder at the camera."
+    },
+    {
+      "index": 3,
+      "timeRange": "00:20 - 00:30",
+      "cameraMove": "Dynamic dolly back to wider framing",
+      "actionPrompt": "Flowing directly from the shoulder look, she steps forward along the paved walkway, executing a sequence of lively step-touches and expressive arm gestures. The camera pulls back smoothly to capture her full body and the surrounding green foliage.",
+      "endState": "Paused in a dynamic wide stance, weight on left foot, both arms extended outward gracefully."
+    },
+    {
+      "index": 4,
+      "timeRange": "00:30 - 00:40",
+      "cameraMove": "Orbiting arc shot moving slowly counter-clockwise",
+      "actionPrompt": "Maintaining her posture from the previous end state, she begins a graceful 360-degree spin, her dress and hair flaring slightly with the centrifugal motion. She regains her balance smoothly facing the camera again, blowing a playful kiss.",
+      "endState": "Facing forward, right hand near her lips in a blowing kiss gesture, smiling warmly."
+    },
+    {
+      "index": 5,
+      "timeRange": "00:40 - 00:50",
+      "cameraMove": "Slow tracking push-in to medium close-up",
+      "actionPrompt": "Transitioning from the kiss gesture, she transitions into rhythmic upper-body isolations and chest pops, keeping intense and engaging eye contact with the lens. The camera slowly pushes in closer to emphasize her expressions.",
+      "endState": "Medium close-up shot, hands gently framing her face, head tilted playfully to the side."
+    },
+    {
+      "index": 6,
+      "timeRange": "00:50 - 01:00",
+      "cameraMove": "Smooth pull back to the original reference composition",
+      "actionPrompt": "Moving out from the close-up, she steps back into her original spot by the green hedge, lifting both hands back up to clutch her ponytail just like the opening reference image, giving a final radiant smile as the music fades.",
+      "endState": "Exact recreation of the reference image pose with hands in hair, standing tall next to the green hedge."
+    }
+  ]
+}

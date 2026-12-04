@@ -11,6 +11,7 @@ const {
   Events,
 } = require("discord.js");
 const botLock = require("./botLock");
+const perms = require("./permissions");
 
 function initTempVcModule(ctx) {
   const { client, db, prefix, isAdmin } = ctx;
@@ -543,9 +544,7 @@ function initTempVcModule(ctx) {
     const args = content.slice(prefix.length).trim().split(/\s+/);
     if (args[0].toLowerCase() !== "vc") return;
 
-    if (!isAdmin(message.member, message.author.id)) {
-      return message.reply("❌ Administrator permission required to configure VC Master.");
-    }
+    if (!(await perms.requireTierMessage(message, "admin", "configure VC Master"))) return;
 
     const sub = (args[1] || "help").toLowerCase();
 

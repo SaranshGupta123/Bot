@@ -12,6 +12,7 @@ const {
   Events,
 } = require("discord.js");
 const botLock = require("./botLock");
+const perms = require("./permissions");
 
 const MAX_BACKUPS_PER_GUILD = 15;
 const AUTO_BACKUP_INTERVAL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -564,11 +565,12 @@ function initBackupModule(ctx) {
     const args = content.slice(prefix.length).trim().split(/\s+/);
     if (args[0].toLowerCase() !== "backup") return;
 
-    if (!isAdmin(message.member, message.author.id)) {
-      return message.reply("❌ Only **Server Owners** or **Administrators** can manage server backups.");
-    }
-
     const sub = (args[1] || "help").toLowerCase();
+    // Viewing list/info allowed for Admins; creating/restoring/deleting/auto backups is SENSITIVE -> Whitelisted Roles & Owner ONLY!
+    const requiredTier = sub === "list" || sub === "info" || sub === "help" ? "admin" : "whitelist";
+    if (!(await perms.requireTierMessage(message, requiredTier, "manage server backups & restores"))) {
+      return;
+    }
 
     if (sub === "create" || sub === "save") {
       const label = args.slice(2).join(" ") || "Manual Snapshot";

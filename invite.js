@@ -9,6 +9,7 @@ const {
 } = require("discord.js");
 
 const Database = require("better-sqlite3");
+const perms = require("./modules/permissions");
 
 // ==========================================
 // CLIENT
@@ -177,8 +178,6 @@ client.once("clientReady", async () => {
      {
        name: "invites",
        description: "Check invite statistics",
-       default_member_permissions:
-         PermissionsBitField.Flags.Administrator.toString(),
        dm_permission: false,
 
        options: [
@@ -428,26 +427,18 @@ client.on("interactionCreate", async interaction => {
         });
     }
 
-    if (
-        !interaction.member?.permissions.has(
-            PermissionsBitField.Flags.Administrator
-        )
-    ) {
-        return interaction.reply({
-            content:
-                "❌ You need **Administrator** permission to use `/invites`.",
-            ephemeral: true
-        });
-    }
-
     // ======================================
-    // /invites reset
+    // /invites reset (Sensitive -> Whitelist Tier!)
+    // /invites user & /invites all -> Accessible to ALL Members!
     // ======================================
 
     const subcommand =
         interaction.options.getSubcommand(false);
 
     if (subcommand === "reset") {
+        if (!(await perms.requireTierInteraction(interaction, "whitelist", "reset invite statistics"))) {
+            return;
+        }
 
         const user =
             interaction.options.getUser("member") ||

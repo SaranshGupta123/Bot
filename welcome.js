@@ -9,6 +9,8 @@ const {
   PermissionsBitField,
   Events,
 } = require("discord.js");
+const perms = require("./modules/permissions");
+const channelRouter = require("./modules/channelRouter");
 
 const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.DISCORD_TOKEN1;
 if (!BOT_TOKEN) {
@@ -85,9 +87,7 @@ client.on(Events.MessageCreate, async (message) => {
   const lower = trimmed.toLowerCase();
 
   if (lower === "%welcome" || lower.startsWith("%welcome ")) {
-    if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-      return message.reply("❌ You need **Administrator** permission to use `%welcome`.");
-    }
+    if (!(await perms.requireTierMessage(message, "admin", "configure `%welcome`"))) return;
 
     const targetChannel = message.mentions.channels.first();
     if (!targetChannel || !targetChannel.isTextBased()) {
@@ -104,9 +104,7 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   if (lower === "%disablewelcome") {
-    if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-      return message.reply("❌ You need **Administrator** permission to use `%disablewelcome`.");
-    }
+    if (!(await perms.requireTierMessage(message, "admin", "disable welcome embeds"))) return;
 
     const data = getChannels();
     if (!data[message.guild.id]) {
@@ -118,9 +116,7 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   if (lower === "%welcomestatus") {
-    if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-      return message.reply("❌ You need **Administrator** permission to use `%welcomestatus`.");
-    }
+    if (!(await perms.requireTierMessage(message, "admin", "check welcome status"))) return;
 
     const channelId = getChannels()[message.guild.id];
     if (!channelId) return message.reply("🔴 Welcome embed system is **disabled**.");
@@ -136,7 +132,7 @@ client.on(Events.MessageCreate, async (message) => {
 client.on(Events.GuildMemberAdd, async (member) => {
   try {
     if (member.user.bot) return;
-    const channelId = getChannels()[member.guild.id];
+    const channelId = channelRouter.getRouteChannelId(member.guild.id, "welcome") || getChannels()[member.guild.id];
     if (!channelId) return;
 
     const welcomeChannel = member.guild.channels.cache.get(channelId);

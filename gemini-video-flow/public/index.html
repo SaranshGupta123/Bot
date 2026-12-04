@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gemini Video Flow Studio — 1-Min Continuous AI Video Builder</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: radial-gradient(circle at 20% 0%, #101b36, #070b16 65%);
+    color: #f1f5f9;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  .top {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 16px 20px; border-radius: 16px;
+    background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(56, 189, 248, 0.35);
+    margin-bottom: 16px;
+  }
+  .top h1 { font-size: 22px; letter-spacing: 0.03em; }
+  .top h1 span { color: #38bdf8; }
+  .top p { font-size: 12.5px; color: #94a3b8; margin-top: 3px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tab {
+    padding: 9px 14px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.3);
+    background: rgba(10,16,30,0.8); color: #cbd5e1; font-weight: 800; font-size: 12.5px; cursor: pointer;
+  }
+  .tab.active { background: rgba(56,189,248,0.2); border-color: #38bdf8; color: #fff; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .card {
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 16px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 { font-size: 15px; color: #7dd3fc; margin-bottom: 12px; letter-spacing: 0.04em; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  label { display: block; font-size: 11.5px; font-weight: 800; color: #94a3b8; margin-bottom: 5px; }
+  input, select, textarea {
+    width: 100%; padding: 9px 11px; border-radius: 9px;
+    border: 1px solid rgba(148,163,184,0.3); background: #080e1d;
+    color: #f8fafc; font-size: 13px; font-family: inherit;
+  }
+  textarea { resize: vertical; min-height: 76px; line-height: 1.45; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #38bdf8; }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; align-items: center; }
+  .btn {
+    padding: 11px 18px; border: 0; border-radius: 10px; cursor: pointer;
+    font-weight: 900; font-size: 13px; color: #fff;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+  }
+  .btn.green { background: linear-gradient(135deg, #16a34a, #0d9488); }
+  .btn.sec { background: rgba(30,41,59,0.9); border: 1px solid rgba(148,163,184,0.35); color: #e2e8f0; padding: 8px 13px; font-size: 12px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .msg { font-size: 12.5px; font-weight: 800; margin-top: 10px; }
+  .msg.ok { color: #86efac; }
+  .msg.err { color: #fda4af; }
+
+  .scene-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .scene-item {
+    padding: 12px 14px; border-radius: 12px;
+    background: rgba(8, 14, 28, 0.9); border: 1px solid rgba(56, 189, 248, 0.25);
+  }
+  .scene-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .scene-head strong { color: #fde047; font-size: 13px; }
+  .prog-track { height: 12px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; margin: 10px 0; }
+  .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #a855f7, #4ade80); transition: width 0.3s ease; }
+  .log-box {
+    background: #050914; border: 1px solid rgba(148,163,184,0.2); border-radius: 10px;
+    padding: 10px; max-height: 180px; overflow-y: auto;
+    font-family: Consolas, monospace; font-size: 11.5px; color: #94a3b8; line-height: 1.5;
+  }
+  .video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+  .video-card { background: #070d1c; border: 1px solid rgba(56,189,248,0.28); border-radius: 12px; padding: 10px; }
+  .video-card video { width: 100%; border-radius: 8px; background: #000; max-height: 360px; }
+  .video-card-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; }
+  .video-card-foot a { color: #38bdf8; font-weight: 800; text-decoration: none; }
+  .merge-file-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; border-radius: 9px; background: #080e1d; border: 1px solid rgba(148,163,184,0.25);
+    margin-bottom: 6px; font-size: 12.5px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>🎬 GEMINI <span>VIDEO FLOW STUDIO</span></h1>
+      <p>Powered by Gemini Interactions API (v1beta) · Gemini 4 / 3.8 Storyboard + Gemini Omni 1.2 Flash (3s–15s) / Veo 3.1 Chaining + FFmpeg Merger</p>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="flow">✨ AI Flow Generator (1-Min)</button>
+      <button class="tab" data-tab="merge">🎞️ Merge Existing Clips</button>
+      <button class="tab" data-tab="gallery">📁 Saved Videos</button>
+    </div>
+  </div>
+
+  <!-- TAB 1: CONTINUOUS AI VIDEO FLOW GENERATOR -->
+  <div id="pane-flow" class="pane active">
+    <div class="card">
+      <h2>STEP 1 — IDEA, API KEY &amp; CONTINUITY SETTINGS</h2>
+      <div class="grid2" style="margin-bottom:10px">
+        <div>
+          <label>Google Gemini API Key (stored locally in your browser)</label>
+          <input id="api-key" type="password" placeholder="AIzaSy..." />
+        </div>
+        <div>
+          <label>Visual Style / Camera Mood</label>
+          <input id="style-inp" value="Cinematic 4K, smooth tracking camera, natural warm lighting, realistic film grain" />
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px">
+        <label>Your Video Idea / Story Flow (describe what happens from start to finish)</label>
+        <textarea id="concept-inp" placeholder="Example: A traveler walks out of a misty pine forest at sunrise, discovers an ancient glowing stone bridge over a waterfall, crosses it as golden sunlight breaks through the clouds, and reaches a floating sky observatory..."></textarea>
+      </div>
+
+      <div class="grid4" style="margin-bottom:10px">
+        <div>
+          <label>Target Final Length <span id="clip-calc-hint" style="color:#38bdf8;font-weight:700"></span></label>
+          <select id="total-sec">
+            <option value="20">20 sec</option>
+            <option value="30">30 sec</option>
+            <option value="45">45 sec</option>
+            <option value="60" selected>60 sec — 1 Minute</option>
+            <option value="90">90 sec</option>
+          </select>
+        </div>
+        <div>
+          <label>Clip Length</label>
+          <select id="clip-sec">
+            <option value="15">15 sec / clip (4 clips = 60s · Omni)</option>
+            <option value="12">12 sec / clip (5 clips = 60s · Omni)</option>
+            <option value="10" selected>10 sec / clip (6 clips = 60s · Recommended)</option>
+            <option value="8">8 sec / clip (Omni &amp; Veo 3.1)</option>
+            <option value="6">6 sec / clip (Omni &amp; Veo 3.1)</option>
+          </select>
+        </div>
+        <div>
+          <label>Aspect Ratio</label>
+          <select id="aspect-sel">
+            <option value="16:9" selected>16:9 Landscape (YouTube)</option>
+            <option value="9:16">9:16 Vertical (Reels / Shorts)</option>
+          </select>
+        </div>
+        <div>
+          <label>Video Generation Model</label>
+          <select id="veo-model">
+            <option value="gemini-omni-1.2-flash" selected>Gemini Omni 1.2 Flash (Recommended · Interactions API)</option>
+            <option value="veo-3.1-fast-generate-preview">Veo 3.1 Fast (Preview · max 8s)</option>
+            <option value="veo-3.1-generate-preview">Veo 3.1 High Quality (max 8s)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid4" style="margin-bottom:10px">
+        <div>
+          <label>Output Resolution</label>
+          <select id="res-sel">
+            <option value="720p" selected>720p HD (Recommended)</option>
+            <option value="1080p">1080p Full HD</option>
+            <option value="360p">360p Fast Draft</option>
+          </select>
+        </div>
+        <div>
+          <label>Clip Join Style</label>
+          <select id="trans-sel">
+            <option value="seamless" selected>Seamless Last-Frame Cut</option>
+            <option value="crossfade">Smooth Crossfade (0.45s)</option>
+          </select>
+        </div>
+        <div>
+          <label>Optional Starting Image</label>
+          <input id="start-img" type="file" accept="image/*" />
+        </div>
+        <div>
+          <label>Optional Background Audio (.mp3/.wav)</label>
+          <input id="bg-audio" type="file" accept="audio/*" />
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div>
+          <label>Storyboard Planner Model (Interactions API v1beta)</label>
+          <select id="text-model">
+            <option value="gemini-4-hydrogen" selected>gemini-4-hydrogen (Recommended — Fast &amp; Balanced)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash (Fast Flash)</option>
+            <option value="gemini-4-argon">gemini-4-argon (Deep Reasoning)</option>
+            <option value="gemini-4-neon">gemini-4-neon (High Intelligence)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Ultra Fast / Low Cost)</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <div style="font-size:12px;color:#94a3b8;line-height:1.45">
+            💡 <strong>Omni 1.2 Flash</strong> supports 3s–15s clips AND keeps both the previous clip's last frame + your original reference image locked across every clip so your 1-minute video flows without character drift.
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="btn-plan" class="btn">✨ 1. Generate Editable Continuous Storyboard</button>
+        <span id="plan-msg" class="msg"></span>
+      </div>
+    </div>
+
+    <!-- EDITABLE STORYBOARD PREVIEW -->
+    <div id="storyboard-card" class="card" style="display:none">
+      <h2>STEP 2 — REVIEW &amp; EDIT CONTINUOUS STORYBOARD (LOCKED VISUAL BIBLE)</h2>
+      <div style="margin-bottom:10px">
+        <label>Locked Global Visual Bible (auto-injected into EVERY clip so style &amp; subject never drift)</label>
+        <textarea id="sb-bible" style="min-height:60px"></textarea>
+      </div>
+      <div id="scene-list" class="scene-list"></div>
+      <div class="btn-row">
+        <button id="btn-add-scene" class="btn sec">➕ Add Extra Scene</button>
+        <button id="btn-run-veo" class="btn green">🎬 2. Generate All Chained Clips &amp; Merge Continuous Video</button>
+      </div>
+    </div>
+
+    <!-- LIVE PROGRESS & FINAL VIDEO -->
+    <div id="progress-card" class="card" style="display:none">
+      <h2>STEP 3 — LIVE GENERATION &amp; SEAMLESS MERGE PROGRESS</h2>
+      <div id="prog-label" style="font-size:13.5px;font-weight:800;color:#fde047">Preparing...</div>
+      <div class="prog-track"><div id="prog-fill" class="prog-fill"></div></div>
+      <div id="log-box" class="log-box"></div>
+      <div id="final-result" style="margin-top:14px"></div>
+      <div id="clip-previews" class="video-grid"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: MERGE EXISTING LOCAL CLIPS -->
+  <div id="pane-merge" class="pane">
+    <div class="card">
+      <h2>🎞️ STITCH &amp; SMOOTHLY MERGE YOUR EXISTING CLIPS</h2>
+      <p style="font-size:12.5px;color:#94a3b8;margin-bottom:12px">
+        Already generated multiple 8–10 second clips in Gemini/Veo? Select them below in order to normalize FPS/resolution, add smooth crossfades, attach your audio track, and export one seamless video!
+      </p>
+      <div class="grid4" style="margin-bottom:12px">
+        <div>
+          <label>Select Video Clips (2+ .mp4 files)</label>
+          <input id="merge-files" type="file" accept="video/mp4,video/*" multiple />
+        </div>
+        <div>
+          <label>Transition Style</label>
+          <select id="merge-trans">
+            <option value="crossfade" selected>Smooth Crossfade (0.45s)</option>
+            <option value="seamless">Seamless Direct Cut</option>
+          </select>
+        </div>
+        <div>
+          <label>Output Format</label>
+          <select id="merge-aspect">
+            <option value="16:9" selected>16:9 (1280×720)</option>
+            <option value="9:16">9:16 (720×1280)</option>
+          </select>
+        </div>
+        <div>
+          <label>Optional Audio (.mp3/.wav)</label>
+          <input id="merge-audio" type="file" accept="audio/*" />
+        </div>
+      </div>
+      <div id="merge-queue"></div>
+      <div class="btn-row">
+        <button id="btn-merge-now" class="btn green">🎞️ Merge Clips into Final MP4</button>
+        <span id="merge-msg" class="msg"></span>
+      </div>
+      <div id="merge-result" style="margin-top:14px"></div>
+    </div>
+  </div>
+
+  <!-- TAB 3: SAVED VIDEOS GALLERY -->
+  <div id="pane-gallery" class="pane">
+    <div class="card">
+      <h2>📁 SAVED FINAL VIDEOS</h2>
+      <button id="btn-refresh-gal" class="btn sec" style="margin-bottom:10px">↻ Refresh Gallery</button>
+      <div id="gallery-grid" class="video-grid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const apiKeyEl = $("api-key");
+  apiKeyEl.value = localStorage.getItem("gvf_api_key") || "";
+  apiKeyEl.addEventListener("change", () => localStorage.setItem("gvf_api_key", apiKeyEl.value.trim()));
+
+  let currentStoryboard = null;
+  let mergeClipList = [];
+  let pollTimer = null;
+
+  function updateClipCalcHint() {
+    const total = Number($("total-sec").value) || 60;
+    const clip = Number($("clip-sec").value) || 10;
+    const count = Math.max(2, Math.ceil(total / clip));
+    const el = $("clip-calc-hint");
+    if (el) el.textContent = `(${count} clips)`;
+  }
+  $("total-sec").addEventListener("change", updateClipCalcHint);
+  $("clip-sec").addEventListener("change", updateClipCalcHint);
+  updateClipCalcHint();
+
+  // Tabs
+  document.querySelectorAll(".tab").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
+      document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === `pane-${b.dataset.tab}`));
+      if (b.dataset.tab === "gallery") loadGallery();
+    });
+  });
+
+  function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return resolve(null);
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+
+  function renderStoryboard() {
+    if (!currentStoryboard) return;
+    $("storyboard-card").style.display = "block";
+    $("sb-bible").value = currentStoryboard.globalBible || "";
+    const list = $("scene-list");
+    list.innerHTML = currentStoryboard.scenes.map((sc, i) => `
+      <div class="scene-item" data-idx="${i}">
+        <div class="scene-head">
+          <strong>CLIP #${i + 1} · ${sc.timeRange}</strong>
+          <button type="button" class="btn sec" onclick="removeScene(${i})">🗑️ Remove</button>
+        </div>
+        <div class="grid2" style="margin-bottom:8px">
+          <div>
+            <label>Camera Motion</label>
+            <input class="sc-cam" value="${(sc.cameraMove || "").replace(/"/g, "&quot;")}" />
+          </div>
+          <div>
+            <label>End-Frame Handoff (Flows into Clip #${i + 2})</label>
+            <input class="sc-end" value="${(sc.endState || "").replace(/"/g, "&quot;")}" />
+          </div>
+        </div>
+        <label>Scene Prompt</label>
+        <textarea class="sc-act">${sc.actionPrompt || ""}</textarea>
+      </div>
+    `).join("");
+  }
+
+  function syncStoryboardFromInputs() {
+    if (!currentStoryboard) return;
+    currentStoryboard.globalBible = $("sb-bible").value.trim();
+    document.querySelectorAll(".scene-item").forEach((el, i) => {
+      if (!currentStoryboard.scenes[i]) return;
+      currentStoryboard.scenes[i].cameraMove = el.querySelector(".sc-cam").value.trim();
+      currentStoryboard.scenes[i].endState = el.querySelector(".sc-end").value.trim();
+      currentStoryboard.scenes[i].actionPrompt = el.querySelector(".sc-act").value.trim();
+    });
+  }
+
+  window.removeScene = (idx) => {
+    syncStoryboardFromInputs();
+    currentStoryboard.scenes.splice(idx, 1);
+    renderStoryboard();
+  };
+
+  $("btn-add-scene").addEventListener("click", () => {
+    syncStoryboardFromInputs();
+    const n = currentStoryboard.scenes.length + 1;
+    const dur = currentStoryboard.clipSeconds || 8;
+    currentStoryboard.scenes.push({
+      index: n,
+      timeRange: `${(n - 1) * dur}s - ${n * dur}s`,
+      cameraMove: "Smooth forward glide",
+      actionPrompt: "Continue seamlessly from the previous frame...",
+      endState: "Centered smooth framing",
+    });
+    renderStoryboard();
+  });
+
+  // Step 1: Plan Storyboard
+  $("btn-plan").addEventListener("click", async () => {
+    const msg = $("plan-msg");
+    msg.className = "msg ok";
+    msg.textContent = "⏳ Asking Gemini to craft a continuous shot-by-shot storyboard...";
+    $("btn-plan").disabled = true;
+    try {
+      const startImgFile = $("start-img").files?.[0] || null;
+      const startImageDataUrl = await fileToDataUrl(startImgFile);
+      const res = await fetch("/api/storyboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiKey: apiKeyEl.value.trim(),
+          concept: $("concept-inp").value.trim(),
+          totalSeconds: Number($("total-sec").value),
+          clipSeconds: Number($("clip-sec").value),
+          style: $("style-inp").value.trim(),
+          aspectRatio: $("aspect-sel").value,
+          textModel: $("text-model").value,
+          startImageDataUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Storyboard failed");
+      currentStoryboard = data.storyboard;
+      renderStoryboard();
+      msg.textContent = `✅ Storyboard ready: ${currentStoryboard.scenes.length} continuous clips! Edit any clip below, then click Generate.`;
+    } catch (err) {
+      msg.className = "msg err";
+      msg.textContent = `❌ ${err.message}`;
+    } finally {
+      $("btn-plan").disabled = false;
+    }
+  });
+
+  // Step 2: Run Full Chained Veo Generation + Merge
+  $("btn-run-veo").addEventListener("click", async () => {
+    syncStoryboardFromInputs();
+    $("progress-card").style.display = "block";
+    $("final-result").innerHTML = "";
+    $("clip-previews").innerHTML = "";
+    $("btn-run-veo").disabled = true;
+    $("prog-label").textContent = "Starting continuous Veo pipeline...";
+    $("prog-fill").style.width = "4%";
+
+    try {
+      const startImageDataUrl = await fileToDataUrl($("start-img").files?.[0] || null);
+      const audioDataUrl = await fileToDataUrl($("bg-audio").files?.[0] || null);
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiKey: apiKeyEl.value.trim(),
+          storyboard: currentStoryboard,
+          videoModel: $("veo-model").value,
+          resolution: $("res-sel").value,
+          transition: $("trans-sel").value,
+          startImageDataUrl,
+          audioDataUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Failed to start job");
+      pollJob(data.jobId);
+    } catch (err) {
+      $("prog-label").textContent = `❌ ${err.message}`;
+      $("btn-run-veo").disabled = false;
+    }
+  });
+
+  function pollJob(jobId) {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/job/${jobId}`);
+        const { job } = await res.json();
+        if (!job) return;
+        $("prog-label").textContent = `${job.percent}% — ${job.message}`;
+        $("prog-fill").style.width = `${job.percent}%`;
+        $("log-box").textContent = (job.logs || []).join("\n");
+        $("log-box").scrollTop = $("log-box").scrollHeight;
+
+        if (job.clips?.length) {
+          $("clip-previews").innerHTML = job.clips.map((u, idx) => `
+            <div class="video-card">
+              <video src="${u}" controls muted playsinline></video>
+              <div class="video-card-foot"><span>Clip #${idx + 1}</span><a href="${u}" download>Download</a></div>
+            </div>
+          `).join("");
+        }
+
+        if (job.status === "done") {
+          clearInterval(pollTimer);
+          $("btn-run-veo").disabled = false;
+          $("final-result").innerHTML = `
+            <div class="video-card" style="border-color:#4ade80">
+              <h2 style="color:#86efac;margin-bottom:8px">✅ FINAL MERGED CONTINUOUS VIDEO (${job.durationSec.toFixed(1)}s)</h2>
+              <video src="${job.finalUrl}" controls autoplay playsinline></video>
+              <div class="video-card-foot">
+                <span>Saved in outputs/${job.id}/final_merged_video.mp4</span>
+                <a href="${job.finalUrl}" download="continuous-video-${job.id}.mp4">⬇️ Download Final MP4</a>
+              </div>
+            </div>
+          `;
+        } else if (job.status === "error") {
+          clearInterval(pollTimer);
+          $("btn-run-veo").disabled = false;
+          $("prog-label").textContent = `❌ Error: ${job.error}`;
+        }
+      } catch { }
+    }, 2500);
+  }
+
+  // Tab 2: Merge Existing Local Clips
+  $("merge-files").addEventListener("change", () => {
+    mergeClipList = Array.from($("merge-files").files || []);
+    renderMergeQueue();
+  });
+
+  function renderMergeQueue() {
+    $("merge-queue").innerHTML = mergeClipList.map((f, i) => `
+      <div class="merge-file-item">
+        <span><strong>#${i + 1}</strong> ${f.name} (${(f.size / (1024 * 1024)).toFixed(2)} MB)</span>
+        <div>
+          <button type="button" class="btn sec" onclick="moveClip(${i}, -1)">↑</button>
+          <button type="button" class="btn sec" onclick="moveClip(${i}, 1)">↓</button>
+        </div>
+      </div>
+    `).join("");
+  }
+
+  window.moveClip = (i, dir) => {
+    const j = i + dir;
+    if (j < 0 || j >= mergeClipList.length) return;
+    [mergeClipList[i], mergeClipList[j]] = [mergeClipList[j], mergeClipList[i]];
+    renderMergeQueue();
+  };
+
+  $("btn-merge-now").addEventListener("click", async () => {
+    const msg = $("merge-msg");
+    if (mergeClipList.length < 2) {
+      msg.className = "msg err";
+      msg.textContent = "Select at least 2 video clips first.";
+      return;
+    }
+    msg.className = "msg ok";
+    msg.textContent = "⏳ Uploading & merging clips smoothly with FFmpeg...";
+    $("btn-merge-now").disabled = true;
+    try {
+      const clips = [];
+      for (const f of mergeClipList) {
+        clips.push({ name: f.name, dataUrl: await fileToDataUrl(f) });
+      }
+      const audioDataUrl = await fileToDataUrl($("merge-audio").files?.[0] || null);
+      const res = await fetch("/api/merge-local", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clips,
+          transition: $("merge-trans").value,
+          aspectRatio: $("merge-aspect").value,
+          audioDataUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Merge failed");
+      msg.textContent = `✅ Merged ${data.clipCount} clips (${data.durationSec.toFixed(1)}s)!`;
+      $("merge-result").innerHTML = `
+        <div class="video-card" style="border-color:#4ade80">
+          <video src="${data.finalUrl}" controls autoplay playsinline></video>
+          <div class="video-card-foot">
+            <span>Duration: ${data.durationSec.toFixed(1)}s</span>
+            <a href="${data.finalUrl}" download="merged-video-${data.jobId}.mp4">⬇️ Download Final MP4</a>
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      msg.className = "msg err";
+      msg.textContent = `❌ ${err.message}`;
+    } finally {
+      $("btn-merge-now").disabled = false;
+    }
+  });
+
+  // Tab 3: Gallery
+  async function loadGallery() {
+    const res = await fetch("/api/outputs");
+    const data = await res.json();
+    const list = data.outputs || [];
+    $("gallery-grid").innerHTML = list.length
+      ? list.map((o) => `
+          <div class="video-card">
+            <video src="${o.url}" controls muted playsinline></video>
+            <div class="video-card-foot">
+              <span>${o.jobId} (${o.sizeMb} MB)</span>
+              <a href="${o.url}" download="${o.jobId}.mp4">⬇️ Download</a>
+            </div>
+          </div>
+        `).join("")
+      : `<p style="color:#94a3b8;font-size:13px">No saved videos yet.</p>`;
+  }
+  $("btn-refresh-gal").addEventListener("click", loadGallery);
+</script>
+</body>
+</html>

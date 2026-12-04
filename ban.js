@@ -3,6 +3,7 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const botLock = require("./modules/botLock");
+const perms = require("./modules/permissions");
 botLock.registerBotProcess("ban.js");
 const {
   Client,
@@ -69,11 +70,8 @@ function saveDisabledGuilds() {
 }
 
 function canManageBanBot(message) {
-  return (
-    ownerIDs.includes(message.author.id) ||
-    message.guild.ownerId === message.author.id ||
-    Boolean(message.member?.permissions.has(PermissionsBitField.Flags.Administrator))
-  );
+  // Sensitive ban/unban actions require Whitelisted Role/User or Server/Bot Owner!
+  return perms.isWhitelisted(message.member, message.author.id, message.guild);
 }
 
 client.once(Events.ClientReady, (c) => {
@@ -94,9 +92,7 @@ client.on(Events.MessageCreate, async (message) => {
     (cmd === `${PREFIX}ban` && ["stop", "off", "disable"].includes(sub));
 
   if (isStopCmd) {
-    if (!canManageBanBot(message)) {
-      return message.reply("❌ You need **Administrator** permission to stop the ban system.");
-    }
+    if (!(await perms.requireTierMessage(message, "whitelist", "stop the ban system"))) return;
     if (disabledGuilds.has(guildId)) {
       return message.reply(`⚠️ \`ban.js\` is already stopped in **${message.guild.name}**.`);
     }
@@ -143,7 +139,7 @@ client.on(Events.MessageCreate, async (message) => {
   if (cmd === `${PREFIX}unban`) {
     if (disabledGuilds.has(guildId)) return;
     if (!canManageBanBot(message)) {
-      return message.reply("❌ You need **Administrator** permission to unban users.");
+      return message.reply(perms.denyMessage("whitelist", "unban users"));
     }
     const userId = String(args[1] || "").replace(/\D/g, "");
     if (!/^\d{17,20}$/.test(userId)) {
@@ -182,7 +178,7 @@ client.on(Events.MessageCreate, async (message) => {
   if (disabledGuilds.has(guildId)) return;
 
   if (!canManageBanBot(message)) {
-    return message.reply("❌ You need **Administrator** permission to use `%ban`.");
+    return message.reply(perms.denyMessage("whitelist", "use `%ban`"));
   }
 
   const userId = String(message.mentions.users.first()?.id || args[1] || "").replace(/\D/g, "");

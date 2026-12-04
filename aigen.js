@@ -7,6 +7,7 @@ const crypto = require("crypto");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
 const { GoogleGenAI } = require("@google/genai");
+const perms = require("./modules/permissions");
 const {
   Client,
   GatewayIntentBits,
@@ -129,10 +130,7 @@ function saveServerConfigs() {
 }
 
 function isAdminOrOwner(member, userId) {
-  return (
-    ownerIDs.includes(userId) ||
-    Boolean(member?.permissions?.has(PermissionsBitField.Flags.Administrator))
-  );
+  return perms.isAdmin(member, userId);
 }
 
 function canUseGenerator(guildId, member, userId) {

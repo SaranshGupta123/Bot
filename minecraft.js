@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const fs = require("fs");
 const path = require("path");
+const perms = require("./modules/permissions");
 
 const {
   Client,
@@ -428,15 +429,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
 
-  // Check Administrator permission
-  if (
-    !interaction.guild ||
-    !interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)
-  ) {
-    await interaction.reply({
-      content: "❌ You need **Administrator** permission to use `/mcstatus`.",
-      flags: MessageFlags.Ephemeral,
-    });
+  // Check Admin tier (Administrator, Admin Role, or Whitelist)
+  if (!interaction.guild || !(await perms.requireTierInteraction(interaction, "admin", "configure `/mcstatus`"))) {
     return;
   }
 

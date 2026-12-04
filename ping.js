@@ -9,6 +9,7 @@ const {
   Events,
   PermissionsBitField,
 } = require("discord.js");
+const perms = require("./modules/permissions");
 
 const BOT_TOKEN = process.env.DISCORD_TOKEN1 || process.env.DISCORD_TOKEN;
 if (!BOT_TOKEN) {
@@ -71,9 +72,7 @@ client.on(Events.MessageCreate, async (message) => {
   const lower = trimmed.toLowerCase();
 
   if (lower === "%setwelcome" || lower.startsWith("%setwelcome ")) {
-    if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-      return message.reply("❌ You need **Administrator** permission to use `%setwelcome`.");
-    }
+    if (!(await perms.requireTierMessage(message, "admin", "configure `%setwelcome`"))) return;
 
     const targetChannel = message.mentions.channels.first();
     if (!targetChannel || !targetChannel.isTextBased()) {
@@ -90,9 +89,7 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   if (lower === "%disableping") {
-    if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-      return message.reply("❌ You need **Administrator** permission to use `%disableping`.");
-    }
+    if (!(await perms.requireTierMessage(message, "admin", "disable welcome pings"))) return;
 
     if (!getChannels()[message.guild.id]) {
       return message.reply("⚠️ Welcome pings are already disabled.");
@@ -103,9 +100,7 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   if (lower === "%pingstatus") {
-    if (!message.member?.permissions.has(PermissionsBitField.Flags.Administrator)) {
-      return message.reply("❌ You need **Administrator** permission to check ping status.");
-    }
+    if (!(await perms.requireTierMessage(message, "admin", "check ping status"))) return;
     const chId = getChannels()[message.guild.id];
     return message.reply(
       chId ? `🟢 Welcome pings are **active** in <#${chId}>.` : "🔴 Welcome pings are **disabled**.",
