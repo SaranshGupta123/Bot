@@ -94,9 +94,7 @@ const client = new Client({
 
 const setupLeavesCommand = {
   name: "setup-leaves",
-  description: "Set the channel where member leave messages will be sent.",
-  default_member_permissions:
-    PermissionsBitField.Flags.Administrator.toString(),
+  description: "Set the channel where member leave messages will be sent (Admin / Whitelist / Owner).",
   dm_permission: false,
   options: [
     {

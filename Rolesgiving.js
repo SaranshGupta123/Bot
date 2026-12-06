@@ -34,8 +34,7 @@ const panelOpt = (o) => o.setName('panel').setDescription('Which panel').setAuto
 
 const command = new SlashCommandBuilder()
   .setName('panel')
-  .setDescription('Manage rules + quiz panels')
-  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+  .setDescription('Manage rules + quiz panels (Whitelisted Roles & Owners)')
   .setDMPermission(false)
   .addSubcommand((s) => s.setName('create').setDescription('Create a panel')
     .addStringOption((o) => o.setName('title').setDescription('Embed title').setRequired(true))
@@ -522,7 +521,7 @@ client.on('interactionCreate', async (i) => {
   try {
     if (!i.guildId) return;
     if (i.isAutocomplete()) {
-      if (!i.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      if (!perms.hasTier("whitelist", i.member, i.user?.id, i.guild)) {
         return i.respond([]);
       }
       const typed = i.options.getFocused().toLowerCase();

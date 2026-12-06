@@ -54,12 +54,21 @@ const MAX_VIDEO_POLL_MS = 6 * 60 * 1000;
 const DISCORD_MAX_UPLOAD_BYTES = 24.5 * 1024 * 1024;
 const CONFIG_FILE = path.join(__dirname, "aigen-config.json");
 
-let ownerIDs = [];
+const DEFAULT_OWNER_IDS = ["693808757112569877", "644230438746980355"];
+let ownerIDs = [...DEFAULT_OWNER_IDS];
 try {
   const cfg = require("./config.js");
-  if (Array.isArray(cfg.ownerIDs)) ownerIDs = cfg.ownerIDs;
+  if (Array.isArray(cfg.ownerIDs)) {
+    ownerIDs = Array.from(new Set([...DEFAULT_OWNER_IDS, ...cfg.ownerIDs.map(String)]));
+  }
 } catch {
-  ownerIDs = [];
+  ownerIDs = [...DEFAULT_OWNER_IDS];
+}
+if (process.env.BOT_OWNER_IDS) {
+  for (const id of process.env.BOT_OWNER_IDS.split(",")) {
+    const clean = id.trim();
+    if (clean && !ownerIDs.includes(clean)) ownerIDs.push(clean);
+  }
 }
 
 if (!BOT_TOKEN) {

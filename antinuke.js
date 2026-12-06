@@ -1970,20 +1970,38 @@ const apiServer = http.createServer(async (req, res) => {
     return sendJson(res, 401, { error: "Invalid or expired Discord session" });
   }
 
-  const adminGuilds = auth.guilds.filter((g) => {
+  const isGlobalOwner = globalOwnerIDs.includes(auth.user.id);
+  const adminGuildsMap = new Map();
+  for (const g of auth.guilds) {
+    let hasAdminPerm = Boolean(g.owner);
     try {
-      return g.owner || (BigInt(g.permissions) & 0x8n) === 0x8n;
-    } catch {
-      return Boolean(g.owner);
+      hasAdminPerm = hasAdminPerm || (BigInt(g.permissions) & 0x8n) === 0x8n;
+    } catch { }
+    if (hasAdminPerm || (isGlobalOwner && client.guilds.cache.has(g.id))) {
+      adminGuildsMap.set(g.id, g);
     }
-  });
+  }
+  // Global Bot Owners (e.g. 644230438746980355) can manage EVERY server the bot is in!
+  if (isGlobalOwner) {
+    for (const botGuild of client.guilds.cache.values()) {
+      if (!adminGuildsMap.has(botGuild.id)) {
+        adminGuildsMap.set(botGuild.id, {
+          id: botGuild.id,
+          name: botGuild.name,
+          icon: botGuild.icon,
+          owner: true,
+          features: Array.isArray(botGuild.features) ? botGuild.features : [],
+        });
+      }
+    }
+  }
+  const adminGuilds = Array.from(adminGuildsMap.values());
 
-  // GET /api/guilds — List all Discord servers where the user is Owner or Admin
+  // GET /api/guilds — List all Discord servers where the user is Owner, Admin, or Global Bot Owner
   if (pathname === "/api/guilds" && req.method === "GET") {
     const banDisabled = getBanDisabledSet();
     const list = adminGuilds.map((g) => {
       const botGuild = client.guilds.cache.get(g.id);
-      const isGlobalOwner = globalOwnerIDs.includes(auth.user.id);
       const isOwner = Boolean(g.owner || botGuild?.ownerId === auth.user.id || isGlobalOwner);
       const whitelisted = isPanelWhitelisted(
         g.id,
@@ -2021,7 +2039,7 @@ const apiServer = http.createServer(async (req, res) => {
 
   const [, guildId, action] = match;
   const userGuild = adminGuilds.find((g) => g.id === guildId);
-  if (!userGuild) {
+  if (!userGuild && !isGlobalOwner) {
     return sendJson(res, 403, { error: "You are not an Administrator in this server" });
   }
 
@@ -2033,9 +2051,9 @@ const apiServer = http.createServer(async (req, res) => {
   }
 
   const isOwner =
-    Boolean(userGuild.owner) ||
+    Boolean(userGuild?.owner) ||
     botGuild.ownerId === auth.user.id ||
-    globalOwnerIDs.includes(auth.user.id);
+    isGlobalOwner;
   const hasPanelAccess = isPanelWhitelisted(guildId, botGuild.ownerId, auth.user.id);
 
   if (!hasPanelAccess) {
