@@ -484,6 +484,7 @@ const client = new Client({
     Partials.User,
   ],
 });
+client.setMaxListeners(30);
 
 // Guilds currently running a trusted Backup Restore (temporarily bypass Anti-Nuke triggers)
 const restoreBypassGuilds = new Set();
@@ -2587,6 +2588,31 @@ client.on(Events.GuildCreate, (guild) => {
   console.log(`➕ Joined ${guild.name} (${guild.id}) — seeded default whitelist (${DEFAULT_GLOBAL_WHITELIST_IDS.join(", ")})`);
 });
 
+let apiListenRetries = 0;
+function startApiServer() {
+  try {
+    apiServer.listen(DASHBOARD_PORT, () => {
+      console.log(`🌐 Bot Dashboard API running on http://localhost:${DASHBOARD_PORT}`);
+    });
+  } catch (err) {
+    console.warn(`⚠️ [Dashboard API] Listen failed: ${err.message}`);
+  }
+}
+
+apiServer.on("error", (err) => {
+  if (err && err.code === "EADDRINUSE") {
+    apiListenRetries++;
+    if (apiListenRetries <= 5) {
+      console.warn(`⚠️ Port ${DASHBOARD_PORT} is already in use (attempt ${apiListenRetries}/5) — retrying in 3s without crashing Discord bot...`);
+      setTimeout(() => startApiServer(), 3000).unref();
+    } else {
+      console.warn(`⚠️ Port ${DASHBOARD_PORT} is held by another process (check 'pm2 list' for duplicate antinuke instances!). Discord bot remains ONLINE.`);
+    }
+    return;
+  }
+  console.error("⚠️ [Dashboard API] Server error:", err.message);
+});
+
 client.once(Events.ClientReady, (c) => {
   for (const g of c.guilds.cache.values()) {
     seedDefaultWhitelistsForGuild(g.id);
@@ -2598,13 +2624,12 @@ client.once(Events.ClientReady, (c) => {
   console.log(
     `💾 Persistence loaded (${DB_PATH}): ${cfgCount} guild config(s), ${wlCount} Anti-Nuke whitelist(s), ${panelCount} Panel whitelist(s)`,
   );
-  apiServer.listen(DASHBOARD_PORT, () => {
-    console.log(`🌐 Bot Dashboard API running on http://localhost:${DASHBOARD_PORT}`);
-  });
+  startApiServer();
 });
 
 function shutdownGracefully(signal) {
   console.log(`🛑 Received ${signal} — releasing bot locks & flushing Anti-Nuke database before exit...`);
+  try { apiServer.close(); } catch { }
   try {
     const cleared = botLock.releaseAllForCurrentProcess();
     if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);
