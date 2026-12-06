@@ -7,7 +7,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const Database = require("better-sqlite3");
+const { openSafeDatabase } = require("./safeSqlite");
 const {
   EmbedBuilder,
   ActionRowBuilder,
@@ -92,9 +92,12 @@ function yesterdayIsoDate() {
 function initStudyModule(ctx) {
   const { client, prefix = "%" } = ctx;
 
-  const db = new Database(STUDY_DB_PATH);
-  db.pragma("journal_mode = WAL");
-  db.pragma("busy_timeout = 5000");
+  const db = openSafeDatabase(STUDY_DB_PATH, {
+    journalMode: "DELETE",
+    synchronous: "FULL",
+    busyTimeout: 5000,
+    label: "Study",
+  });
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS study_config (

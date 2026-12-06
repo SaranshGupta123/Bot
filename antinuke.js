@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const ms = require("ms");
-const Database = require("better-sqlite3");
+const { openSafeDatabase } = require("./modules/safeSqlite");
 const {
   Client,
   GatewayIntentBits,
@@ -116,11 +116,12 @@ const DB_PATH = process.env.ANTINUKE_DATA_DIR
   : path.join(__dirname, "antinuke.sqlite");
 const BACKUP_JSON_PATH = path.join(DATA_DIR, "antinuke-data.json");
 
-const db = new Database(DB_PATH);
-// Use DELETE journal + FULL sync so every write flushes directly into antinuke.sqlite
-// immediately (no uncommitted -wal data lost on abrupt PM2/container restarts).
-db.pragma("journal_mode = DELETE");
-db.pragma("synchronous = FULL");
+const db = openSafeDatabase(DB_PATH, {
+  journalMode: "DELETE",
+  synchronous: "FULL",
+  busyTimeout: 5000,
+  label: "AntiNuke",
+});
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS guild_config (

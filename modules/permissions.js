@@ -378,8 +378,8 @@ async function handlePermsCommand(message, prefix = "%") {
     return true;
   }
 
-  // Mutation commands: addrole / removerole / adduser / removeuser
-  if (["addrole", "removerole", "adduser", "removeuser"].includes(sub)) {
+  // Mutation commands: add / remove (auto-detects @role vs @user!) + addrole / removerole / adduser / removeuser
+  if (["add", "remove", "addrole", "removerole", "adduser", "removeuser"].includes(sub)) {
     const tierArg = (args[2] || "").toLowerCase();
     if (!["whitelist", "admin", "mod"].includes(tierArg)) {
       await message.reply(`⚠️ Usage: \`${prefix}perms ${sub} <whitelist|admin|mod> <@role|@user>\``);
@@ -393,8 +393,12 @@ async function handlePermsCommand(message, prefix = "%") {
       return true;
     }
 
-    const isRoleOp = sub === "addrole" || sub === "removerole";
-    const isAdd = sub === "addrole" || sub === "adduser";
+    const isAdd = sub === "add" || sub === "addrole" || sub === "adduser";
+    let isRoleOp = sub === "addrole" || sub === "removerole";
+    if (sub === "add" || sub === "remove") {
+      isRoleOp = message.mentions.roles.size > 0 && message.mentions.users.size === 0;
+    }
+
     const targetId = isRoleOp
       ? (message.mentions.roles.first()?.id || (args[3] || "").replace(/\D/g, ""))
       : (message.mentions.users.first()?.id || (args[3] || "").replace(/\D/g, ""));
