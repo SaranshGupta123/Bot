@@ -257,12 +257,16 @@ function mutateList(guildId, field, targetId, mode) {
   const cfg = loadGuildPerms(guildId);
   const arr = new Set(cfg[field] || []);
   const id = String(targetId);
+  // Protect Global Default Whitelist Owners (e.g., 644230438746980355) from removal
+  if (mode !== "add" && field === "whitelistUsers" && isBotOwner(id)) {
+    return { saved: cfg, changed: false, protectedOwner: true };
+  }
   const existed = arr.has(id);
   if (mode === "add") arr.add(id);
   else arr.delete(id);
   cfg[field] = Array.from(arr);
   const saved = saveGuildPerms(guildId, cfg);
-  return { saved, changed: mode === "add" ? !existed : existed };
+  return { saved, changed: mode === "add" ? !existed : existed, protectedOwner: false };
 }
 
 /**
@@ -320,29 +324,28 @@ async function handlePermsCommand(message, prefix = "%") {
         {
           name: "👤 1. Members (Everyone)",
           value:
-            "• **Leveling & Economy:** `%rank`, `%lb`, `%daily`, `%bal`, `%pay`, `%shop`, `%buy`, `%levelrole`\n" +
-            "• **Study & Focus:** `%study`, `%pomo`, `%focus`, `%studylb`, `%todo`, `%exam`, `%flash`, `%goal`, `%forest`, `%checkin`\n" +
-            "• **Community:** `%play`, `%queue`, `%np`, `%help`, `%commands`, `%invites`, `%cases` (own), Tickets & Temp VC controls",
+            "• **Activity & Analytics:** `%stats`, `%serverstats`, `%channelstats`, `%msglb`, `%vclb` *(Today / 7d / 30d / All-Time)*\n" +
+            "• **Arcade & RPG Games:** `%ttt`, `%c4`, `%rps`, `%quickdraw`, `%bj`, `%mines`, `%crash`, `%cf`, `%slots`, `%roulette`, `%heist`, `%wordle`, `%hangman`, `%trivia`, `%scramble`, `%typerace`, `%tod`, `%wyr`, `%fish`, `%hunt`, `%mine`, `%inv`, `%sell`, `%upgrade`, `%gamestats`, `%gamelb`\n" +
+            "• **Leveling, Study & Music:** `%rank`, `%lb`, `%daily`, `%bal`, `%pay`, `%shop`, `%buy`, `%study`, `%pomo`, `%dnd`, `%play`, `%help`, Tickets & Temp VC",
         },
         {
           name: "🔧 2. Moderators (`%perms addrole mod @Role`)",
           value:
             "• `%warn`, `%cases @user`, `%clearwarn`, `%purge`, `%giveaway`, `%sticky`\n" +
-            "• `%ticket add|remove|close|stats`, `%study grant @user <mins>`",
+            "• `%ticket add|remove|close|stats`, `%study grant @user <mins>`, `%247`",
         },
         {
           name: "⚙️ 3. Admins (`%perms addrole admin @Role`)",
           value:
-            "• `%modlog`, `%shop add`, `%levelrole add|remove`, `%ar` (auto-responder & self-roles)\n" +
-            "• `%vc setup|panel`, `%ticket setup|panel`, `%verify setup|altage`, `%welcome`, `%setleaves`, `%setwelcome`\n" +
-            "• `%study setvc|setlog|addrank|setfocusrole|config`, `%find`, `%aigen`, `%teach`, `%botlock status`",
+            "• **Games & Analytics Setup:** `%games on|off|maxbet|channel`, `%counting set`, `%wordchain set`, `%drops on|off`, `%stats sync|ignore|config`\n" +
+            "• **Server Setup:** `%logs`, `%setchannel`, `%modlog`, `%shop add`, `%levelrole`, `%ar`, `%vc setup`, `%ticket setup`, `%verify setup`, `%welcome`, `%setwelcome`, `%setleaves`, `%study setupdnd`, `%find`, `%teach`",
         },
         {
-          name: "🛡️ 4. Whitelisted Roles / Users (Sensitive — `%perms addrole whitelist @Role`)",
+          name: "🛡️ 4. Whitelist & Owners (`%perms addrole whitelist @Role` • Default: `644230438746980355`)",
           value:
-            "• **Anti-Nuke** (`%antinuke` settings, lockdown, triggers) & **Raid Mode** (`%verify raidmode`)\n" +
-            "• **Server Backups & Restore** (`%backup create|restore|delete|auto`)\n" +
-            "• **Bans & Unbans** (`%ban`, `%unban`), **Vanity Protection**, **Role Panels** (`Rolesgiving`), **BotLock Clear** (`%botlock clear`), **XP/Study Reset** (`%study reset`, `%xp reset`), **MusicBot Grant/Revoke**",
+            "• **Role Giving & Policy:** `%role`, `%giverole`, `/role`, `%hrole`, `%rolepolicy lock|unlock`\n" +
+            "• **Anti-Nuke & Security:** `%antinuke`, `%verify raidmode`, `%backup create|restore|delete`, `%ban`, `%unban`, `%botlock clear`\n" +
+            "• **Sensitive Data Resets:** `%stats reset`, `%games reset`, `%study reset`, `%xp reset`, `%logs clear`, `/panel`, Web Dashboard",
         },
       )
       .setFooter({ text: "Manage roles: %perms addrole <whitelist|admin|mod> @Role • Check yours: %perms check" });
@@ -355,10 +358,12 @@ async function handlePermsCommand(message, prefix = "%") {
     const fmtRoles = (ids) => (ids.length ? ids.map((id) => `<@&${id}>`).join(", ") : "_None set_");
     const fmtUsers = (ids) => (ids.length ? ids.map((id) => `<@${id}>`).join(", ") : "_None set_");
 
+    const defaultGlobalMentions = getGlobalOwners().map((id) => `<@${id}>`).join(", ");
     const embed = new EmbedBuilder()
       .setColor(0x6366f1)
       .setTitle(`🔐 ${message.guild.name} — Role & Whitelist Permissions`)
       .addFields(
+        { name: "👑 Default Global Whitelist (All Features)", value: `${defaultGlobalMentions} + Server Owner (<@${message.guild.ownerId}>)` },
         { name: "🛡️ Whitelisted Roles (Sensitive Commands)", value: fmtRoles(cfg.whitelistRoles) },
         { name: "🛡️ Whitelisted Users", value: fmtUsers(cfg.whitelistUsers) },
         { name: "⚙️ Admin Roles", value: fmtRoles(cfg.adminRoles), inline: true },
@@ -409,8 +414,12 @@ async function handlePermsCommand(message, prefix = "%") {
     }
 
     const field = `${tierArg}${isRoleOp ? "Roles" : "Users"}`;
-    const { changed } = mutateList(message.guild.id, field, targetId, isAdd ? "add" : "remove");
+    const { changed, protectedOwner } = mutateList(message.guild.id, field, targetId, isAdd ? "add" : "remove");
     const mention = isRoleOp ? `<@&${targetId}>` : `<@${targetId}>`;
+    if (protectedOwner) {
+      await message.reply(`🔒 ${mention} is a **Default Global Whitelist Owner** and cannot be removed from the whitelist.`);
+      return true;
+    }
     await message.reply(
       changed
         ? `✅ ${isAdd ? "Added" : "Removed"} ${mention} ${isAdd ? "to" : "from"} **${tierArg.toUpperCase()}** tier across all bots!`

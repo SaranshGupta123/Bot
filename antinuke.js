@@ -27,6 +27,8 @@ const { initStudyModule } = require("./modules/study");
 const { initAutoRoleModule } = require("./modules/autorole");
 const { initLoggerModule } = require("./modules/logger");
 const { initRoleManagerModule } = require("./modules/roleManager");
+const { initAnalyticsModule } = require("./modules/analytics");
+const { initGamesModule } = require("./modules/games");
 const channelRouter = require("./modules/channelRouter");
 const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
@@ -493,7 +495,7 @@ const client = new Client({
     Partials.User,
   ],
 });
-client.setMaxListeners(30);
+client.setMaxListeners(45);
 
 // Guilds currently running a trusted Backup Restore (temporarily bypass Anti-Nuke triggers)
 const restoreBypassGuilds = new Set();
@@ -543,6 +545,8 @@ const roleMod = initRoleManagerModule({
   mode: "primary",
   botLabel: "Rainfall (Bot 1)",
 });
+const analyticsMod = initAnalyticsModule(moduleContext);
+const gamesMod = initGamesModule(moduleContext);
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -2589,6 +2593,9 @@ const apiServer = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: err.message });
       }
     }
+    if (sub === "analytics" && method === "GET") {
+      return sendJson(res, 200, { ok: true, ...analyticsMod.getGuildOverview(guildId) });
+    }
   }
 
   return sendJson(res, 405, { error: "Method not allowed" });
@@ -2643,8 +2650,11 @@ client.once(Events.ClientReady, (c) => {
 });
 
 function shutdownGracefully(signal) {
-  console.log(`🛑 Received ${signal} — releasing bot locks & flushing Anti-Nuke database before exit...`);
+  console.log(`🛑 Received ${signal} — releasing bot locks, flushing VC analytics & databases before exit...`);
   try { apiServer.close(); } catch { }
+  try { analyticsMod.flushAllActiveVcSessions(false); } catch { }
+  try { analyticsMod.db.close(); } catch { }
+  try { gamesMod.shutdown(); } catch { }
   try {
     const cleared = botLock.releaseAllForCurrentProcess();
     if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);
@@ -2656,5 +2666,11 @@ function shutdownGracefully(signal) {
 
 process.on("SIGINT", () => shutdownGracefully("SIGINT"));
 process.on("SIGTERM", () => shutdownGracefully("SIGTERM"));
+process.on("unhandledRejection", (err) => {
+  console.error("⚠️ [UnhandledRejection]", err && err.stack ? err.stack : err);
+});
+process.on("uncaughtException", (err) => {
+  console.error("⚠️ [UncaughtException]", err && err.stack ? err.stack : err);
+});
 
 client.login(BOT_TOKEN);

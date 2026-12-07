@@ -451,7 +451,102 @@ const HELP_CATEGORIES = [
           "Auto-reward members who equip your Discord Server Tag, plus full command index.\n" +
           "**Examples:**\n" +
           "**Admin:** `%setup 123456789012345678 #tag-logs` · `%autoremove on` · `%sync`\n" +
-          "**Everyone:** `%help` · `%help study` · `%help music` · `%commands`",
+          "**Everyone:** `%help` · `%help games` · `%help stats` · `%commands`",
+      },
+    ],
+  },
+
+  {
+    id: "games",
+    emoji: "🎮",
+    shortLabel: "Arcade Games & RPG",
+    title: "🎮 Arcade Games, Coin Casino, Puzzles & Mini-RPG",
+    summary: "Interactive button PvP games, coin casino, Wordle, Hangman, Trivia, 24/7 Counting/Word Chain, Coin Drops & Mini-RPG.",
+    commands: [
+      {
+        name: "⚔️ Multiplayer PvP Button Games (Everyone)",
+        value:
+          "Play solo vs Bot or challenge friends with optional coin wagers!\n" +
+          "**Examples:**\n" +
+          "`%ttt @Friend 500` *(or `%ttt` vs Bot)* · `%c4 @Friend 250`\n" +
+          "`%rps @Friend 100` *(secret button picks)* · `%quickdraw @Friend 300`",
+      },
+      {
+        name: "🎰 Coin Casino & Risk Games (Everyone — uses `%bal`)",
+        value:
+          "High-energy button casino games hooked directly into your server wallet.\n" +
+          "**Examples:**\n" +
+          "`%bj 500` *(Blackjack: Hit/Stand/Double)* · `%mines 200 4` *(4 bombs)*\n" +
+          "`%crash 300` *(Cash Out before crash!)* · `%cf 100 heads` · `%slots 150`\n" +
+          "`%roulette 200 red` *(or `black`/`green`/`0-36`)* · `%heist 250` *(group vault!)*",
+      },
+      {
+        name: "🧠 Daily Brain, Word & Party Games (Everyone)",
+        value:
+          "Earn free coins daily with puzzles, trivia, typing races & party prompts.\n" +
+          "**Examples:**\n" +
+          "`%wordle` · `%hangman` · `%trivia coding` *(general/gaming/anime/science)*\n" +
+          "`%scramble` · `%typerace` · `%tod` *(Truth or Dare)* · `%wyr` *(Would You Rather)*",
+      },
+      {
+        name: "🎣 Mini-RPG, Inventory & Leaderboards (Everyone)",
+        value:
+          "Collect Common→Mythic loot, sell for coins, upgrade gear & climb arcade ranks.\n" +
+          "**Examples:**\n" +
+          "`%fish` · `%hunt` · `%mine` · `%inv` · `%sell all` · `%upgrade`\n" +
+          "`%gamestats @User` · `%gamelb wins` · `%gamelb coins` · `%gamelb wordle`",
+      },
+      {
+        name: "⚙️ 24/7 Channel Games & Staff Controls (Admin / Whitelist)",
+        value:
+          "Setup self-running community game channels, max bets & sensitive resets.\n" +
+          "**Examples:**\n" +
+          "**Admin:** `%counting set #counting` · `%wordchain set #word-chain` · `%drops on #general`\n" +
+          "**Admin:** `%games status` · `%games maxbet 25000` · `%games channel #games` · `%games on|off`\n" +
+          "**Whitelist:** `%games reset @User` · `%games reset all`",
+      },
+    ],
+  },
+
+  {
+    id: "analytics",
+    emoji: "📊",
+    shortLabel: "Server & VC Analytics",
+    title: "📊 Server Messages, Channel Stats & VC Time Analytics",
+    summary: "Track total server messages till date, per-channel counts, per-member messages & live Voice Channel time across Today, 7 Days, 30 Days & All-Time.",
+    commands: [
+      {
+        name: "👤 Personal & Member Activity (`%stats` · `%activity` · `%me`) (Everyone)",
+        value:
+          "View Today / 7d / 30d / All-Time messages, live VC time, top channels, active streak & 7-day trend with live switch buttons.\n" +
+          "**Examples:**\n" +
+          "`%stats` · `%stats @User` · `%stats @User weekly`\n" +
+          "`%activity monthly` · `%me daily` · `%messages @User` · `%vctime @User`",
+      },
+      {
+        name: "🌐 Total Server Messages & Channel Stats (`%serverstats` · `%channelstats`) (Everyone)",
+        value:
+          "See total messages sent till date across the whole server + exact messages sent in EVERY channel.\n" +
+          "**Examples:**\n" +
+          "`%serverstats` · `%serverstats weekly` · `%serverstats monthly` · `%totalmessages`\n" +
+          "`%channelstats` *(all channels ranked)* · `%channelstats #general weekly`",
+      },
+      {
+        name: "🏆 Message, VC & Channel Leaderboards (Everyone)",
+        value:
+          "Compare rankings across Today, 7 Days, 30 Days & All-Time with clickable timeframe buttons.\n" +
+          "**Examples:**\n" +
+          "`%msglb` · `%msglb daily` · `%msglb weekly` · `%msglb monthly`\n" +
+          "`%vclb` · `%vclb weekly` · `%vclb monthly` · `%channellb all`",
+      },
+      {
+        name: "⚙️ Analytics Backfill, Channel Ignore & Reset (Admin / Whitelist)",
+        value:
+          "Backfill historical messages across text channels, exclude channels, or wipe data.\n" +
+          "**Examples:**\n" +
+          "**Admin:** `%stats sync 500` *(backfill up to 500 recent msgs/channel)*\n" +
+          "**Admin:** `%stats ignore #bot-spam` · `%stats unignore #bot-spam` · `%stats config`\n" +
+          "**Whitelist:** `%stats reset @User` · `%stats reset all`",
       },
     ],
   },
