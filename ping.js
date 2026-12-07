@@ -79,8 +79,8 @@ client.on(Events.MessageCreate, async (message) => {
       return message.reply("⚠️ Mention a valid text channel.\nUsage: `%setwelcome #channel`");
     }
 
-    const perms = targetChannel.permissionsFor(message.guild.members.me);
-    if (!perms?.has(PermissionsBitField.Flags.SendMessages)) {
+    const botChannelPerms = targetChannel.permissionsFor(message.guild.members.me);
+    if (!botChannelPerms?.has(PermissionsBitField.Flags.SendMessages)) {
       return message.reply(`❌ I need **Send Messages** permission in ${targetChannel}.`);
     }
 
