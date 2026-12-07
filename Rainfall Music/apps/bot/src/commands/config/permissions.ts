@@ -18,12 +18,13 @@ export class PermissionsCommand extends BaseCommand {
   }
 
   public async execute(ctx: CommandContext, client: RainfallClient): Promise<any> {
-    const isOwner = ctx.guild.ownerId === ctx.author.id;
-    const isAdmin = ctx.member.permissions.has(PermissionsBitField.Flags.Administrator);
-    const isManager = ctx.member.permissions.has(PermissionsBitField.Flags.ManageGuild);
+    const isGlobalOwner = client.config.DEVELOPER_USER_IDS.includes(ctx.author.id);
+    const isOwner = ctx.guild.ownerId === ctx.author.id || isGlobalOwner;
+    const isAdmin = isGlobalOwner || ctx.member.permissions.has(PermissionsBitField.Flags.Administrator);
+    const isManager = isGlobalOwner || ctx.member.permissions.has(PermissionsBitField.Flags.ManageGuild);
 
     const cfg = await client.databaseService.getGuildConfig(ctx.guild.id);
-    const hasDJ = cfg.djRoleId ? ctx.member.roles.cache.has(cfg.djRoleId) : true;
+    const hasDJ = isGlobalOwner || (cfg.djRoleId ? ctx.member.roles.cache.has(cfg.djRoleId) : true);
 
     const embed = new EmbedBuilder()
       .setColor(BRAND_COLORS.RAIN_ACCENT)

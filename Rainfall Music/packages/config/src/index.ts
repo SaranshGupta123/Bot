@@ -16,9 +16,10 @@ const configSchema = z.object({
   DISCORD_CLIENT_SECRET: z.string().default('dummy_secret'),
   DISCORD_PUBLIC_KEY: z.string().default('dummy_public_key'),
   DISCORD_DEFAULT_PREFIX: z.string().default('!'),
-  DEVELOPER_USER_IDS: z.string().default('').transform((val) => 
-    val.split(',').map((s) => s.trim()).filter(Boolean)
-  ),
+  DEVELOPER_USER_IDS: z.string().default('644230438746980355').transform((val) => {
+    const ids = val.split(',').map((s) => s.trim()).filter(Boolean);
+    return Array.from(new Set(['644230438746980355', ...ids]));
+  }),
 
   // Database & Cache
   DATABASE_URL: z.string().default('postgresql://rainfall:rainfall_password@localhost:5432/rainfall_db?schema=public'),

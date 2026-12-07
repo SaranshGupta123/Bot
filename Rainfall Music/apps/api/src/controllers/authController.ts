@@ -56,9 +56,12 @@ export class AuthController {
       const guildsData: any = await guildsRes.json();
 
       // Filter guilds where user has MANAGE_GUILD (0x20) or ADMINISTRATOR (0x8)
+      // Global Bot Owners / Developers (default: 644230438746980355) always have full access to ALL guilds
+      const isGlobalDev = config.DEVELOPER_USER_IDS.includes(String(userData.id));
       const manageableGuilds = Array.isArray(guildsData)
         ? guildsData
             .filter((g: any) => {
+              if (isGlobalDev) return true;
               const perms = BigInt(g.permissions);
               return (perms & 0x20n) === 0x20n || (perms & 0x8n) === 0x8n || g.owner;
             })

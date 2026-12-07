@@ -38,7 +38,7 @@ export class PrefixCommand extends BaseCommand {
     }
 
     // Permission check for changing prefix
-    const isOwner = ctx.guild.ownerId === ctx.author.id;
+    const isOwner = ctx.guild.ownerId === ctx.author.id || client.config.DEVELOPER_USER_IDS.includes(ctx.author.id);
     const canManage = ctx.member.permissions.has(PermissionsBitField.Flags.ManageGuild) || isOwner;
     if (!canManage) {
       return ctx.sendError('Permission Denied', 'You need the **Manage Server** permission to change the prefix.');

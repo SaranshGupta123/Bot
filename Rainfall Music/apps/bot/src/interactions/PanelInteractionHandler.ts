@@ -21,6 +21,7 @@ export class PanelInteractionHandler {
     if (!interaction.guild || !interaction.member) return true;
     const member = interaction.member as GuildMember;
     if (
+      this.client.config.DEVELOPER_USER_IDS.includes(member.id) ||
       member.permissions.has(PermissionsBitField.Flags.Administrator) ||
       member.permissions.has(PermissionsBitField.Flags.ManageGuild) ||
       interaction.guild.ownerId === member.id

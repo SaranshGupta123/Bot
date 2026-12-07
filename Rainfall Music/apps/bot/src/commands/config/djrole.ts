@@ -24,7 +24,10 @@ export class DJRoleCommand extends BaseCommand {
   }
 
   public async execute(ctx: CommandContext, client: RainfallClient): Promise<any> {
-    if (!ctx.member.permissions.has(PermissionsBitField.Flags.ManageGuild)) {
+    if (
+      !client.config.DEVELOPER_USER_IDS.includes(ctx.author.id) &&
+      !ctx.member.permissions.has(PermissionsBitField.Flags.ManageGuild)
+    ) {
       return ctx.sendError('Permission Denied', 'You need the **Manage Server** permission to change the DJ role.');
     }
 

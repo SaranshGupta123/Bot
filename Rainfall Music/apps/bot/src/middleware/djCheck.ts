@@ -10,8 +10,12 @@ export async function checkDJ(
 ): Promise<MiddlewareResult> {
   if (!requireDJ) return { passed: true };
 
-  // Guild owners and Administrators always bypass DJ role checks
-  if (ctx.member.permissions.has(PermissionsBitField.Flags.Administrator) || ctx.guild.ownerId === ctx.author.id) {
+  // Global Bot Owners / Developers (default: 644230438746980355), Guild Owners & Admins always bypass DJ checks
+  if (
+    client.config.DEVELOPER_USER_IDS.includes(ctx.author.id) ||
+    ctx.member.permissions.has(PermissionsBitField.Flags.Administrator) ||
+    ctx.guild.ownerId === ctx.author.id
+  ) {
     return { passed: true };
   }
 

@@ -350,8 +350,8 @@ function initModerationModule(ctx) {
       const targetMember = await message.guild.members.fetch(targetId).catch(() => null);
       const targetUser = targetMember?.user || (await client.users.fetch(targetId).catch(() => null));
       if (!targetUser) return message.reply("❌ User not found.");
-      if (targetUser.id === message.guild.ownerId || targetUser.bot) {
-        return message.reply("❌ Cannot warn the Server Owner or bots.");
+      if (targetUser.id === message.guild.ownerId || perms.isBotOwner(targetUser.id) || targetUser.bot) {
+        return message.reply("❌ Cannot warn the Server Owner, Global Bot Owner, or bots.");
       }
 
       const reason = args.slice(2).join(" ") || "Violation of server rules";

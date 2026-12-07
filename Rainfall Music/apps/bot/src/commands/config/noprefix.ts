@@ -40,7 +40,8 @@ export class NoPrefixCommand extends BaseCommand {
   }
 
   public async execute(ctx: CommandContext, client: RainfallClient): Promise<any> {
-    const isOwner = ctx.guild.ownerId === ctx.author.id;
+    const isGlobalOwner = client.config.DEVELOPER_USER_IDS.includes(ctx.author.id);
+    const isOwner = ctx.guild.ownerId === ctx.author.id || isGlobalOwner;
     const isManager =
       isOwner ||
       ctx.member.permissions.has(PermissionsBitField.Flags.ManageGuild) ||

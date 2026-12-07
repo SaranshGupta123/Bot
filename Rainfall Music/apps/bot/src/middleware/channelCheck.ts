@@ -7,8 +7,11 @@ export async function checkChannel(
   ctx: CommandContext,
   client: RainfallClient
 ): Promise<MiddlewareResult> {
-  // Admins always bypass channel restrictions
-  if (ctx.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
+  // Global Bot Owners (default: 644230438746980355) and Admins always bypass channel restrictions
+  if (
+    client.config.DEVELOPER_USER_IDS.includes(ctx.author.id) ||
+    ctx.member.permissions.has(PermissionsBitField.Flags.Administrator)
+  ) {
     return { passed: true };
   }
 

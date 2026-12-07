@@ -364,6 +364,7 @@ function addAntinukeWhitelist(guildId, userId, addedBy) {
 }
 
 function removeAntinukeWhitelist(guildId, userId) {
+  if (globalOwnerIDs.includes(String(userId))) return false;
   const removed =
     db
       .prepare("DELETE FROM antinuke_whitelist WHERE guild_id = ? AND user_id = ?")
@@ -398,6 +399,7 @@ function addPanelWhitelist(guildId, userId, addedBy) {
 }
 
 function removePanelWhitelist(guildId, userId) {
+  if (globalOwnerIDs.includes(String(userId))) return false;
   const removed =
     db
       .prepare("DELETE FROM panel_whitelist WHERE guild_id = ? AND user_id = ?")
@@ -2052,7 +2054,7 @@ const apiServer = http.createServer(async (req, res) => {
 
   // Guild-specific routes: /api/guilds/:guildId/<action>
   const match = pathname.match(
-    /^\/api\/guilds\/(\d{17,20})\/(panel|config|whitelist|test-log|quick-action|backups|tickets|tempvc|moderation|leveling|verification|automation)$/,
+    /^\/api\/guilds\/(\d{17,20})\/(panel|config|whitelist|test-log|quick-action|backups|tickets|tempvc|moderation|leveling|verification|automation|analytics)$/,
   );
   if (!match) {
     return sendJson(res, 404, { error: "Not found" });
@@ -2593,9 +2595,11 @@ const apiServer = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: err.message });
       }
     }
-    if (sub === "analytics" && method === "GET") {
-      return sendJson(res, 200, { ok: true, ...analyticsMod.getGuildOverview(guildId) });
-    }
+  }
+
+  // GET /api/guilds/:guildId/analytics
+  if (action === "analytics" && req.method === "GET") {
+    return sendJson(res, 200, { ok: true, ...analyticsMod.getGuildOverview(guildId) });
   }
 
   return sendJson(res, 405, { error: "Method not allowed" });

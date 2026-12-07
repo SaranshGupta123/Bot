@@ -25,7 +25,10 @@ export class LeaveCommand extends BaseCommand {
 
     // Ensure member has permission or is in the same voice channel
     const memberVc = ctx.member.voice.channelId;
-    const isElevated = ctx.member.permissions.has('Administrator') || ctx.member.permissions.has('ManageGuild');
+    const isElevated =
+      client.config.DEVELOPER_USER_IDS.includes(ctx.author.id) ||
+      ctx.member.permissions.has('Administrator') ||
+      ctx.member.permissions.has('ManageGuild');
 
     if (!isElevated && memberVc !== player.voiceChannelId) {
       return ctx.sendError('Voice Channel Mismatch', `You must be in <#${player.voiceChannelId}> or have Manage Server permissions to disconnect the bot.`);
