@@ -19,6 +19,7 @@ const {
 } = require("discord.js");
 const perms = require("./permissions");
 const channelRouter = require("./channelRouter");
+const rolePolicy = require("./rolePolicy");
 
 const DATA_DIR = path.join(__dirname, "..", "data");
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -267,6 +268,7 @@ function initStudyModule(ctx) {
 
   async function assignMilestoneRoles(guild, userId, totalMinutes) {
     if (!guild) return [];
+    if (!rolePolicy.isAutoRoleAllowed(guild.id, "study")) return [];
     const totalHours = totalMinutes / 60;
     const roles = db
       .prepare("SELECT hours, role_id FROM study_rank_roles WHERE guild_id = ? AND hours <= ? ORDER BY hours ASC")
@@ -424,7 +426,12 @@ function initStudyModule(ctx) {
     }
 
     let focusRoleAdded = false;
-    if (cfg.focusRoleId && canManageRoles && guild.roles.cache.has(cfg.focusRoleId)) {
+    if (
+      rolePolicy.isAutoRoleAllowed(guild.id, "study") &&
+      cfg.focusRoleId &&
+      canManageRoles &&
+      guild.roles.cache.has(cfg.focusRoleId)
+    ) {
       focusRoleAdded = await member.roles.add(cfg.focusRoleId, "Entered Focus / DND Mode").then(() => true).catch(() => false);
     }
 

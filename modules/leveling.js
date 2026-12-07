@@ -3,6 +3,7 @@ const { EmbedBuilder, AttachmentBuilder, Events } = require("discord.js");
 const botLock = require("./botLock");
 const perms = require("./permissions");
 const channelRouter = require("./channelRouter");
+const rolePolicy = require("./rolePolicy");
 
 // ============================================================================
 // ZERO-DEPENDENCY PURE-JS PNG RANK CARD RENDERER (Works on Windows & Linux!)
@@ -357,6 +358,7 @@ function initLevelingModule(ctx) {
 
   async function syncMilestoneRoles(member, newLevel) {
     if (!member) return [];
+    if (!rolePolicy.isAutoRoleAllowed(member.guild.id, "leveling")) return [];
     const cfg = getConfig(member.guild.id);
     if (!cfg.roleRewardsEnabled) return [];
     const rewards = db
@@ -673,6 +675,11 @@ function initLevelingModule(ctx) {
       const buyer = ensureUserRow(message.guild.id, message.author);
       if (buyer.coins < item.price) {
         return message.reply(`❌ You need **${item.price.toLocaleString()} coins** (you have ${buyer.coins.toLocaleString()}).`);
+      }
+      if (item.role_id && !rolePolicy.isAutoRoleAllowed(message.guild.id, "shop")) {
+        return message.reply(
+          "🔒 **Role Shop Locked:** Automatic role grants are disabled by server policy. Ask a **Whitelisted** user to assign the role (`%role give`) or unlock shop roles (`%rolepolicy unlock shop`).",
+        );
       }
       db.prepare("UPDATE user_xp SET coins = coins - ? WHERE guild_id = ? AND user_id = ?").run(
         item.price,

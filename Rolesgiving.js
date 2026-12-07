@@ -1,6 +1,8 @@
 require('dotenv').config();
 const fs = require('fs');
 const perms = require('./modules/permissions');
+const rolePolicy = require('./modules/rolePolicy');
+const { initRoleManagerModule, buildRoleSlashCommand } = require('./modules/roleManager');
 const {
   Client, GatewayIntentBits, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
   StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle,
@@ -27,7 +29,22 @@ const sessions = new Map(); // `${userId}:${panelId}` -> { i, score, answers }
 const eph = (content) => ({ content, flags: MessageFlags.Ephemeral });
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
+});
+const roleMod = initRoleManagerModule({
+  client,
+  prefix: '%',
+  mode: 'secondary',
+  botLabel: 'HinataCore (Bot 2)',
+  primaryBotId: process.env.CLIENT_ID1 || null,
+});
+const roleSlashCommand = buildRoleSlashCommand();
 
 /* ───────────── slash command ───────────── */
 const panelOpt = (o) => o.setName('panel').setDescription('Which panel').setAutocomplete(true).setRequired(true);
@@ -261,14 +278,18 @@ async function finish(i, p, s) {
         delete p.cooldowns[i.user.id];
         saveGuild(p.guildId);
       }
-      try {
-        const role = await i.guild.roles.fetch(p.pass.roleId);
-        if (!role) throw new Error('role missing');
-        await i.member.roles.add(role, `Passed "${p.title}"`);
-        lines.push(`🎉 You passed and received <@&${role.id}>!`);
-      } catch (e) {
-        console.error('Role add failed:', e.message);
-        lines.push('You passed, but I could not give the role. Please tell an admin (my role must be above it + Manage Roles).');
+      if (!rolePolicy.isAutoRoleAllowed(i.guild.id, 'quizpanels')) {
+        lines.push('🔒 You passed, but automatic quiz role grants are locked by server policy. A **Whitelisted** user can give the role (`%role give`) or unlock with `%rolepolicy unlock quizpanels`.');
+      } else {
+        try {
+          const role = await i.guild.roles.fetch(p.pass.roleId);
+          if (!role) throw new Error('role missing');
+          await i.member.roles.add(role, `Passed "${p.title}"`);
+          lines.push(`🎉 You passed and received <@&${role.id}>!`);
+        } catch (e) {
+          console.error('Role add failed:', e.message);
+          lines.push('You passed, but I could not give the role. Please tell an admin (my role must be above it + Manage Roles).');
+        }
       }
     } else {
       const RETEST_COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes
@@ -529,18 +550,22 @@ client.on('interactionCreate', async (i) => {
         .filter((p) => p.title.toLowerCase().includes(typed)).slice(0, 25)
         .map((p) => ({ name: p.title.slice(0, 100), value: p.id })));
     }
-    if (i.isChatInputCommand()) return await handleCommand(i);
+    if (i.isChatInputCommand()) {
+      if (await roleMod.handleRoleSlashInteraction(i)) return;
+      return await handleCommand(i);
+    }
     if (i.isButton() || i.isStringSelectMenu() || i.isModalSubmit()) return await handleComponent(i);
   } catch (e) {
     console.error(e);
-    if (i.isRepliable() && !i.replied && !i.deferred) i.reply(eph('Something went wrong.')).catch(() => {});
+    if (i.isRepliable() && !i.replied && !i.deferred) i.reply(eph('Something went wrong.')).catch(() => { });
   }
 });
 
 client.once("clientReady", async () => {
-  await client.application.commands.set([command]); // global: works in every server the bot joins
+  await client.application.commands.create(command).catch((e) => console.error('Failed registering /panel:', e.message));
+  await client.application.commands.create(roleSlashCommand).catch((e) => console.error('Failed registering /role:', e.message));
   console.log(
-    `Logged in as ${client.user.tag} in ${client.guilds.cache.size} server(s)`,
+    `Logged in as ${client.user.tag} in ${client.guilds.cache.size} server(s) (/panel + /role + %hrole active)`,
   );
 });
 

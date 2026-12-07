@@ -28,22 +28,20 @@ export class ControlPanelManager {
    * Build the Discord StringSelectMenu for song suggestions
    */
   public async buildSuggestionRow(player: Player): Promise<ActionRowBuilder<StringSelectMenuBuilder> | null> {
-    let suggestions = await this.client.musicManager.autoplayService.getSuggestions(player, 5);
+    const current = player.queue.current;
+    const cacheId = current?.info.identifier || '';
+    const cachedForId = player.get<string>('cachedSuggestionsTrackId');
+    let suggestions =
+      cacheId && cachedForId === cacheId
+        ? player.get<Track[]>('cachedSuggestions') || []
+        : [];
 
-    // Fallback if initial suggestions are empty
-    if (!suggestions || suggestions.length === 0) {
-      const current = player.queue.current;
-      const fallbackQuery = current?.info.author || 'popular music';
-      const fallbackRes = await this.client.musicManager.search(
-        fallbackQuery,
-        (current?.userData as any)?.requester || { id: 'bot', username: 'Rainfall' }
-      ).catch(() => null);
-
-      if (fallbackRes && fallbackRes.tracks) {
-        suggestions = fallbackRes.tracks
-          .filter((t) => !current || t.info.identifier !== current.info.identifier)
-          .slice(0, 5);
-      }
+    if (!suggestions.length) {
+      // Strict 3.5s cap so slow public Lavalink nodes never block trackStart UI updates!
+      suggestions = await Promise.race([
+        this.client.musicManager.autoplayService.getSuggestions(player, 5),
+        new Promise<Track[]>((resolve) => setTimeout(() => resolve([]), 3500)),
+      ]).catch(() => []);
     }
 
     if (!suggestions || suggestions.length === 0) {
@@ -65,7 +63,8 @@ export class ControlPanelManager {
 
     selectMenu.addOptions(options);
 
-    // Cache suggested tracks in player memory for quick resolution on selection
+    // Cache suggested tracks per current track so rapid panel refreshes don't spam Lavalink search
+    player.set('cachedSuggestionsTrackId', cacheId);
     player.set('cachedSuggestions', suggestions);
 
     return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(selectMenu);

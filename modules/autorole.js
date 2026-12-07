@@ -18,6 +18,7 @@ const path = require("path");
 const { EmbedBuilder, Events, PermissionsBitField } = require("discord.js");
 const perms = require("./permissions");
 const channelRouter = require("./channelRouter");
+const rolePolicy = require("./rolePolicy");
 
 const AUTOROLE_DIR = path.join(__dirname, "..", "data", "autoroles");
 
@@ -90,6 +91,7 @@ function initAutoRoleModule(ctx) {
   // Assign roles automatically when a member joins!
   client.on(Events.GuildMemberAdd, async (member) => {
     try {
+      if (!rolePolicy.isAutoRoleAllowed(member.guild.id, "autorole")) return;
       const cfg = getAutoRoleConfig(member.guild.id);
       if (!cfg.enabled) return;
 

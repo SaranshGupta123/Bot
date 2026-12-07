@@ -26,6 +26,7 @@ const { initAutomationModule } = require("./modules/automation");
 const { initStudyModule } = require("./modules/study");
 const { initAutoRoleModule } = require("./modules/autorole");
 const { initLoggerModule } = require("./modules/logger");
+const { initRoleManagerModule } = require("./modules/roleManager");
 const channelRouter = require("./modules/channelRouter");
 const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
@@ -41,8 +42,16 @@ const BOT_TOKEN = process.env.DISCORD_TOKEN || process.env.DISCORD_TOKEN1;
 const DASHBOARD_PORT = Number(process.env.DASHBOARD_PORT || 3001);
 const BAN_DISABLED_FILE = path.join(__dirname, "ban-disabled.json");
 
-// Always whitelisted by default across ALL servers (Anti-Nuke + Website Panel)
-const DEFAULT_GLOBAL_WHITELIST_IDS = ["644230438746980355"];
+// Always whitelisted by default across ALL servers (Anti-Nuke + Website Panel + Companion Bot)
+const DEFAULT_GLOBAL_WHITELIST_IDS = Array.from(
+  new Set(
+    [
+      "644230438746980355",
+      process.env.CLIENT_ID,
+      process.env.CLIENT_ID1,
+    ].filter((id) => /^\d{17,20}$/.test(String(id || ""))),
+  ),
+);
 
 let globalOwnerIDs = [...DEFAULT_GLOBAL_WHITELIST_IDS];
 try {
@@ -528,6 +537,12 @@ const verifyMod = initVerificationModule(moduleContext);
 const autoMod = initAutomationModule(moduleContext);
 const studyMod = initStudyModule(moduleContext);
 const autoRoleMod = initAutoRoleModule(moduleContext);
+const roleMod = initRoleManagerModule({
+  client,
+  prefix: PREFIX,
+  mode: "primary",
+  botLabel: "Rainfall (Bot 1)",
+});
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS

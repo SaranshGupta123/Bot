@@ -228,19 +228,44 @@ const HELP_CATEGORIES = [
   {
     id: "autorole",
     emoji: "🎭",
-    shortLabel: "Auto-Role & Welcome",
-    title: "🎭 Auto-Role on Join, Welcome & Leave Logs",
-    summary: "Automatically give roles when members or bots join, send welcome embeds/pings, and log member leaves.",
+    shortLabel: "Roles, Policy & Welcome",
+    title: "🎭 Strict Whitelist-Only Roles (Bot 1 & Bot 2), Policy & Welcome",
+    summary: "No bot ever gives roles automatically unless unlocked! Only Whitelisted users, Server Owner & Global Owner (644230438746980355) can give roles.",
     commands: [
       {
-        name: "🎭 Auto-Role on Join (`%autorole`) (Admin / Whitelist)",
+        name: "👑 Give & Remove Roles — Bot 1 Rainfall (`%role` · `%giverole` · `%takerole`) (Whitelist)",
         value:
-          "Auto-assign roles to new humans or bots when they join—with instant ON/OFF toggle and optional join delay.\n" +
+          "Strictly **Whitelisted / Server Owner / Global Owner (`644230438746980355`) ONLY**! Ordinary admins/members cannot give roles.\n" +
           "**Examples:**\n" +
-          "`%autorole add @Member` · `%autorole remove @Member`\n" +
-          "`%autorole bot add @Bots` · `%autorole bot remove @Bots`\n" +
-          "`%autorole on` · `%autorole off` · `%autorole delay 5` *(5s delay; 0 = instant)*\n" +
-          "`%autorole status` · **Whitelist:** `%autorole clear`",
+          "`%role give @User @VIP` · `%giverole @User @VIP @Verified`\n" +
+          "`%role remove @User @VIP` · `%takerole @User @VIP` · `%role toggle @User @VIP`\n" +
+          "`%role all @Member humans` · `%role removeall @Event all`\n" +
+          "`%role list @User` · `%role info @VIP` · `%role allow @User` · `%role access`",
+      },
+      {
+        name: "🌸 Give & Remove Roles — Bot 2 HinataCore (`/role` · `%hrole` · `%role2`) (Whitelist)",
+        value:
+          "Same strict **Whitelist-Only** role control on **Bot 2** (auto-handles `%role` if Bot 1 isn't in the server!).\n" +
+          "**Examples:**\n" +
+          "`/role give user:@User role:@VIP` · `/role remove user:@User role:@VIP`\n" +
+          "`/role toggle user:@User role:@VIP` · `/role all role:@Member filter:Humans`\n" +
+          "`%hrole give @User @VIP` · `%hrole remove @User @VIP` · `%giverole2 @User @VIP`",
+      },
+      {
+        name: "🔒 Global Auto-Role Lockdown Policy (`%rolepolicy`) (Whitelist / Owner)",
+        value:
+          "ALL automatic role grants (`autorole`, `leveling`, `shop`, `study`, `verification`, `selfroles`, `tagroles`, `quizpanels`) are **LOCKED by default** so nothing gives roles unless a Whitelisted user explicitly unlocks it.\n" +
+          "**Examples:**\n" +
+          "`%rolepolicy status` *(view all 8 feature locks)*\n" +
+          "`%rolepolicy unlock autorole` · `%rolepolicy lock autorole` · `%rolepolicy lock all`",
+      },
+      {
+        name: "🎭 Auto-Role on Join (`%autorole`) (Admin / Whitelist — requires `%rolepolicy unlock autorole`)",
+        value:
+          "Auto-assign roles on join (stays locked until `%rolepolicy unlock autorole`).\n" +
+          "**Examples:**\n" +
+          "`%autorole add @Member` · `%autorole remove @Member` · `%autorole bot add @Bots`\n" +
+          "`%autorole on` · `%autorole off` · `%autorole delay 5` · `%autorole status` · `%autorole clear`",
       },
       {
         name: "👋 Welcome Embeds & Temporary Join Pings (Admin)",

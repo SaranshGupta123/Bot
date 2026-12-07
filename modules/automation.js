@@ -7,6 +7,7 @@ const {
 } = require("discord.js");
 const botLock = require("./botLock");
 const perms = require("./permissions");
+const rolePolicy = require("./rolePolicy");
 
 const STYLE_MAP = {
   primary: ButtonStyle.Primary,
@@ -198,6 +199,12 @@ function initAutomationModule(ctx) {
         await member.roles.remove(roleId, "Self-Role Menu toggle");
         return interaction.reply({ content: `➖ Removed **${role.name}** role.`, ephemeral: true });
       } else {
+        if (!rolePolicy.isAutoRoleAllowed(interaction.guild.id, "selfroles")) {
+          return interaction.reply({
+            content: "🔒 **Self-Roles Locked:** Automatic role grants are disabled. Only a **Whitelisted** user can give roles (`%role give`) or unlock self-roles (`%rolepolicy unlock selfroles`).",
+            ephemeral: true,
+          });
+        }
         await member.roles.add(roleId, "Self-Role Menu toggle");
         return interaction.reply({ content: `✅ Added **${role.name}** role!`, ephemeral: true });
       }

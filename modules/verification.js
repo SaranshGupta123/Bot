@@ -11,6 +11,7 @@ const {
 } = require("discord.js");
 const botLock = require("./botLock");
 const perms = require("./permissions");
+const rolePolicy = require("./rolePolicy");
 
 function initVerificationModule(ctx) {
   const { client, db, prefix, isAdmin, recordSecurityLog, getGuildConfig } = ctx;
@@ -218,7 +219,11 @@ function initVerificationModule(ctx) {
             .catch(() => { });
           await member.kick(`Alt-Account Gate: ${reason}`).catch(() => { });
           outcome = "👢 Kicked (Alt)";
-        } else if (freshCfg.quarantineRoleId && guild.roles.cache.has(freshCfg.quarantineRoleId)) {
+        } else if (
+          rolePolicy.isAutoRoleAllowed(guild.id, "verification") &&
+          freshCfg.quarantineRoleId &&
+          guild.roles.cache.has(freshCfg.quarantineRoleId)
+        ) {
           await member.roles.add(freshCfg.quarantineRoleId, `Verification Gate: ${reason}`).catch(() => { });
           outcome = "🔒 Quarantined";
         }
@@ -247,7 +252,11 @@ function initVerificationModule(ctx) {
   // ============================================================================
   async function completeVerification(interaction, cfg) {
     const member = interaction.member;
-    if (cfg.verifiedRoleId && interaction.guild.roles.cache.has(cfg.verifiedRoleId)) {
+    if (
+      rolePolicy.isAutoRoleAllowed(interaction.guild.id, "verification") &&
+      cfg.verifiedRoleId &&
+      interaction.guild.roles.cache.has(cfg.verifiedRoleId)
+    ) {
       await member.roles.add(cfg.verifiedRoleId, "Passed Verification Gate");
     }
     if (cfg.quarantineRoleId && member.roles.cache.has(cfg.quarantineRoleId)) {

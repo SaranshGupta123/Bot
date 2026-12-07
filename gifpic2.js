@@ -26,6 +26,7 @@ require("dotenv").config();
 
 const fs = require("fs");
 const path = require("path");
+const rolePolicy = require("./modules/rolePolicy");
 
 const {
   Client,
@@ -276,8 +277,11 @@ async function captureInviter(guild, rec) {
 
 /* ═════════════════════════════ ROLES ═════════════════════════════ */
 
-/** Gives the member every configured role they don't have yet. */
+/** Gives the member every configured role they don't have yet (guarded by Global Role Policy). */
 async function giveRoles(guild, rec, member, reason) {
+  if (!rolePolicy.isAutoRoleAllowed(guild.id, "tagroles")) {
+    return { given: [], added: [], failed: [] };
+  }
   const wanted = rec.config.roleIds.filter((id) => guild.roles.cache.has(id));
   const missing = wanted.filter((id) => !member.roles.cache.has(id));
   const failed = [];

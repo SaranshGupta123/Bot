@@ -31,6 +31,7 @@ export class LeaveCommand extends BaseCommand {
       return ctx.sendError('Voice Channel Mismatch', `You must be in <#${player.voiceChannelId}> or have Manage Server permissions to disconnect the bot.`);
     }
 
+    client.musicManager.markIntentionalDestroy(ctx.guild.id);
     await player.destroy();
     await ctx.sendSuccess('Disconnected 👋', 'Left the voice channel and cleared the music session.');
   }

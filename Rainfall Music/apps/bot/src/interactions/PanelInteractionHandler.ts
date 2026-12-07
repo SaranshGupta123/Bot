@@ -272,6 +272,7 @@ export class PanelInteractionHandler {
               });
               return;
             }
+            this.client.musicManager.markIntentionalDestroy(guildId);
             await player.destroy();
             await interaction.reply({
               embeds: [createSuccessEmbed('Playback Stopped ⏹️', 'The queue was cleared and the bot has left the voice channel.')],

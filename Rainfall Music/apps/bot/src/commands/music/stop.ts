@@ -23,6 +23,7 @@ export class StopCommand extends BaseCommand {
     const player = client.musicManager.getPlayer(ctx.guild.id);
     if (!player) return ctx.sendError('No Player', 'No active music player in this server.');
 
+    client.musicManager.markIntentionalDestroy(ctx.guild.id);
     await player.destroy();
     await ctx.sendSuccess('Playback Stopped ⏹️', 'Audio player destroyed and queue cleared.');
   }
