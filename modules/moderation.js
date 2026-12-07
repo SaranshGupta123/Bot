@@ -500,8 +500,8 @@ function initModerationModule(ctx) {
       const cfg = getConfig(message.guild.id);
       return message.reply(
         `📋 **Mod & Event Logger Status**\n` +
-          `• Channel: ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : "Not set (`%modlog set #channel`)"}\n` +
-          `• Deletes: ${cfg.logDeletes ? "🟢" : "🔴"} · Edits: ${cfg.logEdits ? "🟢" : "🔴"} · Ghost-Pings: ${cfg.logGhostPings ? "🟢" : "🔴"} · Voice: ${cfg.logVoice ? "🟢" : "🔴"}`,
+        `• Channel: ${cfg.logChannelId ? `<#${cfg.logChannelId}>` : "Not set (`%modlog set #channel`)"}\n` +
+        `• Deletes: ${cfg.logDeletes ? "🟢" : "🔴"} · Edits: ${cfg.logEdits ? "🟢" : "🔴"} · Ghost-Pings: ${cfg.logGhostPings ? "🟢" : "🔴"} · Voice: ${cfg.logVoice ? "🟢" : "🔴"}`,
       );
     }
   });
