@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEON VICE 3D — Open World Action Shooter</title>
+    <script type="module" crossorigin src="/assets/index-CkwPNZHz.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DKY8DU9M.css">
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Damage & Flash Overlays -->
+    <div id="damage-vignette"></div>
+    <div id="hit-marker"></div>
+
+    <!-- Top-Right GTA HUD -->
+    <div id="hud-top-right">
+      <div id="wanted-stars" aria-label="Wanted Level">
+        <span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span>
+      </div>
+      <div id="cash-display">$2,500</div>
+      <div id="weapon-box">
+        <div id="weapon-name">M4A1 CARBINE</div>
+        <div id="weapon-ammo"><span id="ammo-mag">30</span><span class="ammo-sep">/</span><span id="ammo-res">180</span></div>
+        <div id="weapon-slots">
+          <span class="wslot" data-w="0">1 PISTOL</span>
+          <span class="wslot active" data-w="1">2 RIFLE</span>
+          <span class="wslot" data-w="2">3 SHOTGUN</span>
+          <span class="wslot" data-w="3">4 RPG</span>
+        </div>
+      </div>
+      <div id="time-badge">SUNSET • 18:30 [T]</div>
+    </div>
+
+    <!-- Top-Center Mission & Notification Banner -->
+    <div id="mission-banner" class="hidden">
+      <div id="mission-title">MISSION ACTIVE</div>
+      <div id="mission-desc">Eliminate hostile targets</div>
+      <div id="mission-progress"></div>
+    </div>
+    <div id="toast-banner" class="hidden"></div>
+
+    <!-- Center Crosshair -->
+    <div id="crosshair">
+      <div class="ch-line ch-top"></div>
+      <div class="ch-line ch-bottom"></div>
+      <div class="ch-line ch-left"></div>
+      <div class="ch-line ch-right"></div>
+      <div class="ch-dot"></div>
+    </div>
+
+    <!-- Interactive Prompt (Enter Car / Start Mission / Respray) -->
+    <div id="interact-prompt" class="hidden">Press <span>F</span> to Enter Vehicle</div>
+
+    <!-- Bottom-Left Radar Minimap + Health & Armor -->
+    <div id="hud-bottom-left">
+      <div id="minimap-wrap">
+        <canvas id="minimap" width="210" height="210"></canvas>
+        <div id="minimap-north">N</div>
+      </div>
+      <div id="vitals-bars">
+        <div class="bar-track health-track">
+          <div id="health-fill" class="bar-fill"></div>
+          <span id="health-text">100</span>
+        </div>
+        <div class="bar-track armor-track">
+          <div id="armor-fill" class="bar-fill"></div>
+          <span id="armor-text">100</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right Vehicle Speedometer + Controls Hint -->
+    <div id="hud-bottom-right">
+      <div id="vehicle-hud" class="hidden">
+        <div id="veh-name">NEON GT SUPERCAR</div>
+        <div id="veh-speed"><span>0</span> KM/H</div>
+        <div class="veh-bars">
+          <div class="veh-bar-label">NITRO [SHIFT]</div>
+          <div class="bar-track nitro-track"><div id="nitro-fill" class="bar-fill"></div></div>
+          <div class="veh-bar-label">HULL</div>
+          <div class="bar-track hull-track"><div id="hull-fill" class="bar-fill"></div></div>
+        </div>
+      </div>
+      <div id="controls-strip">
+        <span><b>WASD</b> Move/Drive</span>
+        <span><b>LMB</b> Shoot</span>
+        <span><b>RMB</b> Aim</span>
+        <span><b>F</b> Enter/Exit Car</span>
+        <span><b>1-4</b> Weapons</span>
+        <span><b>R</b> Reload</span>
+        <span><b>M</b> Mission</span>
+        <span><b>T</b> Time of Day</span>
+        <span><b>Q</b> Graphics</span>
+      </div>
+    </div>
+
+    <!-- Start / Pause Overlay -->
+    <div id="start-overlay">
+      <div class="start-card">
+        <div class="start-tag">OPEN WORLD • 3D PBR ACTION SHOOTER</div>
+        <h1>NEON <span>VICE</span></h1>
+        <p class="start-sub">
+          Explore a 3D open-world neon metropolis. Steal supercars, launch off stunt ramps,
+          engage in gunfights with 4 weapons, complete street missions, and survive a 5-star police chase.
+        </p>
+        <div class="start-controls-grid">
+          <div><b>WASD + Shift</b> — Move / Sprint / Nitro</div>
+          <div><b>Mouse + LMB / RMB</b> — Look / Shoot / Zoom Aim</div>
+          <div><b>F</b> — Enter / Steal / Exit Any Car</div>
+          <div><b>1 / 2 / 3 / 4 + R</b> — Switch Weapons & Reload</div>
+          <div><b>M</b> — Start / Cycle Open-World Mission</div>
+          <div><b>T / Q / V</b> — Sunset-Night-Day / Ultra-High GFX / Camera</div>
+        </div>
+        <div class="start-actions">
+          <button id="btn-play">▶ PLAY OPEN WORLD</button>
+          <button id="btn-gfx" class="btn-secondary">GRAPHICS: ULTRA</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wasted / Respawn Overlay -->
+    <div id="wasted-overlay" class="hidden">
+      <div class="wasted-title">WASTED</div>
+      <div class="wasted-sub">Hospital Bill: -$500 • Respawning at Vice Plaza...</div>
+      <button id="btn-respawn">RESPAWN NOW</button>
+    </div>
+
+  </body>
+</html>
