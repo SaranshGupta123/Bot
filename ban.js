@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const botLock = require("./modules/botLock");
 const perms = require("./modules/permissions");
+const { hasModuleWhitelistFromDisk } = require("./modules/whitelistManager");
 botLock.registerBotProcess("ban.js");
 const {
   Client,
@@ -70,8 +71,11 @@ function saveDisabledGuilds() {
 }
 
 function canManageBanBot(message) {
-  // Sensitive ban/unban actions require Whitelisted Role/User or Server/Bot Owner!
-  return perms.isWhitelisted(message.member, message.author.id, message.guild);
+  // Sensitive ban/unban actions require Whitelisted Role/User, granular 'ban' whitelist, or Server/Bot Owner!
+  return (
+    perms.isWhitelisted(message.member, message.author.id, message.guild) ||
+    hasModuleWhitelistFromDisk(message.guild?.id, message.author.id, "ban")
+  );
 }
 
 client.once(Events.ClientReady, (c) => {

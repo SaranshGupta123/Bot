@@ -149,13 +149,6 @@ client.on("interactionCreate", async (interaction) => {
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith("help_select_")) {
     if (!interaction.guild) return;
     const ownerId = interaction.customId.replace("help_select_", "");
-    if (ownerId && interaction.user.id !== ownerId) {
-      return interaction.reply({
-        content: "❌ You cannot control someone else's help menu. Run `%help` to open your own!",
-        ephemeral: true,
-      });
-    }
-
     const pageIndex = parseInt(interaction.values[0], 10) || 0;
     const embed = buildHelpEmbed(interaction.user, client.user.displayAvatarURL(), pageIndex);
     const components = buildHelpComponents(ownerId, pageIndex);
@@ -171,13 +164,6 @@ client.on("interactionCreate", async (interaction) => {
   const direction = parts[1];
   const ownerId = parts[2];
   let currentPage = parseInt(parts[3], 10) || 0;
-
-  if (ownerId && interaction.user.id !== ownerId) {
-    return interaction.reply({
-      content: "❌ You cannot control someone else's help menu. Run `%help` to open your own!",
-      ephemeral: true,
-    });
-  }
 
   if (direction === "prev") currentPage -= 1;
   if (direction === "next") currentPage += 1;

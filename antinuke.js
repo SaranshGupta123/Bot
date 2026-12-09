@@ -29,6 +29,7 @@ const { initLoggerModule } = require("./modules/logger");
 const { initRoleManagerModule } = require("./modules/roleManager");
 const { initAnalyticsModule } = require("./modules/analytics");
 const { initGamesModule } = require("./modules/games");
+const { initWhitelistManager } = require("./modules/whitelistManager");
 const channelRouter = require("./modules/channelRouter");
 const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
@@ -341,7 +342,9 @@ function getAntinukeWhitelist(guildId) {
     .all(guildId);
 }
 
-function isAntinukeWhitelisted(guild, userId) {
+let whitelistMod = null;
+
+function isAntinukeWhitelisted(guild, userId, moduleKey = null) {
   if (!guild || !userId) return false;
   if (userId === client.user?.id) return true;
   if (userId === guild.ownerId) return true;
@@ -352,7 +355,12 @@ function isAntinukeWhitelisted(guild, userId) {
       "SELECT 1 FROM antinuke_whitelist WHERE guild_id = ? AND user_id = ?",
     )
     .get(guild.id, userId);
-  return Boolean(row);
+  if (row) return true;
+
+  if (moduleKey && whitelistMod && whitelistMod.hasModuleWhitelist(guild, userId, moduleKey)) {
+    return true;
+  }
+  return false;
 }
 
 function addAntinukeWhitelist(guildId, userId, addedBy) {
@@ -549,6 +557,17 @@ const roleMod = initRoleManagerModule({
 });
 const analyticsMod = initAnalyticsModule(moduleContext);
 const gamesMod = initGamesModule(moduleContext);
+whitelistMod = initWhitelistManager({
+  client,
+  db,
+  prefix: PREFIX,
+  addPanelWhitelist,
+  removePanelWhitelist,
+  getPanelWhitelist,
+  isPanelWhitelisted,
+  addAntinukeWhitelist,
+  removeAntinukeWhitelist,
+});
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -752,10 +771,11 @@ async function handleSpamProtection(message) {
 
   // A. Mass Mentions (@everyone/@here abuse or >= mentionLimit mentions)
   if (modules.mentions) {
+    const bypassEveryone = message.mentions.everyone && isAntinukeWhitelisted(guild, message.author.id, "mention_everyone");
+    const bypassPings = isAntinukeWhitelisted(guild, message.author.id, "ping_whitelist");
     const totalMentions =
-      message.mentions.users.size +
-      message.mentions.roles.size +
-      (message.mentions.everyone ? limits.mentionLimit : 0);
+      (bypassPings ? 0 : message.mentions.users.size + message.mentions.roles.size) +
+      (message.mentions.everyone && !bypassEveryone ? limits.mentionLimit : 0);
 
     if (totalMentions >= limits.mentionLimit) {
       await message.delete().catch(() => { });
@@ -892,7 +912,7 @@ client.on(Events.ChannelCreate, async (channel) => {
     AuditLogEvent.ChannelCreate,
     channel.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "channel_create")) return;
 
   const isCategory = channel.type === ChannelType.GuildCategory;
   const count = pushAction(
@@ -924,7 +944,7 @@ client.on(Events.ChannelDelete, async (channel) => {
     AuditLogEvent.ChannelDelete,
     channel.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "channel_delete")) return;
 
   const isCategory = channel.type === ChannelType.GuildCategory;
   const count = pushAction(
@@ -956,7 +976,7 @@ client.on(Events.ChannelUpdate, async (oldChannel, newChannel) => {
     AuditLogEvent.ChannelUpdate,
     newChannel.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "channel_update")) return;
 
   const count = pushAction(
     `chupd:${guild.id}:${executor.id}`,
@@ -988,7 +1008,7 @@ client.on(Events.GuildRoleCreate, async (role) => {
     AuditLogEvent.RoleCreate,
     role.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "role_create")) return;
 
   const now = Date.now();
   const count = pushAction(
@@ -1037,7 +1057,7 @@ client.on(Events.GuildRoleDelete, async (role) => {
     AuditLogEvent.RoleDelete,
     role.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "role_delete")) return;
 
   const count = pushAction(
     `roledel:${guild.id}:${executor.id}`,
@@ -1070,7 +1090,7 @@ client.on(Events.GuildRoleUpdate, async (oldRole, newRole) => {
     AuditLogEvent.RoleUpdate,
     newRole.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "role_update")) return;
 
   // Revert dangerous permission escalation immediately
   try {
@@ -1109,7 +1129,7 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
     AuditLogEvent.MemberRoleUpdate,
     newMember.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "member_update")) return;
 
   // Strip the unauthorized dangerous role(s) from the target member
   try {
@@ -1142,7 +1162,7 @@ client.on(Events.GuildBanAdd, async (ban) => {
     AuditLogEvent.MemberBanAdd,
     ban.user.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "ban")) return;
 
   const count = pushAction(`ban:${guild.id}:${executor.id}`, 15000);
   if (count >= config.limits.banLimit) {
@@ -1166,7 +1186,7 @@ client.on(Events.GuildMemberRemove, async (member) => {
     AuditLogEvent.MemberKick,
     member.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "kick")) return;
 
   const count = pushAction(`kick:${guild.id}:${executor.id}`, 15000);
   if (count >= config.limits.kickLimit) {
@@ -1192,7 +1212,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
     AuditLogEvent.BotAdd,
     member.id,
   );
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "bot_add")) return;
 
   // Kick/Ban the unauthorized bot immediately
   try {
@@ -1225,7 +1245,7 @@ client.on(Events.WebhooksUpdate, async (channel) => {
     (await fetchAuditExecutor(guild, AuditLogEvent.WebhookCreate)) ||
     (await fetchAuditExecutor(guild, AuditLogEvent.WebhookDelete));
 
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "webhook")) return;
 
   const count = pushAction(
     `webhook:${guild.id}:${executor.id}`,
@@ -1265,7 +1285,7 @@ client.on(Events.GuildUpdate, async (oldGuild, newGuild) => {
     newGuild,
     AuditLogEvent.GuildUpdate,
   );
-  if (!executor || isAntinukeWhitelisted(newGuild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(newGuild, executor.id, "server_update")) return;
 
   if (nameChanged) {
     await newGuild
@@ -1287,7 +1307,7 @@ async function handleEmojiOrStickerEvent(guild, auditType, label) {
   if (!config.enabled || !config.modules.emojis) return;
 
   const executor = await fetchAuditExecutor(guild, auditType);
-  if (!executor || isAntinukeWhitelisted(guild, executor.id)) return;
+  if (!executor || isAntinukeWhitelisted(guild, executor.id, "emoji_sticker")) return;
 
   const count = pushAction(`emoji:${guild.id}:${executor.id}`, 15000);
   if (count >= config.limits.emojiLimit) {
@@ -2659,6 +2679,7 @@ function shutdownGracefully(signal) {
   try { analyticsMod.flushAllActiveVcSessions(false); } catch { }
   try { analyticsMod.db.close(); } catch { }
   try { gamesMod.shutdown(); } catch { }
+  try { if (whitelistMod) whitelistMod.shutdown(); } catch { }
   try {
     const cleared = botLock.releaseAllForCurrentProcess();
     if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);

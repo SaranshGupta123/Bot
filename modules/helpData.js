@@ -348,13 +348,14 @@ const HELP_CATEGORIES = [
           "`%antinuke toggle links off` · `%antinuke lockdown on` · `%antinuke lockdown off`",
       },
       {
-        name: "👑 Anti-Nuke & Website Panel Whitelist (Server Owner Only)",
+        name: "☑️ Interactive Module & Important Panel Whitelist (`%whitelist`) (Owner / `644230438746980355`)",
         value:
-          "Trust specific admins to bypass Anti-Nuke shields and access the Website Control Panel.\n" +
+          "Grant Web/Security Panel access OR open the tick-box panel to choose exact modules (Ban, Kick, Timeout, Change Nickname, Prune, Bot Add, Channel/Role/Server/Webhook/Emoji/Ping/Member) and press **Done**!\n" +
           "**Examples:**\n" +
-          "`%antinuke whitelist add @TrustedAdmin` · `%antinuke whitelist list`\n" +
-          "`%antinuke panel add @TrustedAdmin` · `%antinuke panel remove @User`\n" +
-          "`%antinuke perms` *(view rapid action shortcuts: `%dc`, `%t`, `%b`, `%k`)*",
+          "`%whitelist panel @Admin` · `%whitelist panel remove @Admin` · `%whitelist panel list`\n" +
+          "`%whitelist add @Mod` *(opens tick-box menu + Whitelist All / Unwhitelist All / ✅ Done)*\n" +
+          "`%whitelist show @Mod` · `%whitelist list` · `%whitelist remove @Mod`\n" +
+          "`%timeout @User 10m Reason` · `%nick @User NewNick` *(for users ticked with Timeout/Nickname)*",
       },
       {
         name: "💾 Server Snapshots & Recovery (`%backup`) (Whitelist)",
