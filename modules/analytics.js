@@ -1091,8 +1091,7 @@ function initAnalyticsModule(ctx) {
     ];
     if (!analyticsCmds.includes(cmd)) return;
 
-    const lock = botLock.checkLock(message.guild.id, "antinuke");
-    if (lock.locked) return;
+    if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
 
     // --- %stats / %activity / %me / %messages / %vctime ---
     if (["stats", "activity", "me", "messages", "vctime"].includes(cmd)) {

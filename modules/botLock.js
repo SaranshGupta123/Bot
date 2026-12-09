@@ -352,6 +352,11 @@ function attachClientLockGuard(client, botName, { installExitHooks = true } = {}
   };
 }
 
+function checkLock(guildId, botName = "antinuke-suite", scope = "global") {
+  const conflict = checkConflict(guildId, scope, botName);
+  return { locked: Boolean(conflict), holder: conflict || null };
+}
+
 module.exports = {
   registerBotProcess,
   acquireServerLock,
@@ -360,6 +365,7 @@ module.exports = {
   releaseAllForCurrentProcess,
   cleanupStaleLocks,
   checkConflict,
+  checkLock,
   forceClearGuildLocks,
   listGuildLocks,
   listAllLocks,

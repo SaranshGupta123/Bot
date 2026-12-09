@@ -389,8 +389,7 @@ function initWhitelistManager(ctx) {
     // ---------------- MAIN %whitelist / %wl COMMANDS ----------------
     if (cmd !== "whitelist" && cmd !== "wl") return;
 
-    const lock = botLock.checkLock(message.guild.id, "antinuke");
-    if (lock.locked) return;
+    if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
 
     const sub = (args[1] || "help").toLowerCase();
 

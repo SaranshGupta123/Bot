@@ -1273,8 +1273,7 @@ function initGamesModule(ctx) {
     ];
     if (!gameCmds.includes(cmd)) return;
 
-    const lock = botLock.checkLock(message.guild.id, "antinuke");
-    if (lock.locked) return;
+    if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
 
     const guildId = message.guild.id;
     const userId = message.author.id;
