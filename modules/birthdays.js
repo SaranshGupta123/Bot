@@ -147,8 +147,8 @@ function initBirthdayModule({ client, dataDir = path.join(__dirname, ".."), pref
 
       const sent = await ch.send({ content: `🎉 <@${b.user_id}>`, embeds: [embed] }).catch(() => null);
       if (sent) {
-        await sent.react("🎂").catch(() => {});
-        await sent.react("🎉").catch(() => {});
+        await sent.react("🎂").catch(() => { });
+        await sent.react("🎉").catch(() => { });
         bdb
           .prepare("UPDATE birthdays SET last_wished_year = ? WHERE guild_id = ? AND user_id = ?")
           .run(thisYear, b.guild_id, b.user_id);
@@ -160,7 +160,7 @@ function initBirthdayModule({ client, dataDir = path.join(__dirname, ".."), pref
 
   // Check every 15 minutes
   const sweepTimer = setInterval(() => {
-    runBirthdaySweep().catch(() => {});
+    runBirthdaySweep().catch(() => { });
   }, 15 * 60 * 1000);
   if (typeof sweepTimer.unref === "function") sweepTimer.unref();
 
