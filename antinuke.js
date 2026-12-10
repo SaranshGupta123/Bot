@@ -30,9 +30,25 @@ const { initRoleManagerModule } = require("./modules/roleManager");
 const { initAnalyticsModule } = require("./modules/analytics");
 const { initGamesModule } = require("./modules/games");
 const { initWhitelistManager } = require("./modules/whitelistManager");
+const { initGameStatsModule } = require("./modules/gameStats");
+const { initMemeModule } = require("./modules/memes");
+const { initTruthOrDareModule } = require("./modules/truthOrDare");
+const { initShippingModule } = require("./modules/shipping");
+const { initConfessionsModule } = require("./modules/confessions");
+const { initDrawingModule } = require("./modules/drawing");
+const { initVoiceToTextModule } = require("./modules/voiceToText");
+const { initAiModerationModule } = require("./modules/aiModeration");
+const { initAntiScamModule } = require("./modules/antiScam");
+const { initObsControllerModule } = require("./modules/obsController");
+const { initYouTubeLiveModule } = require("./modules/youtubeLive");
+const { initBirthdayModule } = require("./modules/birthdays");
+const { initMcBridgeModule } = require("./modules/mcBridge");
+const { initPortfolioModule } = require("./modules/portfolioBot");
+const { initMovieNightModule } = require("./modules/movieNight");
 const channelRouter = require("./modules/channelRouter");
 const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
+const { installSafeListenerGuard, formatUptime } = require("./modules/suiteGuards");
 
 botLock.registerBotProcess("antinuke-suite", { installExitHooks: false });
 
@@ -505,7 +521,8 @@ const client = new Client({
     Partials.User,
   ],
 });
-client.setMaxListeners(45);
+client.setMaxListeners(120);
+installSafeListenerGuard(client);
 
 // Guilds currently running a trusted Backup Restore (temporarily bypass Anti-Nuke triggers)
 const restoreBypassGuilds = new Set();
@@ -568,6 +585,21 @@ whitelistMod = initWhitelistManager({
   addAntinukeWhitelist,
   removeAntinukeWhitelist,
 });
+const gameStatsMod = initGameStatsModule(moduleContext);
+const memeMod = initMemeModule(moduleContext);
+const todMod = initTruthOrDareModule(moduleContext);
+const shipMod = initShippingModule(moduleContext);
+const confessMod = initConfessionsModule(moduleContext);
+const drawMod = initDrawingModule(moduleContext);
+const vttMod = initVoiceToTextModule(moduleContext);
+const aiModMod = initAiModerationModule(moduleContext);
+const antiScamMod = initAntiScamModule(moduleContext);
+const obsMod = initObsControllerModule(moduleContext);
+const ytLiveMod = initYouTubeLiveModule(moduleContext);
+const bdayMod = initBirthdayModule(moduleContext);
+const mcBridgeMod = initMcBridgeModule(moduleContext);
+const portfolioMod = initPortfolioModule(moduleContext);
+const movieMod = initMovieNightModule(moduleContext);
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -1363,11 +1395,64 @@ client.on(Events.MessageCreate, async (message) => {
           studyMod.saveConfig(gid, { logChannelId: chId });
         } else if (feature === "modlog") {
           modMod.saveConfig(gid, { logChannelId: chId });
+        } else if (feature === "confessions") {
+          confessMod.upsertConfig(gid, { channel_id: chId || "" });
+        } else if (feature === "voicetotext") {
+          vttMod.saveConfig(gid, { auto_channel_id: chId || "" });
+        } else if (feature === "aimod") {
+          aiModMod.saveConfig(gid, { log_channel_id: chId || "" });
+        } else if (feature === "antiscam") {
+          antiScamMod.saveConfig(gid, { log_channel_id: chId || "" });
+        } else if (feature === "birthdays") {
+          bdayMod.saveConfig(gid, { channel_id: chId || "" });
+        } else if (feature === "mcbridge") {
+          mcBridgeMod.saveConfig(gid, { channel_id: chId || "" });
+        } else if (feature === "all") {
+          confessMod.upsertConfig(gid, { channel_id: "" });
         }
       },
     })
   ) {
     return;
+  }
+
+  // ============================================================================
+  // %botstatus / %suite — Live Bot Suite Health, Modules & Channel Routes
+  // ============================================================================
+  if (
+    trimmed.toLowerCase() === `${PREFIX}botstatus` ||
+    trimmed.toLowerCase() === `${PREFIX}suite` ||
+    trimmed.toLowerCase().startsWith(`${PREFIX}suite `)
+  ) {
+    const memMb = (process.memoryUsage().rss / (1024 * 1024)).toFixed(1);
+    const routes = channelRouter.loadGuildRoutes(guild.id);
+    const configuredRoutes = Object.keys(channelRouter.VALID_ROUTES).filter(
+      (k) => typeof routes[k] === "string" && routes[k],
+    ).length;
+    const totalRoutes = Object.keys(channelRouter.VALID_ROUTES).length;
+    const apiChecks = [
+      `Gemini AI: ${process.env.GEMINI_API_KEY ? "✅" : "⚠️"}`,
+      `Valorant: ${process.env.HENRIK_API_KEY ? "✅" : "➖"}`,
+      `Steam: ${process.env.STEAM_API_KEY ? "✅" : "➖"}`,
+      `Clash: ${process.env.CLASH_ROYALE_API_KEY ? "✅" : "➖"}`,
+      `GitHub: ${process.env.GITHUB_TOKEN ? "✅" : "⚡ Public"}`,
+    ].join(" · ");
+
+    const statusEmbed = new EmbedBuilder()
+      .setColor(0x22c55e)
+      .setTitle(`🟢 ${client.user.username} — Suite Health & Status`)
+      .addFields(
+        { name: "⏱️ Uptime", value: `**${formatUptime(client.uptime || 0)}**`, inline: true },
+        { name: "📡 Ping", value: `**${Math.max(0, Math.round(client.ws.ping))} ms**`, inline: true },
+        { name: "💾 Memory", value: `**${memMb} MB**`, inline: true },
+        { name: "🧩 Modules Loaded", value: "**24 Active Modules** *(SuiteGuard ON)*", inline: true },
+        { name: "📺 Dedicated Channels", value: `**${configuredRoutes} / ${totalRoutes}** bound (\`${PREFIX}setchannel list\`)`, inline: true },
+        { name: "🌐 Servers", value: `**${client.guilds.cache.size}**`, inline: true },
+        { name: "🔑 Integrations", value: apiChecks, inline: false },
+      )
+      .setFooter({ text: `Run ${PREFIX}help for all 21 command pages • ${PREFIX}setchannel create all for dedicated channels` })
+      .setTimestamp();
+    return message.reply({ embeds: [statusEmbed] });
   }
 
   // ============================================================================
@@ -1952,6 +2037,16 @@ const apiServer = http.createServer(async (req, res) => {
 
   const url = new URL(req.url, `http://localhost:${DASHBOARD_PORT}`);
   const pathname = url.pathname;
+
+  if (pathname === "/api/mcbridge/chat" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const out = await mcBridgeMod.handleIncomingMcChat(body);
+      return sendJson(res, out.status, out.body);
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
 
   if (pathname === "/api/health" && req.method === "GET") {
     let totalMembers = 0;
@@ -2660,16 +2755,23 @@ apiServer.on("error", (err) => {
 });
 
 client.once(Events.ClientReady, (c) => {
+  let totalMembers = 0;
   for (const g of c.guilds.cache.values()) {
     seedDefaultWhitelistsForGuild(g.id);
+    totalMembers += g.memberCount || 0;
   }
   const cfgCount = db.prepare("SELECT COUNT(*) AS n FROM guild_config").get().n;
   const wlCount = db.prepare("SELECT COUNT(*) AS n FROM antinuke_whitelist").get().n;
   const panelCount = db.prepare("SELECT COUNT(*) AS n FROM panel_whitelist").get().n;
-  console.log(`🛡️ Anti-Nuke Shield online as ${c.user.tag} across ${c.guilds.cache.size} server(s)`);
+  const routeCount = Object.keys(channelRouter.VALID_ROUTES).length;
+  console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+  console.log(`🛡️  Anti-Nuke & All-in-One Suite online as ${c.user.tag}`);
+  console.log(`🌐  Guilds: ${c.guilds.cache.size} | Members: ${totalMembers.toLocaleString()} | Modules: 24 | Routes: ${routeCount}`);
+  console.log(`💾  SQLite: ${cfgCount} guild config(s), ${wlCount} Anti-Nuke WL, ${panelCount} Panel WL`);
   console.log(
-    `💾 Persistence loaded (${DB_PATH}): ${cfgCount} guild config(s), ${wlCount} Anti-Nuke whitelist(s), ${panelCount} Panel whitelist(s)`,
+    `🔑  Keys: Gemini=${process.env.GEMINI_API_KEY ? "OK" : "OFF"} | Valorant=${process.env.HENRIK_API_KEY ? "OK" : "Fallback"} | Steam=${process.env.STEAM_API_KEY ? "OK" : "Fallback"}`,
   );
+  console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
   startApiServer();
 });
 
@@ -2680,6 +2782,21 @@ function shutdownGracefully(signal) {
   try { analyticsMod.db.close(); } catch { }
   try { gamesMod.shutdown(); } catch { }
   try { if (whitelistMod) whitelistMod.shutdown(); } catch { }
+  try { gameStatsMod.shutdown(); } catch { }
+  try { memeMod.shutdown(); } catch { }
+  try { todMod.shutdown(); } catch { }
+  try { shipMod.shutdown(); } catch { }
+  try { confessMod.shutdown(); } catch { }
+  try { drawMod.shutdown(); } catch { }
+  try { vttMod.shutdown(); } catch { }
+  try { aiModMod.shutdown(); } catch { }
+  try { antiScamMod.shutdown(); } catch { }
+  try { obsMod.shutdown(); } catch { }
+  try { ytLiveMod.shutdown(); } catch { }
+  try { bdayMod.shutdown(); } catch { }
+  try { mcBridgeMod.shutdown(); } catch { }
+  try { portfolioMod.shutdown(); } catch { }
+  try { movieMod.shutdown(); } catch { }
   try {
     const cleared = botLock.releaseAllForCurrentProcess();
     if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);

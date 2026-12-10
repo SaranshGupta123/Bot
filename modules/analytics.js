@@ -18,6 +18,7 @@ const {
 const { openSafeDatabase } = require("./safeSqlite");
 const botLock = require("./botLock");
 const perms = require("./permissions");
+const channelRouter = require("./channelRouter");
 
 function dayKeyFromMs(ms = Date.now()) {
   const d = new Date(ms);
@@ -1092,6 +1093,13 @@ function initAnalyticsModule(ctx) {
     if (!analyticsCmds.includes(cmd)) return;
 
     if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
+    const isAdminAnalyticsSub =
+      ["stats", "activity", "me", "messages", "vctime"].includes(cmd) &&
+      ["ignore", "unignore", "config", "sync", "reset"].includes((args[1] || "").toLowerCase());
+    if (!isAdminAnalyticsSub) {
+      message = await channelRouter.prepareFeatureMessage(message, "analytics");
+      if (!message) return;
+    }
 
     // --- %stats / %activity / %me / %messages / %vctime ---
     if (["stats", "activity", "me", "messages", "vctime"].includes(cmd)) {

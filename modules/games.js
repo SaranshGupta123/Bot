@@ -17,6 +17,7 @@ const {
 const { openSafeDatabase } = require("./safeSqlite");
 const botLock = require("./botLock");
 const perms = require("./permissions");
+const channelRouter = require("./channelRouter");
 
 // ============================================================================
 // CURATED WORD & QUESTION BANKS
@@ -1267,13 +1268,17 @@ function initGamesModule(ctx) {
       "games", "counting", "wordchain", "drops",
       "ttt", "tictactoe", "c4", "connect4", "rps", "quickdraw", "qd",
       "bj", "blackjack", "mines", "crash", "cf", "coinflip", "slots", "roulette", "heist",
-      "wordle", "hangman", "trivia", "scramble", "typerace", "tod", "wyr",
+      "wordle", "hangman", "trivia", "scramble", "typerace",
       "fish", "hunt", "mine", "inv", "inventory", "sell", "upgrade",
       "gamestats", "gamelb",
     ];
     if (!gameCmds.includes(cmd)) return;
 
     if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
+    if (!["games", "counting", "wordchain", "drops"].includes(cmd)) {
+      message = await channelRouter.prepareFeatureMessage(message, "games");
+      if (!message) return;
+    }
 
     const guildId = message.guild.id;
     const userId = message.author.id;

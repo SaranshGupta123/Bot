@@ -8,6 +8,7 @@ const { execFile } = require("child_process");
 const { promisify } = require("util");
 const { GoogleGenAI } = require("@google/genai");
 const perms = require("./modules/permissions");
+const channelRouter = require("./modules/channelRouter");
 const {
   Client,
   GatewayIntentBits,
@@ -981,14 +982,26 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const style = interaction.options.getString("style") || "none";
     const count = interaction.options.getInteger("count") || 1;
 
-    await interaction.deferReply();
+    await interaction.deferReply({
+      flags: channelRouter.resolveRouteChannel(interaction.guild, "aiimage", null) &&
+        channelRouter.resolveRouteChannel(interaction.guild, "aiimage", null).id !== interaction.channelId
+        ? MessageFlags.Ephemeral
+        : undefined,
+    });
+    const routedCh = channelRouter.resolveRouteChannel(interaction.guild, "aiimage", null);
     await runImageGeneration({
       user: interaction.user,
       prompt,
       aspect,
       style,
       count,
-      replyFn: (payload) => interaction.editReply(payload),
+      replyFn: async (payload) => {
+        if (routedCh && routedCh.id !== interaction.channelId) {
+          const sent = await routedCh.send({ ...payload, content: `👤 ${interaction.user}${payload.content ? ` — ${payload.content}` : ""}` }).catch(() => null);
+          return interaction.editReply(sent ? `🖼️ Generated image posted in ${routedCh} ([Jump](${sent.url}))` : "❌ Failed to send to AI Image channel.");
+        }
+        return interaction.editReply(payload);
+      },
     });
     return;
   }
@@ -1091,6 +1104,8 @@ client.on(Events.MessageCreate, async (message) => {
       if (access.reason === "disabled") return;
       return message.reply("❌ You need **Administrator** permission to use `%imagine`.");
     }
+    message = await channelRouter.prepareFeatureMessage(message, "aiimage");
+    if (!message) return;
 
     const prompt = args.join(" ").trim();
     if (!prompt) {

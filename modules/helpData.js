@@ -214,13 +214,14 @@ const HELP_CATEGORIES = [
           "**Whitelist:** `%logs clear`",
       },
       {
-        name: "📍 Global Embed Channel Router (`%setchannel`) (Admin)",
+        name: "📍 Dedicated Per-Bot Channel Router (`%setchannel`) (Admin)",
         value:
-          "Force any bot feature to send its embeds to a specific channel (`levelup`, `levelcmds`, `study`, `autorole`, `giveaway`, `poll`, `vanity`, `welcome`, `leave`, `alllogs`, `botembeds`).\n" +
+          "Throw ANY bot's messages ONLY into its own dedicated channel (`gamestats`, `memes`, `truthordare`, `shipping`, `confessions`, `drawing`, `games`, `analytics`, `levelup`, `study`, `giveaway`, `poll`, `welcome`, `alllogs`, etc.)!\n" +
           "**Examples:**\n" +
-          "`%setchannel levelup #level-ups` · `%setchannel study #study-feed`\n" +
-          "`%setchannel giveaway #giveaways` · `%setchannel poll #polls`\n" +
-          "`%setchannel list` · `%setchannel clear study` · `%setchannel clear all`",
+          "`%setchannel create all` *(auto-creates & binds dedicated channels for every bot!)*\n" +
+          "`%setchannel memes #memes` · `%setchannel shipping #shipping` · `%setchannel drawing #art`\n" +
+          "`%setchannel lock memes on` · `%setchannel lock all on` *(strictly block commands outside assigned channel)*\n" +
+          "`%setchannel list` · `%setchannel clear memes` · `%setchannel clear all`",
       },
     ],
   },
@@ -548,6 +549,313 @@ const HELP_CATEGORIES = [
           "**Admin:** `%stats sync 500` *(backfill up to 500 recent msgs/channel)*\n" +
           "**Admin:** `%stats ignore #bot-spam` · `%stats unignore #bot-spam` · `%stats config`\n" +
           "**Whitelist:** `%stats reset @User` · `%stats reset all`",
+      },
+    ],
+  },
+
+  {
+    id: "gamestats",
+    emoji: "🎯",
+    shortLabel: "Gaming Stats & Links",
+    title: "🎯 Live Gaming Stats & Account Connect (Val, Genshin, MC, COD+)",
+    summary: "Connect your Valorant, Genshin Impact, Minecraft, Call of Duty, Roblox, Steam, Clash Royale or any custom game once and pull live stats anytime.",
+    commands: [
+      {
+        name: "🔗 Connect & Manage Games (`%gconnect` · `%link` · `%unlink`) (Everyone)",
+        value:
+          "Pick games from an interactive dropdown + modal OR link directly in 1 line!\n" +
+          "**Examples:**\n" +
+          "`%gconnect` *(interactive game selector + popup modal)*\n" +
+          "`%link val TenZ#0505 na` · `%link genshin 800000001` · `%link mc Notch`\n" +
+          "`%link cod Ghost#1234567 atvi` · `%link roblox Builderman` · `%link custom FreeFire 998877`\n" +
+          "`%gset cod Crimson II | 2.4 K/D | Warzone` · `%unlink val`",
+      },
+      {
+        name: "📊 Live Game Stat Lookups (Everyone)",
+        value:
+          "Pull live stats for yourself, any `@User` who connected, or any direct tag/UID!\n" +
+          "**Examples:**\n" +
+          "`%genshin` · `%genshin 800000001` *(Live AR, World Lv, Spiral Abyss & Achievements)*\n" +
+          "`%mc` · `%mc Notch` *(Live UUID, 3D Skin Render + optional Hypixel stats)*\n" +
+          "`%roblox Builderman` *(Live Avatar, Friends, Followers & Created date)*\n" +
+          "`%val` · `%val TenZ#0505 na` · `%cod` · `%steam` · `%clash #2PP`",
+      },
+      {
+        name: "🪪 Universal Gamer Card, Server Squads & Staff (`%gamer` · `%gamers`) (Everyone / Admin)",
+        value:
+          "View all linked games on one card with 1-click Live Fetch buttons, or find squadmates!\n" +
+          "**Examples:**\n" +
+          "`%gamer` · `%gamer @User` · `%gamers` · `%gamers val` · `%gamers genshin`\n" +
+          "**Admin:** `%gadmin status` · **Whitelist:** `%gadmin unlink @User all`",
+      },
+    ],
+  },
+
+  {
+    id: "memes",
+    emoji: "😂",
+    shortLabel: "Meme Bot & Generator",
+    title: "😂 JS Meme Bot, Custom Meme Maker & Auto-Memes",
+    summary: "Live SFW memes by category/subreddit, interactive meme maker (24+ templates), avatar captioner, Meme Battles, Vault & Auto-Meme scheduler.",
+    commands: [
+      {
+        name: "😂 Live Memes & Categories (`%meme` · `%memecats`) (Everyone)",
+        value:
+          "Fetch fresh SFW memes with **🔄 Next**, **❤️ Upvote**, **⭐ Save**, and **🎲 Surprise** buttons!\n" +
+          "**Examples:**\n" +
+          "`%meme` · `%meme gaming` · `%meme anime` · `%meme coding` · `%meme desi`\n" +
+          "`%meme wholesome` · `%meme animals` · `%meme ProgrammerHumor` · `%memecats`",
+      },
+      {
+        name: "🎨 Custom Meme Maker & Avatar Captioner (`%mememaker` · `%makememe` · `%caption`) (Everyone)",
+        value:
+          "Generate custom PNG memes from 24+ templates or caption ANY user's avatar / uploaded image!\n" +
+          "**Examples:**\n" +
+          "`%mememaker` *(interactive template dropdown + text modal)* · `%memetemplates`\n" +
+          "`%makememe drake Studying | Playing Ranked` · `%caption @Friend When Wi-Fi drops | During Clutch`",
+      },
+      {
+        name: "⚔️ Meme Battles, Vault, Jokes & Auto-Memes (Everyone / Admin)",
+        value:
+          "Host 45s Meme Battles, save favorites, climb the Meme Lord leaderboard, or auto-post memes!\n" +
+          "**Examples:**\n" +
+          "`%memebattle` · `%memebattle gaming` · `%memefavs` · `%memelb`\n" +
+          "`%dadjoke` · `%roast @User` · `%compliment @User`\n" +
+          "**Admin:** `%automeme set #memes 60 random` · `%automeme now` · `%automeme status` · `%automeme off`",
+      },
+    ],
+  },
+
+  {
+    id: "truthordare",
+    emoji: "🎭",
+    shortLabel: "Truth or Dare Bot",
+    title: "🎭 Truth or Dare, Party Lobby, WYR, NHIE & Paranoia",
+    summary: "Interactive Truth or Dare with completion streaks, Spin-the-Bottle party lobby, Would You Rather, Never Have I Ever, Paranoia & custom server prompts.",
+    commands: [
+      {
+        name: "🟢🔴 Truth, Dare & Random (`%truth` · `%dare` · `%tod` · `%randomtod`) (Everyone)",
+        value:
+          "Play solo or challenge `@User` with **🟢 Truth**, **🔴 Dare**, **🎲 Random**, **✅ Done!**, and **🐔 Chicken Out** buttons!\n" +
+          "**Examples:**\n" +
+          "`%truth` · `%dare` · `%truth @Friend` · `%dare @Friend` · `%randomtod` · `%tod`",
+      },
+      {
+        name: "🍾 Party Modes: Spin the Bottle, WYR, NHIE & Paranoia (Everyone)",
+        value:
+          "Host multiplayer Spin-the-Bottle lobbies, live-voted Would You Rather / Never Have I Ever, or 50/50 Coin-Flip Paranoia!\n" +
+          "**Examples:**\n" +
+          "`%tod party` *(multiplayer Spin the Bottle)* · `%wyr` · `%nhie` · `%paranoia @Friend`",
+      },
+      {
+        name: "✨ Custom Prompts, Leaderboard & Admin Controls (Everyone / Admin / Whitelist)",
+        value:
+          "Add inside-joke server prompts, track streaks & points, or configure server rating (`pg` / `pg13`).\n" +
+          "**Examples:**\n" +
+          "`%tod add truth Who has the worst sleep schedule?` · `%tod custom` · `%tod lb` · `%tod stats @User`\n" +
+          "**Admin:** `%tod rating pg13` · `%tod config` · `%tod del <id>` · **Whitelist:** `%tod reset @User|all`",
+      },
+    ],
+  },
+
+  {
+    id: "shipping",
+    emoji: "💘",
+    shortLabel: "Shipping & Marriage",
+    title: "💘 Shipping Bot, Soulmate Finder, Marriages & Cute Actions",
+    summary: "Ship compatibility meters, custom ship names, daily +2% boosts, Soulmate scanner, Discord Marriages, Love Points, Leaderboards & Reaction GIFs.",
+    commands: [
+      {
+        name: "💘 Shipping, Boosts & Soulmate Finder (`%ship` · `%soulmate` · `%randomship`) (Everyone)",
+        value:
+          "Calculate compatibility %, ship names, Chemistry/Loyalty/Chaos stats, and boost ships daily (+2%)!\n" +
+          "**Examples:**\n" +
+          "`%ship @User1 @User2` · `%ship @User` · `%ship Naruto | Hinata`\n" +
+          "`%soulmate` · `%soulmate @User` · `%randomship` · `%shiplb`",
+      },
+      {
+        name: "💍 Marriages, Couple Cards & Leaderboards (`%marry` · `%couple` · `%divorce`) (Everyone)",
+        value:
+          "Propose with Accept/Decline buttons, earn Daily Love Check-In points, upgrade Ring Tiers & set couple bios!\n" +
+          "**Examples:**\n" +
+          "`%marry @User` · `%couple` · `%couple @User` · `%couple bio Best duo ever!`\n" +
+          "`%couplelb` · `%divorce` · **Whitelist:** `%shipadmin status|force-divorce|reset all`",
+      },
+      {
+        name: "🤗 Cute Anime Reaction GIFs (`%hug` · `%kiss` · `%pat` · `%cuddle` · `%slap` · `%bonk`) (Everyone)",
+        value:
+          "Send live anime GIF reactions with persistent action counters per pair!\n" +
+          "**Examples:**\n" +
+          "`%hug @Friend` · `%kiss @Partner` · `%pat @Friend` · `%cuddle @Partner` · `%bonk @Friend`",
+      },
+    ],
+  },
+
+  {
+    id: "confessions",
+    emoji: "🤫",
+    shortLabel: "Anonymous Confessions",
+    title: "🤫 Anonymous Confession Bot, Private Replies & Approval Queue",
+    summary: "100% anonymous confessions via private modal, anonymous thread replies, Relate counter, optional staff approval queue, word filters & ban-by-ID.",
+    commands: [
+      {
+        name: "🤫 Submit & Reply Anonymously (`%confess`) (Everyone)",
+        value:
+          "Click the **🤫 Submit Anonymous Confession** panel button for a private modal (zero public trace!), click **💬 Reply Anonymously** on any confession thread, or type `%confess <text>` (auto-deletes your message!).\n" +
+          "**Examples:**\n" +
+          "`%confess` *(opens panel button)* · `%confess I secretly love pineapple on pizza`",
+      },
+      {
+        name: "⚙️ Setup, Approval Queue, Filters & Cooldown (Admin)",
+        value:
+          "Configure the confessions channel, optional staff review queue, word filters & anti-spam cooldown.\n" +
+          "**Examples:**\n" +
+          "`%confess setup #confessions #mod-log` · `%confess panel #confessions`\n" +
+          "`%confess approval on #mod-log` · `%confess cooldown 30` · `%confess status`\n" +
+          "`%confess filter add badword` · `%confess filter list` · `%confess del 12`",
+      },
+      {
+        name: "🛡️ Anonymous Moderation & Safety Audit (Admin / Whitelist)",
+        value:
+          "Ban troublemakers even by `#ID` without exposing them publicly, or run a private DM safety audit.\n" +
+          "**Examples:**\n" +
+          "**Admin:** `%confess ban #12` · `%confess ban @User` · `%confess unban @User`\n" +
+          "**Whitelist:** `%confess audit 12` *(sends private ToS audit to your DMs)*",
+      },
+    ],
+  },
+
+  {
+    id: "drawing",
+    emoji: "🎨",
+    shortLabel: "Drawing & Pixel Art",
+    title: "🎨 Interactive Pixel Studio, r/place Canvas, Vector Art & Gallery",
+    summary: "Draw crisp PNG pixel art live with D-pad/Fill/Undo/16 colors, paint together on a 32x32 server r/place canvas, render vector scripts & save to gallery.",
+    commands: [
+      {
+        name: "🎨 Interactive Pixel-Art Studio (`%draw` · `%doodle` · `%pixel`) (Everyone)",
+        value:
+          "Opens a live PNG canvas (`8`, `12`, `16`, `20`, or `24`) with **⬅️⬆️⬇️➡️ D-Pad**, **🖌️ Paint**, **🪣 Fill**, **🧹 Erase**, **↩️ Undo**, **16-Color Palette**, and **💾 Save Art**!\n" +
+          "**Examples:**\n" +
+          "`%draw` *(16×16 studio)* · `%draw 24` · `%artprompt` *(random drawing challenge)*",
+      },
+      {
+        name: "🗺️ Server r/place Collaborative 32×32 Canvas (`%place`) (Everyone / Admin)",
+        value:
+          "Draw pixel-by-pixel with your whole server on a persistent SQLite 32×32 PNG canvas!\n" +
+          "**Examples:**\n" +
+          "`%place` *(opens live canvas + Paint Pixel button)* · `%place set 15 12 pink`\n" +
+          "`%place rect 10 10 14 14 gold` · `%place stats` · **Admin:** `%place clear`",
+      },
+      {
+        name: "🖼️ Vector Shape Canvas & Community Gallery (`%canvas` · `%gallery` · `%artlb`) (Everyone)",
+        value:
+          "Render 256×256 PNG vector shapes in 1 line, browse saved artworks, and vote with ❤️ Likes!\n" +
+          "**Examples:**\n" +
+          "`%canvas bg #0f172a; circle 128 128 60 #ec4899; rect 80 180 96 18 gold`\n" +
+          "`%gallery` · `%gallery @User` · `%gallery #1` · `%artlb`",
+      },
+    ],
+  },
+
+  {
+    id: "aitools",
+    emoji: "🧠",
+    shortLabel: "AI Tools & Anti-Scam",
+    title: "🧠 AI Voice-to-Text, AI Moderation, Anti-Scam & AI Routing",
+    summary: "Voice-to-Text audio transcription, AI toxic/harassment detection, Anti-Scam phishing link shield, plus dedicated AI Assistant & AI Image channels.",
+    commands: [
+      {
+        name: "🎙️ Voice-to-Text Bot (`%transcribe` · `%vtt`) (Everyone / Admin)",
+        value:
+          "Reply to any Discord voice message or attach audio (`.ogg/.mp3/.wav/.m4a`) to transcribe with Gemini AI!\n" +
+          "**Examples:**\n" +
+          "`%transcribe` · `%transcribe summary` *(transcript + English summary)*\n" +
+          "**Admin:** `%vtt auto on #voice-to-text` · `%vtt status` · `%setchannel voicetotext #ch`",
+      },
+      {
+        name: "🤖 AI Moderation Bot (`%aimod`) (Admin)",
+        value:
+          "Real-time toxicity, hate speech & harassment shield with configurable action (`log|delete|warn|timeout`).\n" +
+          "**Examples:**\n" +
+          "`%aimod on` · `%aimod action delete` · `%aimod threshold 75`\n" +
+          "`%aimod log #ai-mod-logs` · `%aimod check <text>` · `%aimod status`",
+      },
+      {
+        name: "🛡️ Anti-Scam Phishing Shield (`%scam`) & AI Channels (Everyone / Admin)",
+        value:
+          "Blocks fake Nitro, Steam phishing, lookalike/homoglyph domains & crypto drainers automatically!\n" +
+          "**Examples:**\n" +
+          "`%scam check <url>` · **Admin:** `%scam on|off` · `%scam action timeout` · `%scam block|allow <domain>`\n" +
+          "**Dedicated Channels:** `%setchannel create ai` *(creates AI Assistant, Image Gen, VTT, AI Mod & Anti-Scam channels!)*",
+      },
+    ],
+  },
+
+  {
+    id: "creators",
+    emoji: "🚀",
+    shortLabel: "OBS, YouTube, MC & GitHub",
+    title: "🚀 OBS Controller, YouTube Live, Minecraft Bridge & Portfolio",
+    summary: "Control OBS Studio, announce YouTube streams/uploads, bridge Minecraft ↔ Discord chat via RCON & showcase GitHub developer portfolios.",
+    commands: [
+      {
+        name: "🎬 OBS Studio Controller (`%obs`) (Whitelist / Owner)",
+        value:
+          "Control OBS Studio live over OBS-WebSocket v5 (Start/Stop Stream & Recording, Scenes, Mute, Control Deck)!\n" +
+          "**Examples:**\n" +
+          "`%obs connect ws://127.0.0.1:4455 <pass>` · `%obs panel` · `%obs stream start|stop`\n" +
+          "`%obs record start|stop|pause` · `%obs scenes` · `%obs scene Gameplay` · `%obs mute Mic/Aux`",
+      },
+      {
+        name: "📺 YouTube Live Bot (`%yt`) & ⛏️ Minecraft Bridge (`%mcbridge`) (Everyone / Admin)",
+        value:
+          "Auto-announce YouTube live streams/uploads (zero API key!) & connect Minecraft server chat ↔ Discord!\n" +
+          "**Examples:**\n" +
+          "`%yt add @Handle #youtube-live @PingRole` · `%yt list` · `%yt latest @Handle` · `%yt check`\n" +
+          "`%mcbridge setup #mc-bridge <host> <port> <rcon_pass>` · `%mcbridge players` · `%mcbridge say Hi!`",
+      },
+      {
+        name: "💼 Developer Portfolio & Live GitHub Stats (`%portfolio` · `%github` · `%repo`) (Everyone)",
+        value:
+          "Showcase your projects and pull live GitHub stars, repos & languages!\n" +
+          "**Examples:**\n" +
+          "`%github SaranshGupta123` · `%repo discordjs/discord.js` · `%portfolio @User`\n" +
+          "`%portfolio setgithub <user>` · `%portfolio add My Bot | https://... | Node.js | Description`",
+      },
+    ],
+  },
+
+  {
+    id: "community",
+    emoji: "🎂",
+    shortLabel: "Birthdays & Movie Night",
+    title: "🎂 Birthday Bot, Movie Night Watch Parties & VC/Giveaways",
+    summary: "Automatic daily birthday wishes, Movie Night polls & RSVP watch parties with auto-reminders, plus dedicated channels for every bot.",
+    commands: [
+      {
+        name: "🎂 Birthday Bot (`%bday` · `%birthday`) (Everyone / Admin)",
+        value:
+          "Register your birthday, view upcoming server birthdays, and receive automatic daily wishes in `#birthdays`!\n" +
+          "**Examples:**\n" +
+          "`%bday set 14-08` · `%bday set 14-08-2003` · `%bday upcoming` · `%bday check @User`\n" +
+          "**Admin:** `%bday channel #birthdays` · `%bday message 🎂 Happy Birthday {user}!`",
+      },
+      {
+        name: "🍿 Movie Night Bot (`%movie` · `%watchparty`) (Everyone)",
+        value:
+          "Suggest movies, run live button polls, schedule Watch Parties with Going/Maybe RSVPs & auto 15m pings!\n" +
+          "**Examples:**\n" +
+          "`%movie suggest Interstellar` · `%movie poll` · `%movie poll Movie A | Movie B | Movie C`\n" +
+          "`%movie schedule 2026-12-15 21:00 Interstellar` · `%movie upcoming` · `%movie history`",
+      },
+      {
+        name: "📡 1-Click Dedicated Channels for ALL Bots (`%setchannel`) (Admin)",
+        value:
+          "Create & bind dedicated channels so every bot throws messages ONLY in its own channel!\n" +
+          "**Examples:**\n" +
+          "`%setchannel create ai` · `%setchannel create creators` · `%setchannel create fun` · `%setchannel create all`\n" +
+          "`%setchannel lock all on` *(strictly block commands outside assigned channels)* · `%setchannel list`",
       },
     ],
   },

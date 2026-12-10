@@ -9,6 +9,7 @@ const {
 const { GoogleGenAI } = require("@google/genai");
 const fs = require("fs");
 const perms = require("./modules/permissions");
+const channelRouter = require("./modules/channelRouter");
 
 // Initialize Discord Client and Gemini SDK
 const client = new Client({
@@ -216,10 +217,12 @@ client.on(Events.MessageCreate, async (message) => {
   // 1. Observe and learn from admin chat in the background
   learnFromMessage(message.author.username, cleanPrompt);
 
-  // 2. Reply when mentioned by an admin (with memory + live web search)
+  // 2. Reply when mentioned (with memory + live web search, routed via %setchannel aiassistant #ch)
   if (isMentioned) {
     if (!cleanPrompt) return;
-    await message.channel.sendTyping();
+    message = await channelRouter.prepareFeatureMessage(message, "aiassistant");
+    if (!message) return;
+    await (message.routedChannel || message.channel).sendTyping().catch(() => {});
 
     try {
       const relevantFacts = await recallMemories(cleanPrompt);
