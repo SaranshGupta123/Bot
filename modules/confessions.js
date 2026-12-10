@@ -356,6 +356,36 @@ function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), p
     return publishApprovedConfession(guild, authorId, cleanTitle, cleanContent, safeImg);
   }
 
+  async function sendConfessionStaffLog(
+    guild,
+    { type = "confession", num, replyNum = 0, authorId, title = "", content = "", imageUrl = "", messageUrl = "", channelId = "" },
+  ) {
+    const cfg = getConfig(guild.id);
+    if (!cfg.log_channel_id) return false;
+    const logCh = await client.channels.fetch(cfg.log_channel_id).catch(() => null);
+    if (!logCh || !logCh.isTextBased()) return false;
+
+    const isReply = type === "reply";
+    const embed = new EmbedBuilder()
+      .setColor(isReply ? 0x38bdf8 : 0x8b5cf6)
+      .setTitle(isReply ? `🕵️ Confession Reply Log — #${num} (Reply #${replyNum})` : `🕵️ Confession Log — #${num}`)
+      .addFields(
+        { name: "👤 Author (Private Log)", value: `<@${authorId}> (\`${authorId}\`)`, inline: true },
+        { name: "📺 Posted In", value: channelId ? `<#${channelId}>` : "*Unknown*", inline: true },
+        ...(messageUrl ? [{ name: "🔗 Link", value: `[Jump to Message](${messageUrl})`, inline: true }] : []),
+        ...(title ? [{ name: "📌 Title", value: title.slice(0, 250), inline: false }] : []),
+        { name: "💬 Content", value: String(content || "").slice(0, 1020) || "*Empty*", inline: false },
+      )
+      .setFooter({ text: `Ban sender anonymously: ${prefix}confess ban #${num}` })
+      .setTimestamp();
+    if (imageUrl && isValidImageUrl(imageUrl)) embed.setImage(imageUrl);
+
+    await logCh.send({ embeds: [embed] }).catch((err) => {
+      console.warn(`[ConfessionsBot] Failed to send confession log to ${cfg.log_channel_id}: ${err.message}`);
+    });
+    return true;
+  }
+
   async function publishApprovedConfession(guild, authorId, title, content, imageUrl = "", existingRowId = null) {
     const cfg = getConfig(guild.id);
     const ch = await client.channels.fetch(cfg.channel_id).catch(() => null);
@@ -385,6 +415,18 @@ function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), p
         .run(guild.id, num, String(authorId), title, content, imageUrl, sent.id, ch.id, new Date().toISOString());
     }
 
+    // Automatically log every posted confession to the configured #mod-log channel
+    await sendConfessionStaffLog(guild, {
+      type: "confession",
+      num,
+      authorId,
+      title,
+      content,
+      imageUrl,
+      messageUrl: sent.url || "",
+      channelId: ch.id,
+    });
+
     return { ok: true, pending: false, num, channelId: ch.id, messageId: sent.id };
   }
 
@@ -413,9 +455,17 @@ function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), p
     // 1) %confess setup #confessions [#mod-log]
     if (sub === "setup") {
       if (!(await canAdminConfessions(message))) return;
-      const mentioned = Array.from(message.mentions.channels.values());
-      const confCh = mentioned[0] || message.channel;
-      const logCh = mentioned[1] || null;
+      // Parse channels in exact typed order (not Discord's Snowflake-ID-sorted Collection!)
+      const resolveChArg = (tok) => {
+        if (!tok) return null;
+        const id = tok.replace(/\D/g, "");
+        if (!id) return null;
+        const found = message.guild.channels.cache.get(id);
+        return found && found.isTextBased() ? found : null;
+      };
+      const orderedChs = args.slice(2).map(resolveChArg).filter(Boolean);
+      const confCh = orderedChs[0] || message.channel;
+      const logCh = orderedChs[1] || null;
       upsertConfig(message.guild.id, {
         channel_id: confCh.id,
         ...(logCh ? { log_channel_id: logCh.id } : {}),
@@ -426,9 +476,24 @@ function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), p
       return message.reply(
         `✅ **Anonymous Confessions Configured!**\n` +
           `📺 Confessions Channel: ${confCh}\n` +
-          `🕵️ Review/Log Channel: ${logCh ? `${logCh}` : "*None (instant posting)*"}\n` +
+          `🕵️ Staff Log Channel: ${logCh ? `${logCh} *(all confessions & anonymous replies will be logged here!)*` : `*None — set anytime with \`${prefix}confess log #mod-log\`*`}\n` +
           `*(Posted the interactive **🤫 Submit Anonymous Confession** panel in ${confCh}!)*`,
       );
+    }
+
+    // 1b) %confess log <#channel | off>
+    if (sub === "log" || sub === "logs") {
+      if (!(await canAdminConfessions(message))) return;
+      if ((args[2] || "").toLowerCase() === "off" || (args[2] || "").toLowerCase() === "none") {
+        upsertConfig(message.guild.id, { log_channel_id: "", approval_mode: 0 });
+        return message.reply("🛑 Confession staff logging disabled.");
+      }
+      const logCh = message.mentions.channels.first() || message.guild.channels.cache.get((args[2] || "").replace(/\D/g, "")) || message.channel;
+      if (!logCh || !logCh.isTextBased()) {
+        return message.reply(`Usage: \`${prefix}confess log #mod-log\` or \`${prefix}confess log off\``);
+      }
+      upsertConfig(message.guild.id, { log_channel_id: logCh.id });
+      return message.reply(`✅ All anonymous confessions & replies will now be logged privately in ${logCh}!`);
     }
 
     // 2) %confess panel [#channel]
@@ -737,6 +802,7 @@ function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), p
         const origMsg = ch?.isTextBased() && row.message_id ? await ch.messages.fetch(row.message_id).catch(() => null) : null;
 
         let posted = false;
+        let postedMsg = null;
         if (origMsg) {
           try {
             let thread = origMsg.thread;
@@ -747,18 +813,29 @@ function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), p
               });
             }
             if (thread) {
-              await thread.send({ embeds: [replyEmbed] });
+              postedMsg = await thread.send({ embeds: [replyEmbed] });
               posted = true;
             }
           } catch { }
           if (!posted) {
-            await origMsg.reply({ embeds: [replyEmbed] }).catch(() => {});
-            posted = true;
+            postedMsg = await origMsg.reply({ embeds: [replyEmbed] }).catch(() => null);
+            posted = Boolean(postedMsg);
           }
         }
         if (!posted && ch?.isTextBased()) {
-          await ch.send({ embeds: [replyEmbed] });
+          postedMsg = await ch.send({ embeds: [replyEmbed] }).catch(() => null);
         }
+
+        // Automatically log anonymous reply to #mod-log as well
+        await sendConfessionStaffLog(interaction.guild, {
+          type: "reply",
+          num,
+          replyNum: replyCount,
+          authorId: interaction.user.id,
+          content: replyBody,
+          messageUrl: postedMsg?.url || "",
+          channelId: postedMsg?.channelId || ch?.id || "",
+        });
 
         return await interaction.editReply({ content: `✅ Your anonymous reply to **Confession #${num}** has been posted!` });
       }
