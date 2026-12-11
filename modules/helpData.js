@@ -556,37 +556,33 @@ const HELP_CATEGORIES = [
   {
     id: "gamestats",
     emoji: "🎯",
-    shortLabel: "Gaming Stats & Links",
-    title: "🎯 Live Gaming Stats & Account Connect (Val, Genshin, MC, COD+)",
-    summary: "Connect your Valorant, Genshin Impact, Minecraft, Call of Duty, Roblox, Steam, Clash Royale or any custom game once and pull live stats anytime.",
+    shortLabel: "Gaming Stats, Coach & Deals",
+    title: "🎯 Gaming Stats, Pro Coach, Budget Buyer, Price Drops & Free Games",
+    summary: "Live player stats, Pro Aim/Config/Training Coach, Smart Budget Buyer (BP/Skins), 25-Store Price Compare/Drops, Watchlist & Live Free Games!",
     commands: [
       {
-        name: "🔗 Connect & Manage Games (`%gconnect` · `%link` · `%unlink`) (Everyone)",
+        name: "🔗 Connect & Live Stats (`%gconnect` · `%link` · `%gamer` · `%val` · `%genshin` · `%mc`) (Everyone)",
         value:
-          "Pick games from an interactive dropdown + modal OR link directly in 1 line!\n" +
+          "Connect Valorant, Genshin, Minecraft, COD, Roblox, Steam, Clash Royale or custom games & view live cards!\n" +
           "**Examples:**\n" +
-          "`%gconnect` *(interactive game selector + popup modal)*\n" +
-          "`%link val TenZ#0505 na` · `%link genshin 800000001` · `%link mc Notch`\n" +
-          "`%link cod Ghost#1234567 atvi` · `%link roblox Builderman` · `%link custom FreeFire 998877`\n" +
-          "`%gset cod Crimson II | 2.4 K/D | Warzone` · `%unlink val`",
+          "`%gconnect` · `%link val TenZ#0505 ap` · `%genshin 800000001` · `%mc Notch` · `%roblox Builderman`\n" +
+          "`%gamer [@User]` · `%gamers [game]` · `%gset cod Crimson II | 2.4 KD | Warzone` · `%unlink val`",
       },
       {
-        name: "📊 Live Game Stat Lookups (Everyone)",
+        name: "🧠 Pro Coach, Aim eDPI Config & Budget Buyer (`%coach` · `%gconfig` · `%gbudget`) (Everyone)",
         value:
-          "Pull live stats for yourself, any `@User` who connected, or any direct tag/UID!\n" +
+          "Get exact weakness fixes, optimal sensitivity/crosshair/FPS config, thinking rules, 30m training & budget BP/Skin buys!\n" +
           "**Examples:**\n" +
-          "`%genshin` · `%genshin 800000001` *(Live AR, World Lv, Spiral Abyss & Achievements)*\n" +
-          "`%mc` · `%mc Notch` *(Live UUID, 3D Skin Render + optional Hypixel stats)*\n" +
-          "`%roblox Builderman` *(Live Avatar, Friends, Followers & Created date)*\n" +
-          "`%val` · `%val TenZ#0505 na` · `%cod` · `%steam` · `%clash #2PP`",
+          "`%coach val Gold 2 | 0.95 | 18 | 800 | 0.45` · `%coach genshin AR55` · `%coach bgmi`\n" +
+          "`%gconfig val 800 0.35` *(eDPI check)* · `%gbudget val 1000inr` · `%gbudget genshin 500inr`",
       },
       {
-        name: "🪪 Universal Gamer Card, Server Squads & Staff (`%gamer` · `%gamers`) (Everyone / Admin)",
+        name: "📉 25-Store Price Drops, Free Games & Recommender (`%price` · `%deals` · `%freegames`) (Everyone)",
         value:
-          "View all linked games on one card with 1-click Live Fetch buttons, or find squadmates!\n" +
+          "Compare prices across Steam, Epic, GOG, Humble, GMG & Fanatical in `$` & `₹`, track price drops & claim live freebies!\n" +
           "**Examples:**\n" +
-          "`%gamer` · `%gamer @User` · `%gamers` · `%gamers val` · `%gamers genshin`\n" +
-          "**Admin:** `%gadmin status` · **Whitelist:** `%gadmin unlink @User all`",
+          "`%price Cyberpunk 2077` · `%deals 20` · `%pricewatch add Elden Ring 30` · `%pricewatch list`\n" +
+          "`%freegames` · `%whattoplay free` · `%whattoplay lowpc` · **Admin:** `%gadmin status`",
       },
     ],
   },

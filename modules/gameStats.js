@@ -14,6 +14,7 @@
 // ============================================================================
 
 const path = require("path");
+const http = require("http");
 const {
   EmbedBuilder,
   ActionRowBuilder,
@@ -31,6 +32,7 @@ const botLock = require("./botLock");
 const perms = require("./permissions");
 const channelRouter = require("./channelRouter");
 const { safeEdit, installSafeListenerGuard } = require("./suiteGuards");
+const gameIntel = require("./gameIntel");
 
 const SUPPORTED_GAMES = [
   { key: "valorant", aliases: ["val", "valo", "valorant"], name: "Valorant", emoji: "🎯", color: 0xff4655, placeholderId: "Name#TAG (e.g. TenZ#0505)", placeholderRegion: "ap / na / eu / kr (default: ap)" },
@@ -447,7 +449,57 @@ function initGameStatsModule(ctx) {
       PRIMARY KEY (user_id, game_key)
     );
     CREATE INDEX IF NOT EXISTS idx_gamer_game ON gamer_links(game_key);
+    CREATE TABLE IF NOT EXISTS price_watchlist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      guild_id TEXT NOT NULL,
+      channel_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      game_query TEXT NOT NULL,
+      game_title TEXT NOT NULL,
+      target_usd REAL NOT NULL,
+      last_notified_price REAL DEFAULT 9999,
+      created_at TEXT NOT NULL
+    );
   `);
+
+  // Background Price-Drop Watcher (checks watchlist every 30 minutes)
+  const watchTimer = setInterval(async () => {
+    if (!client?.isReady?.()) return;
+    let items = [];
+    try {
+      items = sdb.prepare("SELECT * FROM price_watchlist").all();
+    } catch {
+      return;
+    }
+    for (const w of items) {
+      const cmp = await gameIntel.compareGamePrices(w.game_query).catch(() => null);
+      if (!cmp?.ok || !cmp.currentBest) continue;
+      const curPrice = cmp.currentBest.priceUsd;
+      if (curPrice <= w.target_usd && curPrice < (w.last_notified_price ?? 9999)) {
+        const guild = client.guilds.cache.get(w.guild_id);
+        const ch =
+          (guild ? channelRouter.resolveRouteChannel(guild, "gamestats", null) : null) ||
+          (await client.channels.fetch(w.channel_id).catch(() => null));
+        if (ch?.isTextBased?.()) {
+          const alertEmbed = new EmbedBuilder()
+            .setColor(0x22c55e)
+            .setTitle(`📉 PRICE DROP ALERT — ${cmp.title}!`)
+            .setDescription(
+              `<@${w.user_id}> your watched game just dropped below your target!\n\n` +
+                `🏷️ **Best Store:** **${cmp.currentBest.storeName}**\n` +
+                `💰 **Now:** ${gameIntel.fmtUsdInr(curPrice)} *(was $${cmp.currentBest.retailUsd.toFixed(2)}, **-${cmp.currentBest.savings}%**)*\n` +
+                `📊 **Historical Low:** ${gameIntel.fmtUsdInr(cmp.cheapestEverUsd)} (${cmp.cheapestEverDate})\n` +
+                `🔗 **[Open Store Deal](${cmp.currentBest.dealUrl})**`,
+            )
+            .setThumbnail(cmp.thumb || null)
+            .setTimestamp();
+          await ch.send({ content: `🔔 <@${w.user_id}>`, embeds: [alertEmbed] }).catch(() => {});
+          sdb.prepare("UPDATE price_watchlist SET last_notified_price = ? WHERE id = ?").run(curPrice, w.id);
+        }
+      }
+    }
+  }, 30 * 60 * 1000);
+  if (typeof watchTimer.unref === "function") watchTimer.unref();
 
   function saveLink(userId, gameKey, gameName, handle, region = "") {
     sdb.prepare(
@@ -657,6 +709,8 @@ function initGameStatsModule(ctx) {
     const handledCmds = [
       "gconnect", "linkgame", "link", "unlink", "gset",
       "gamer", "gprofile", "gamers", "gadmin",
+      "coach", "gcoach", "gconfig", "edpi", "gbudget", "budget",
+      "freegames", "free", "deals", "pricedrop", "price", "pricewatch", "whattoplay", "recommend",
       "val", "valorant", "genshin", "gi", "mc", "minecraft", "cod", "warzone", "roblox", "rblx", "steam", "clash", "cr",
     ];
     if (!handledCmds.includes(cmd)) return;
@@ -817,6 +871,238 @@ function initGameStatsModule(ctx) {
       return message.reply(`Usage: \`${prefix}gadmin status\` or \`${prefix}gadmin unlink @user <game|all>\``);
     }
 
+    // 7b) Pro Gaming Coach (%coach <game> [Rank | KD | HS% | DPI | Sens])
+    if (cmd === "coach" || cmd === "gcoach") {
+      const gameArg = args[1] || "valorant";
+      const rest = content.slice(prefix.length).trim().split(/\s+/).slice(2).join(" ");
+      const parts = rest ? rest.split("|").map((s) => s.trim()) : [];
+      const linked = getUserGame(message.author.id, resolveGame(gameArg)?.key || gameArg.toLowerCase());
+      const rank = parts[0] || linked?.custom_rank || "";
+      const kd = parts[1] || linked?.custom_kd || "";
+      const hsPct = parts[2] || "";
+      const dpi = parts[3] || "";
+      const sens = parts[4] || "";
+
+      const loading = await message.reply(`🧠 Building your **${gameArg.toUpperCase()} Pro Coach Report**...`);
+      const rep = await gameIntel.generateCoachingReport({ game: gameArg, rank, kd, hsPct, dpi, sens, useAi: true });
+      const embed = new EmbedBuilder()
+        .setColor(0x6366f1)
+        .setTitle(`${rep.emoji} Pro Coaching Report — ${rep.game}${rank ? ` (${rank})` : ""}`)
+        .addFields(
+          { name: "🎯 What You Need to Improve", value: rep.improvements.map((x) => `• ${x}`).join("\n").slice(0, 1020), inline: false },
+          {
+            name: "⚙️ Optimal Pro Game Config",
+            value:
+              `• **DPI:** ${rep.proConfig.dpi}\n` +
+              `• **Sens:** ${rep.proConfig.sens}\n` +
+              `• **Crosshair:** \`${rep.proConfig.crosshair}\`\n` +
+              `• **Graphics:** ${rep.proConfig.graphics}\n` +
+              `• **Audio:** ${rep.proConfig.audio}`,
+            inline: false,
+          },
+          { name: "🧠 Proper Thinking & Game Sense", value: rep.thinking.map((x) => `• ${x}`).join("\n").slice(0, 1020), inline: false },
+          { name: "🏋️ Daily Proper Training Routine", value: rep.training.map((x) => `• ${x}`).join("\n").slice(0, 1020), inline: false },
+        )
+        .setFooter({ text: `Also try: ${prefix}gconfig ${gameArg} 800 0.35 • ${prefix}gbudget ${gameArg} 1000inr` })
+        .setTimestamp();
+      if (rep.aiTip) {
+        embed.addFields({ name: "✨ Personalized AI Coach Notes", value: rep.aiTip.slice(0, 1020), inline: false });
+      }
+      return safeEdit(loading, { content: "", embeds: [embed] });
+    }
+
+    // 7c) Game Config & eDPI Calculator (%gconfig <game> [dpi] [sens])
+    if (cmd === "gconfig" || cmd === "edpi") {
+      const gameArg = args[1] || "valorant";
+      const dpi = args[2] || "";
+      const sens = args[3] || "";
+      const prof = gameIntel.resolveCoachProfile(gameArg);
+      const edpi = gameIntel.analyzeEdpi(prof, dpi, sens);
+      const embed = new EmbedBuilder()
+        .setColor(0x0ea5e9)
+        .setTitle(`⚙️ ${prof.emoji} ${prof.name} — Pro Config & Aim Settings`)
+        .addFields(
+          { name: "🖱️ Mouse DPI", value: prof.proConfig.dpi, inline: true },
+          { name: "🎯 Pro Sensitivity", value: prof.proConfig.sens, inline: true },
+          { name: "➕ Crosshair", value: `\`${prof.proConfig.crosshair}\``, inline: false },
+          { name: "🖥️ Competitive Graphics", value: prof.proConfig.graphics, inline: false },
+          { name: "🎧 Audio Setup", value: prof.proConfig.audio, inline: false },
+        )
+        .setFooter({ text: `Check your eDPI: ${prefix}gconfig ${gameArg} <DPI> <Sens> (e.g. ${prefix}gconfig val 800 0.35)` });
+      if (edpi) {
+        embed.addFields({
+          name: `📏 Your eDPI Analysis (${edpi.dpi} × ${edpi.sens} = ${edpi.edpi})`,
+          value: `Pro Sweet Spot: **${edpi.sweetSpot}**\n${edpi.verdict}`,
+          inline: false,
+        });
+      }
+      return message.reply({ embeds: [embed] });
+    }
+
+    // 7d) Smart Budget Buying Guide (%gbudget <game> <budget e.g. 500inr | 15usd | 0>)
+    if (cmd === "gbudget" || cmd === "budget") {
+      const gameArg = args[1] || "valorant";
+      const budgetRaw = args[2] || "1000inr";
+      const rep = await gameIntel.generateCoachingReport({ game: gameArg, budget: budgetRaw, useAi: false });
+      const embed = new EmbedBuilder()
+        .setColor(0x22c55e)
+        .setTitle(`💰 Smart Budget Buying Guide — ${rep.emoji} ${rep.game}`)
+        .setDescription(`Your Budget: **₹${rep.budget.inr.toLocaleString("en-IN")}** (~**$${rep.budget.usd.toFixed(2)} USD**) · Tier: **${rep.budget.tier.toUpperCase()}**`)
+        .addFields(
+          { name: "✅ Best Things to Buy on Your Budget (BP, Skins, Gear)", value: rep.budget.advice.map((x) => `• ${x}`).join("\n").slice(0, 1020), inline: false },
+          { name: "🚫 Traps to AVOID (Don't Waste Money)", value: rep.budget.avoid.map((x) => `• ${x}`).join("\n").slice(0, 1020), inline: false },
+        )
+        .setFooter({ text: `Compare live game store prices: ${prefix}price <game> • Free games: ${prefix}freegames` })
+        .setTimestamp();
+      return message.reply({ embeds: [embed] });
+    }
+
+    // 7e) Live Free Games & Giveaways (%freegames [all|epic|giveaways|shooter|rpg])
+    if (cmd === "freegames" || cmd === "free") {
+      const cat = args[1] || "all";
+      const loading = await message.reply("🎁 Fetching live **100% FREE Games & Giveaways** (Epic, Steam, GOG, PC)...");
+      const data = await gameIntel.fetchFreeGames({ category: cat });
+
+      const epicLines = data.epicFreeNow.length
+        ? data.epicFreeNow.map((g) => `• **[${g.title}](${g.url})** ~~${g.originalPrice}~~ → **FREE!**`).join("\n")
+        : "_No active Epic freebies parsed right now._";
+      const upcomingLines = data.epicUpcoming.length
+        ? data.epicUpcoming.map((g) => `• **${g.title}** (Coming Soon — Free!)`).join("\n")
+        : "";
+      const gpLines = data.giveaways
+        .slice(0, 6)
+        .map((g) => `• **[${g.title}](${g.url})** (${g.worth} · ${g.platforms})`)
+        .join("\n");
+      const f2pLines = data.freeToPlay
+        .slice(0, 5)
+        .map((g) => `• **[${g.title}](${g.url})** — \`${g.genre}\``)
+        .join("\n");
+
+      const embed = new EmbedBuilder()
+        .setColor(0x10b981)
+        .setTitle("🎁 Live Free Games & Giveaways Right Now")
+        .addFields(
+          { name: "🟣 Epic Games Store — FREE NOW", value: epicLines.slice(0, 1020), inline: false },
+          ...(upcomingLines ? [{ name: "⏳ Epic Games — Upcoming Freebies", value: upcomingLines.slice(0, 1020), inline: false }] : []),
+          { name: "🔥 Active PC/Steam/Console Giveaways (GamerPower)", value: (gpLines || "_None active_").slice(0, 1020), inline: false },
+          { name: `🎮 Top Free-to-Play PC Games (${cat})`, value: (f2pLines || "_None_").slice(0, 1020), inline: false },
+        )
+        .setFooter({ text: `Check store price drops: ${prefix}deals • Compare prices: ${prefix}price <game>` })
+        .setTimestamp();
+      return safeEdit(loading, { content: "", embeds: [embed] });
+    }
+
+    // 7f) Live Hottest Price Drops (%deals [maxPriceUSD] [Savings|Price|Deal Rating])
+    if (cmd === "deals" || cmd === "pricedrop") {
+      const maxPrice = parseFloat(args[1]) || 25;
+      const loading = await message.reply(`📉 Scanning 25+ stores (Steam, Epic, GOG, Humble, GMG, Fanatical) for **Hot Price Drops under $${maxPrice}**...`);
+      const res = await gameIntel.getHotPriceDrops({ maxPrice, sortBy: "Savings", limit: 10 });
+      if (!res.ok || !res.deals.length) return safeEdit(loading, `❌ ${res.error || "No live deals found."}`);
+      const lines = res.deals.map(
+        (d, i) =>
+          `**${i + 1}. [${d.title}](${d.dealUrl})** — **-$${(d.normalUsd - d.saleUsd).toFixed(2)} (-${d.savings}%)**\n` +
+          `   ${d.status} · **${d.storeName}**: ${gameIntel.fmtUsdInr(d.saleUsd)} ~~$${d.normalUsd.toFixed(2)}~~`,
+      );
+      const embed = new EmbedBuilder()
+        .setColor(0xf59e0b)
+        .setTitle(`📉 Hottest Live Game Price Drops (Under $${maxPrice})`)
+        .setDescription(lines.join("\n\n").slice(0, 3950))
+        .setFooter({ text: `Compare any specific game across all stores: ${prefix}price Cyberpunk 2077` })
+        .setTimestamp();
+      return safeEdit(loading, { content: "", embeds: [embed] });
+    }
+
+    // 7g) Cross-Website Price Comparison + Historical Low (%price <game title>)
+    if (cmd === "price") {
+      const q = args.slice(1).join(" ").trim();
+      if (!q) return message.reply(`💰 **Usage:** \`${prefix}price <game title>\` (e.g. \`${prefix}price Cyberpunk 2077\` or \`${prefix}price Elden Ring\`)`);
+      const loading = await message.reply(`🔍 Comparing **${q}** prices across Steam, Epic, GOG, Humble, GMG, Fanatical & 20+ stores...`);
+      const cmp = await gameIntel.compareGamePrices(q);
+      if (!cmp.ok) return safeEdit(loading, `❌ ${cmp.error}`);
+
+      const offerLines = cmp.offers
+        .slice(0, 8)
+        .map(
+          (o, i) =>
+            `${i === 0 ? "🏆" : "•"} **[${o.storeName}](${o.dealUrl})** — ${gameIntel.fmtUsdInr(o.priceUsd)}` +
+            (o.savings > 0 ? ` *(~~$${o.retailUsd.toFixed(2)}~~ · **-${o.savings}%**)*` : " *(Full Price)*"),
+        )
+        .join("\n");
+
+      const embed = new EmbedBuilder()
+        .setColor(cmp.trendBadge === "ALL-TIME LOW" || cmp.trendBadge === "FREE" ? 0x22c55e : cmp.trendBadge === "PRICE DROP" ? 0xf59e0b : 0x6366f1)
+        .setTitle(`💰 Price Stats & Cross-Store Compare — ${cmp.title}`)
+        .setThumbnail(cmp.thumb || null)
+        .setDescription(`**Price Verdict (${cmp.trendBadge}):**\n${cmp.trendVerdict}`)
+        .addFields(
+          { name: "🏷️ Best Price Right Now", value: cmp.currentBest ? `${cmp.currentBest.storeName}: ${gameIntel.fmtUsdInr(cmp.currentBest.priceUsd)}` : "N/A", inline: true },
+          { name: "📉 All-Time Lowest Ever", value: `${gameIntel.fmtUsdInr(cmp.cheapestEverUsd)} (${cmp.cheapestEverDate})`, inline: true },
+          { name: "🛒 Prices Across Websites / Stores", value: (offerLines || "_No active store offers_").slice(0, 1020), inline: false },
+        )
+        .setFooter({ text: `Set price-drop alert: ${prefix}pricewatch add ${cmp.title} ${Math.max(1, Math.floor(cmp.cheapestEverUsd || 10))}` })
+        .setTimestamp();
+      return safeEdit(loading, { content: "", embeds: [embed] });
+    }
+
+    // 7h) Price-Drop Watchlist (%pricewatch add <game> <targetUSD> | list | del <id>)
+    if (cmd === "pricewatch") {
+      const sub = (args[1] || "list").toLowerCase();
+      if (sub === "add") {
+        const targetUsd = parseFloat(args[args.length - 1]);
+        const query = args.slice(2, -1).join(" ").trim();
+        if (!query || Number.isNaN(targetUsd) || targetUsd <= 0) {
+          return message.reply(`🔔 **Usage:** \`${prefix}pricewatch add <Game Name> <TargetPriceUSD>\`\nExample: \`${prefix}pricewatch add Cyberpunk 2077 20\``);
+        }
+        const cmp = await gameIntel.compareGamePrices(query);
+        const title = cmp.ok ? cmp.title : query;
+        const info = sdb
+          .prepare(
+            "INSERT INTO price_watchlist (guild_id, channel_id, user_id, game_query, game_title, target_usd, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          )
+          .run(message.guild.id, message.channelId, message.author.id, query, title, targetUsd, new Date().toISOString());
+        return message.reply(
+          `🔔 Watching **#${info.lastInsertRowid} ${title}**! I'll ping you here whenever any store drops it to **$${targetUsd.toFixed(2)}** (~₹${Math.round(targetUsd * gameIntel.USD_TO_INR)}) or lower.` +
+            (cmp.ok && cmp.currentBest ? `\n*(Current best: **${cmp.currentBest.storeName}** at ${gameIntel.fmtUsdInr(cmp.currentBest.priceUsd)})*` : ""),
+        );
+      }
+      if (sub === "del" || sub === "remove") {
+        const id = parseInt(args[2], 10);
+        const cnt = sdb.prepare("DELETE FROM price_watchlist WHERE id = ? AND user_id = ?").run(id, message.author.id).changes;
+        return message.reply(cnt ? `🗑️ Removed price alert **#${id}**.` : "❌ Watchlist ID not found.");
+      }
+      const rows = sdb.prepare("SELECT * FROM price_watchlist WHERE guild_id = ? ORDER BY id DESC LIMIT 15").all(message.guild.id);
+      if (!rows.length) {
+        return message.reply(`🔔 No price alerts yet! Add one with \`${prefix}pricewatch add Elden Ring 30\`.`);
+      }
+      const embed = new EmbedBuilder()
+        .setColor(0x38bdf8)
+        .setTitle(`🔔 ${message.guild.name} — Active Price-Drop Watchlist`)
+        .setDescription(
+          rows
+            .map((r) => `**#${r.id}** · **${r.game_title}** — Alert ≤ **$${r.target_usd.toFixed(2)}** (~₹${Math.round(r.target_usd * gameIntel.USD_TO_INR)}) *(by <@${r.user_id}>)*`)
+            .join("\n"),
+        )
+        .setFooter({ text: `Checked automatically every 30 mins • Remove: ${prefix}pricewatch del <id>` });
+      return message.reply({ embeds: [embed] });
+    }
+
+    // 7i) What Game Should I Play? (%whattoplay [free|lowpc|budget|fps|story|coop|chill|openworld])
+    if (cmd === "whattoplay" || cmd === "recommend") {
+      const filter = args.slice(1).join(" ").trim() || "all";
+      const picks = gameIntel.recommendGames({ filter });
+      const embed = new EmbedBuilder()
+        .setColor(0x8b5cf6)
+        .setTitle(`🎮 What Should You Play? (Filter: ${filter.toUpperCase()})`)
+        .setDescription(
+          picks
+            .map((g) => `• **${g.title}** — \`${g.price}\` · \`${g.specs}\`\n  *${g.why}*`)
+            .join("\n\n")
+            .slice(0, 3950),
+        )
+        .setFooter({ text: `Filters: free · lowpc · budget · fps · story · coop · chill · openworld | Live freebies: ${prefix}freegames` });
+      return message.reply({ embeds: [embed] });
+    }
+
     // 8) Direct Live Game Fetch Commands (%val, %genshin, %mc, %cod, %roblox, %steam, %clash)
     const meta = resolveGame(cmd);
     if (!meta) return;
@@ -849,19 +1135,99 @@ function initGameStatsModule(ctx) {
     return safeEdit(loading, { content: "", embeds: [res.embed] });
   });
 
+  // ============================================================================
+  // CROSS-PLATFORM HTTP REST API HANDLER (Used by antinuke.js on VPS & Windows!)
+  // ============================================================================
+  async function handleApiRequest(req, res, pathname, url, readJsonBodyFn, sendJsonFn) {
+    if (!pathname.startsWith("/api/gamestats")) return false;
+
+    if (pathname === "/api/gamestats/free-games" && req.method === "GET") {
+      const cat = url.searchParams.get("category") || "all";
+      const data = await gameIntel.fetchFreeGames({ category: cat });
+      sendJsonFn(res, 200, data);
+      return true;
+    }
+
+    if (pathname === "/api/gamestats/deals" && req.method === "GET") {
+      const maxPrice = Number(url.searchParams.get("maxPrice") || 30);
+      const sortBy = url.searchParams.get("sort") || "Savings";
+      const limit = Number(url.searchParams.get("limit") || 15);
+      const data = await gameIntel.getHotPriceDrops({ maxPrice, sortBy, limit });
+      sendJsonFn(res, 200, data);
+      return true;
+    }
+
+    if (pathname === "/api/gamestats/price" && req.method === "GET") {
+      const q = url.searchParams.get("q") || "";
+      const data = await gameIntel.compareGamePrices(q);
+      sendJsonFn(res, data.ok ? 200 : 400, data);
+      return true;
+    }
+
+    if (pathname === "/api/gamestats/recommend" && req.method === "GET") {
+      const filter = url.searchParams.get("filter") || "all";
+      sendJsonFn(res, 200, { ok: true, filter, games: gameIntel.recommendGames({ filter }) });
+      return true;
+    }
+
+    if (pathname === "/api/gamestats/coach" && (req.method === "GET" || req.method === "POST")) {
+      let body = {};
+      if (req.method === "POST" && readJsonBodyFn) {
+        body = await readJsonBodyFn(req).catch(() => ({}));
+      } else {
+        body = {
+          game: url.searchParams.get("game") || "valorant",
+          rank: url.searchParams.get("rank") || "",
+          kd: url.searchParams.get("kd") || "",
+          hsPct: url.searchParams.get("hsPct") || "",
+          dpi: url.searchParams.get("dpi") || "",
+          sens: url.searchParams.get("sens") || "",
+          budget: url.searchParams.get("budget") || "1000inr",
+          notes: url.searchParams.get("notes") || "",
+        };
+      }
+      const rep = await gameIntel.generateCoachingReport(body);
+      sendJsonFn(res, 200, rep);
+      return true;
+    }
+
+    if (pathname === "/api/gamestats/lookup" && req.method === "GET") {
+      const game = url.searchParams.get("game") || "";
+      const handle = url.searchParams.get("handle") || "";
+      const region = url.searchParams.get("region") || "";
+      const meta = resolveGame(game);
+      if (!meta || !handle) {
+        sendJsonFn(res, 400, { ok: false, error: "Provide valid game (val, genshin, mc, roblox, steam, clash, cod) and handle." });
+        return true;
+      }
+      const resObj = await fetchLiveForGame(meta.key, handle, region, null);
+      if (resObj.error) {
+        sendJsonFn(res, 400, { ok: false, error: resObj.error });
+        return true;
+      }
+      sendJsonFn(res, 200, { ok: true, game: meta.name, embed: resObj.embed?.toJSON?.() || null });
+      return true;
+    }
+
+    return false;
+  }
+
   function shutdown() {
+    clearInterval(watchTimer);
     try { sdb.close(); } catch { }
   }
 
   return {
     db: sdb,
     SUPPORTED_GAMES,
+    gameIntel,
     saveLink,
     getUserLinks,
     fetchGenshinStats,
     fetchMinecraftStats,
     fetchRobloxStats,
     fetchValorantStats,
+    handleApiRequest,
     shutdown,
   };
 }
@@ -873,19 +1239,19 @@ module.exports = {
   fetchMinecraftStats,
   fetchRobloxStats,
   fetchValorantStats,
+  gameIntel,
 };
 
 // ============================================================================
-// STANDALONE RUNNER (`node modules/gameStats.js`)
+// STANDALONE RUNNER (`node modules/gameStats.js`) — Works on Windows & Linux VPS!
+// Runs BOTH the Discord Bot AND a local HTTP API (`http://localhost:3005/api/gamestats/*`)
 // ============================================================================
 if (require.main === module) {
   require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
   const { Client, GatewayIntentBits } = require("discord.js");
   const token = process.env.GAMESTATS_BOT_TOKEN || process.env.DISCORD_TOKEN || process.env.DISCORD_TOKEN1;
-  if (!token) {
-    console.error("❌ Set DISCORD_TOKEN or GAMESTATS_BOT_TOKEN in .env to run Gaming Stats Bot standalone.");
-    process.exit(1);
-  }
+  const apiPort = Number(process.env.GAMESTATS_PORT || 3005);
+
   const client = new Client({
     intents: [
       GatewayIntentBits.Guilds,
@@ -896,12 +1262,59 @@ if (require.main === module) {
   installSafeListenerGuard(client);
   client.on("error", (err) => console.error("[GameStats] Client error:", err.message));
   const mod = initGameStatsModule({ client, prefix: process.env.PREFIX || "%" });
-  client.once(Events.ClientReady, (c) => {
-    console.log(`🎯 Standalone Gaming Stats Bot online as ${c.user.tag} (${c.guilds.cache.size} servers)`);
+
+  // Standalone Cross-Platform Web API Server (works on Windows & VPS even without antinuke.js!)
+  const standaloneServer = http.createServer(async (req, res) => {
+    const corsHeaders = {
+      "Content-Type": "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    };
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, corsHeaders);
+      return res.end();
+    }
+    const url = new URL(req.url, `http://localhost:${apiPort}`);
+    const sendJson = (r, status, body) => {
+      r.writeHead(status, corsHeaders);
+      r.end(JSON.stringify(body));
+    };
+    const readBody = (r) =>
+      new Promise((resolve) => {
+        let raw = "";
+        r.on("data", (c) => { raw += c; });
+        r.on("end", () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { resolve({}); } });
+      });
+
+    if (url.pathname === "/api/gamestats/health") {
+      return sendJson(res, 200, { ok: true, mode: "standalone", platform: process.platform });
+    }
+    const handled = await mod.handleApiRequest(req, res, url.pathname, url, readBody, sendJson);
+    if (!handled) sendJson(res, 404, { error: "Not found" });
   });
+
+  standaloneServer.on("error", (err) => {
+    if (err.code === "EADDRINUSE") {
+      console.log(`ℹ️ GameStats API port ${apiPort} already in use (another instance or antinuke.js is running).`);
+    }
+  });
+  standaloneServer.listen(apiPort, () => {
+    console.log(`🌐 GameStats Cross-Platform API running on http://localhost:${apiPort}/api/gamestats/* (${process.platform})`);
+  });
+
+  if (token) {
+    client.once(Events.ClientReady, (c) => {
+      console.log(`🎯 Standalone Gaming Stats Bot online as ${c.user.tag} (${c.guilds.cache.size} servers)`);
+    });
+    client.login(token);
+  } else {
+    console.log("ℹ️ No DISCORD_TOKEN set — running GameStats in Web/Windows API-Only mode.");
+  }
+
   process.on("SIGINT", () => {
+    try { standaloneServer.close(); } catch { }
     mod.shutdown();
     process.exit(0);
   });
-  client.login(token);
 }

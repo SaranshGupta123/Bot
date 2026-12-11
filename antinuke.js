@@ -2038,6 +2038,11 @@ const apiServer = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${DASHBOARD_PORT}`);
   const pathname = url.pathname;
 
+  if (pathname.startsWith("/api/gamestats")) {
+    const handled = await gameStatsMod.handleApiRequest(req, res, pathname, url, readJsonBody, sendJson);
+    if (handled) return;
+  }
+
   if (pathname === "/api/mcbridge/chat" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
