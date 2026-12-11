@@ -290,11 +290,15 @@ async function mapWithConcurrency(items, concurrency, workerFn) {
 }
 
 // ============================================================
-// GOOGLE OAUTH
+// GOOGLE DRIVE AUTH (OAuth2 + Automatic Service-Account Fallback)
 // ============================================================
 const SCOPES = ["https://www.googleapis.com/auth/drive"];
-const CREDENTIALS_PATH = path.resolve(process.env.GOOGLE_CREDENTIALS_FILE);
-const TOKEN_PATH = path.resolve(process.env.GOOGLE_TOKEN_FILE || "token.json");
+const CREDENTIALS_PATH = path.resolve(__dirname, process.env.GOOGLE_CREDENTIALS_FILE || "credentials.json");
+const TOKEN_PATH = path.resolve(__dirname, process.env.GOOGLE_TOKEN_FILE || "token.json");
+const SERVICE_ACCOUNT_PATH = path.resolve(
+  __dirname,
+  process.env.GOOGLE_SERVICE_ACCOUNT_FILE || "service-account.json",
+);
 
 function saveOAuthTokens(tokens) {
   try {
@@ -309,62 +313,114 @@ function saveOAuthTokens(tokens) {
   }
 }
 
-async function authorize() {
-  const credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH, "utf8"));
-  const { client_secret, client_id, redirect_uris } =
-    credentials.installed || credentials.web || {};
+async function createServiceAccountAuth(keyFilePath) {
+  const sa = JSON.parse(fs.readFileSync(keyFilePath, "utf8"));
+  if (sa.type !== "service_account") {
+    throw new Error(`${path.basename(keyFilePath)} is not a Google Service Account JSON.`);
+  }
+  const auth = new google.auth.GoogleAuth({
+    keyFile: keyFilePath,
+    scopes: SCOPES,
+  });
+  // Verify the service account can mint an access token right away
+  await auth.getClient();
+  console.log(`✅ Google Drive authenticated via Service Account (${sa.client_email}) — never expires!`);
+  return auth;
+}
 
-  if (!client_id || !client_secret) {
-    throw new Error(
-      "❌ credentials.json is not a valid Google OAuth client file.",
-    );
+async function authorize() {
+  // 1) Explicit Service Account mode (via env flag OR credentials file being a service account)
+  if (
+    String(process.env.GOOGLE_USE_SERVICE_ACCOUNT || "").toLowerCase() === "true" &&
+    fs.existsSync(SERVICE_ACCOUNT_PATH)
+  ) {
+    return createServiceAccountAuth(SERVICE_ACCOUNT_PATH);
   }
 
-  const oAuth2Client = new google.auth.OAuth2(
-    client_id,
-    client_secret,
-    redirect_uris ? redirect_uris[0] : "urn:ietf:wg:oauth:2.0:oob",
-  );
+  let credentials = null;
+  if (fs.existsSync(CREDENTIALS_PATH)) {
+    credentials = JSON.parse(fs.readFileSync(CREDENTIALS_PATH, "utf8"));
+    if (credentials.type === "service_account") {
+      return createServiceAccountAuth(CREDENTIALS_PATH);
+    }
+  }
 
-  oAuth2Client.on("tokens", (newTokens) => {
-    saveOAuthTokens(newTokens);
-  });
+  const { client_secret, client_id, redirect_uris } =
+    (credentials && (credentials.installed || credentials.web)) || {};
 
-  if (fs.existsSync(TOKEN_PATH)) {
-    const token = JSON.parse(fs.readFileSync(TOKEN_PATH, "utf8"));
-    oAuth2Client.setCredentials(token);
+  // 2) Try OAuth2 token.json first and ACTUALLY verify it isn't expired (invalid_grant)
+  if (client_id && client_secret) {
+    const oAuth2Client = new google.auth.OAuth2(
+      client_id,
+      client_secret,
+      redirect_uris ? redirect_uris[0] : "urn:ietf:wg:oauth:2.0:oob",
+    );
+
+    oAuth2Client.on("tokens", (newTokens) => {
+      saveOAuthTokens(newTokens);
+    });
+
+    if (fs.existsSync(TOKEN_PATH)) {
+      try {
+        const token = JSON.parse(fs.readFileSync(TOKEN_PATH, "utf8"));
+        oAuth2Client.setCredentials(token);
+        await oAuth2Client.getAccessToken();
+        console.log("✅ Google Drive authenticated via OAuth2 (token.json).");
+        return oAuth2Client;
+      } catch (err) {
+        console.warn(
+          `⚠️ OAuth2 token.json expired/revoked (${err.message}). ` +
+            `Run 'node reauth-drive.js' to refresh OAuth2 (and set Google Cloud OAuth Consent to 'In Production' to stop 7-day expiry).`,
+        );
+        if (fs.existsSync(SERVICE_ACCOUNT_PATH)) {
+          console.log("🔄 Auto-falling back to service-account.json so Drive sync keeps running...");
+          return createServiceAccountAuth(SERVICE_ACCOUNT_PATH);
+        }
+      }
+    }
+
+    // Headless (PM2) cannot type into readline -> prefer Service Account over hanging forever
+    if (!process.stdin.isTTY && fs.existsSync(SERVICE_ACCOUNT_PATH)) {
+      return createServiceAccountAuth(SERVICE_ACCOUNT_PATH);
+    }
+
+    const authUrl = oAuth2Client.generateAuthUrl({
+      access_type: "offline",
+      scope: SCOPES,
+      prompt: "consent",
+    });
+
+    console.log("\n==============================================");
+    console.log("🔐 GOOGLE AUTHORIZATION REQUIRED");
+    console.log("==============================================\n");
+    console.log("Open this URL in your browser:\n");
+    console.log(authUrl);
+    console.log("\n==============================================\n");
+
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+
+    const code = await new Promise((resolve) => {
+      rl.question("Paste the authorization code here: ", resolve);
+    });
+    rl.close();
+
+    const { tokens } = await oAuth2Client.getToken(code.trim());
+    oAuth2Client.setCredentials(tokens);
+    saveOAuthTokens(tokens);
+
+    console.log("\n✅ Google authorization successful!");
     return oAuth2Client;
   }
 
-  const authUrl = oAuth2Client.generateAuthUrl({
-    access_type: "offline",
-    scope: SCOPES,
-    prompt: "consent",
-  });
+  // 3) Final fallback to service-account.json
+  if (fs.existsSync(SERVICE_ACCOUNT_PATH)) {
+    return createServiceAccountAuth(SERVICE_ACCOUNT_PATH);
+  }
 
-  console.log("\n==============================================");
-  console.log("🔐 GOOGLE AUTHORIZATION REQUIRED");
-  console.log("==============================================\n");
-  console.log("Open this URL in your browser:\n");
-  console.log(authUrl);
-  console.log("\n==============================================\n");
-
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-
-  const code = await new Promise((resolve) => {
-    rl.question("Paste the authorization code here: ", resolve);
-  });
-  rl.close();
-
-  const { tokens } = await oAuth2Client.getToken(code.trim());
-  oAuth2Client.setCredentials(tokens);
-  saveOAuthTokens(tokens);
-
-  console.log("\n✅ Google authorization successful!");
-  return oAuth2Client;
+  throw new Error("❌ No valid Google OAuth credentials.json or service-account.json found.");
 }
 
 // ============================================================
