@@ -418,7 +418,7 @@ async function fetchDadJoke() {
   return FALLBACK_DAD_JOKES[Math.floor(Math.random() * FALLBACK_DAD_JOKES.length)];
 }
 
-function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
+function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null, dmOnly = false }) {
   const dbPath = path.join(dataDir, "memes.sqlite");
   const mdb = openSafeDatabase(dbPath, { label: "MemeBot" });
 
@@ -619,13 +619,17 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
       }
     }
   }
-  setTimeout(runAutoMemeTick, 15 * 1000).unref?.();
-  const autoMemeTimer = setInterval(runAutoMemeTick, 60 * 1000);
-  if (typeof autoMemeTimer.unref === "function") autoMemeTimer.unref();
+  let autoMemeTimer = null;
+  if (!dmOnly) {
+    setTimeout(runAutoMemeTick, 15 * 1000).unref?.();
+    autoMemeTimer = setInterval(runAutoMemeTick, 60 * 1000);
+    if (typeof autoMemeTimer.unref === "function") autoMemeTimer.unref();
+  }
 
   // ── Message Commands ─────────────────────────────────────────────────────
   client.on(Events.MessageCreate, async (message) => {
-    if (message.author.bot || !message.guild) return;
+    if (message.author.bot) return;
+    if (dmOnly && message.guild) return;
     if (!message.content.startsWith(prefix)) return;
 
     const raw = message.content.slice(prefix.length).trim();
@@ -653,10 +657,19 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
     ]);
     if (!handledCmds.has(cmd)) return;
 
-    if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
-    if (cmd !== "automeme") {
-      message = await channelRouter.prepareFeatureMessage(message, "memes");
-      if (!message) return;
+    const isDM = !message.guild;
+    const scopeGuildId = message.guild?.id || "dm";
+
+    if (isDM && ["automeme", "memebattle", "mbattle"].includes(cmd)) {
+      return message.reply(`ℹ️ \`${prefix}${cmd}\` works inside servers! In DMs you can use \`${prefix}meme\`, \`${prefix}mememaker\`, \`${prefix}makememe\`, \`${prefix}caption\`, \`${prefix}memefavs\`, \`${prefix}roast\`, \`${prefix}joke\`, and \`${prefix}compliment\`.`);
+    }
+
+    if (!isDM) {
+      if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
+      if (cmd !== "automeme") {
+        message = await channelRouter.prepareFeatureMessage(message, "memes");
+        if (!message) return;
+      }
     }
 
     // 1) %meme [category|subreddit]
@@ -664,7 +677,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
       const catArg = args[1] || "random";
       const loading = await message.reply("🔄 Fetching a fresh meme...");
       const meme = await fetchLiveMeme(catArg);
-      bumpScore(message.guild.id, message.author.id, "memes_posted", 1);
+      bumpScore(scopeGuildId, message.author.id, "memes_posted", 1);
       const embed = buildMemeEmbed(meme, `Requested by ${message.author.username}`, 0);
       const edited = await safeEdit(loading, {
         content: "",
@@ -675,7 +688,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
         memeMsgMeta.set(edited.id, {
           meme,
           authorId: message.author.id,
-          guildId: message.guild.id,
+          guildId: scopeGuildId,
           voters: new Set(),
         });
       }
@@ -733,7 +746,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
       }
       const lines = rest.split("|").map((s) => s.trim());
       const url = buildMemegenUrl(templateId, lines);
-      bumpScore(message.guild.id, message.author.id, "memes_created", 1);
+      bumpScore(scopeGuildId, message.author.id, "memes_created", 1);
 
       const tplMeta = MEME_TEMPLATES.find((t) => t.id === templateId);
       const memeObj = {
@@ -760,7 +773,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
           ),
         ],
       });
-      memeMsgMeta.set(sent.id, { meme: memeObj, authorId: message.author.id, guildId: message.guild.id, voters: new Set() });
+      memeMsgMeta.set(sent.id, { meme: memeObj, authorId: message.author.id, guildId: scopeGuildId, voters: new Set() });
       return;
     }
 
@@ -787,7 +800,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
 
       const lines = textPart.split("|").map((s) => s.trim());
       const url = buildMemegenUrl("custom", lines, bgUrl);
-      bumpScore(message.guild.id, message.author.id, "memes_created", 1);
+      bumpScore(scopeGuildId, message.author.id, "memes_created", 1);
 
       const embed = new EmbedBuilder()
         .setColor(0xec4899)
@@ -883,14 +896,14 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
       return message.reply({ embeds: [embed] });
     }
 
-    // 9) %memelb — Server Meme Leaderboard
+    // 9) %memelb — Server / DM Meme Leaderboard
     if (cmd === "memelb") {
       const rows = mdb
         .prepare(
           `SELECT *, (memes_posted + memes_created * 2 + upvotes_received * 3 + battles_won * 5) AS score
            FROM meme_scores WHERE guild_id = ? ORDER BY score DESC LIMIT 10`,
         )
-        .all(message.guild.id);
+        .all(scopeGuildId);
       if (!rows.length) {
         return message.reply(`🏆 No meme stats yet! Use \`${prefix}meme\` or \`${prefix}makememe\` to claim #1!`);
       }
@@ -903,7 +916,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
         .join("\n");
       const embed = new EmbedBuilder()
         .setColor(0xf59e0b)
-        .setTitle(`🏆 ${message.guild.name} — Meme Lord Leaderboard`)
+        .setTitle(`🏆 ${message.guild ? message.guild.name : "DM"} — Meme Lord Leaderboard`)
         .setDescription(desc)
         .setTimestamp();
       return message.reply({ embeds: [embed] });
@@ -976,7 +989,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
     // 12) %roast [@user]
     if (cmd === "roast") {
       const target = message.mentions.users.first() || message.author;
-      const gKey = message.guild.id;
+      const gKey = scopeGuildId;
       const recent = recentRoasts.get(gKey) || [];
       const recentSet = new Set(recent);
       const fresh = ROASTS.filter((r) => !recentSet.has(r));
@@ -1007,6 +1020,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
 
   // ── Interactive Buttons, Select Menus & Modals ───────────────────────────
   client.on(Events.InteractionCreate, async (interaction) => {
+    if (dmOnly && interaction.guildId) return;
     try {
       // Meme Generator Template Dropdown -> Modal
       if (interaction.isStringSelectMenu() && interaction.customId === "mememaker_select") {
@@ -1183,7 +1197,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), 
   });
 
   function shutdown() {
-    clearInterval(autoMemeTimer);
+    if (autoMemeTimer) clearInterval(autoMemeTimer);
     try {
       mdb.close();
     } catch { }

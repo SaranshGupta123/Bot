@@ -16,6 +16,7 @@ const {
   Client,
   Events,
   GatewayIntentBits,
+  Partials,
   EmbedBuilder,
   AttachmentBuilder,
   ActionRowBuilder,
@@ -26,14 +27,21 @@ const {
 
 const { openSafeDatabase } = require("./modules/safeSqlite");
 const botLock = require("./modules/botLock");
+const { initMemeModule } = require("./modules/memes");
+const { initTruthOrDareModule } = require("./modules/truthOrDare");
 
 const PREFIX = process.env.PREFIX || "%";
-const BOT_TOKEN =
-  process.env.LEARN_BOT_TOKEN ||
-  process.env.DISCORD_TOKEN1 ||
-  process.env.DISCORD_TOKEN;
+const BOT_TOKENS = Array.from(
+  new Set(
+    [
+      process.env.LEARN_BOT_TOKEN,
+      process.env.DISCORD_TOKEN1,
+      process.env.DISCORD_TOKEN,
+    ].filter((t) => typeof t === "string" && t.trim().length > 20),
+  ),
+);
 
-if (!BOT_TOKEN) {
+if (!BOT_TOKENS.length) {
   console.error("❌ Missing DISCORD_TOKEN1 / DISCORD_TOKEN in .env for learnBot.js");
   process.exit(1);
 }
@@ -986,296 +994,339 @@ function buildQuizPayload(subjectKey, userId, botUser, isDaily = false) {
 }
 
 // ============================================================================
-// DISCORD CLIENT & HANDLERS
+// DUAL-BOT DISCORD CLIENTS & HANDLERS (SERVERS + DMs ON BOTH BOTS!)
 // ============================================================================
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
-  ],
-  allowedMentions: { parse: [] },
-});
+const learnWorkers = [];
+const dmBridgeModules = [];
 
-client.once(Events.ClientReady, (c) => {
-  console.log(`🎓 Multi-Language & Subject Learning Bot online as ${c.user.tag} (${c.guilds.cache.size} servers)`);
-  console.log(`📚 Loaded ${Object.keys(CURRICULUM).length} topics (7 Languages + 8 Subjects) | Prefix: ${PREFIX}`);
-});
+function createLearnWorker(token, idx) {
+  const client = new Client({
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.DirectMessages,
+      GatewayIntentBits.MessageContent,
+    ],
+    partials: [Partials.Channel, Partials.Message],
+    allowedMentions: { parse: [] },
+  });
 
-client.on(Events.MessageCreate, async (message) => {
-  if (message.author.bot || !message.guild) return;
-  if (!message.content.startsWith(PREFIX)) return;
+  const worker = { idx, token, client, ready: false };
 
-  const raw = message.content.slice(PREFIX.length).trim();
-  if (!raw) return;
-  const args = raw.split(/\s+/);
-  const cmd = (args[0] || "").toLowerCase();
-  const rest = args.slice(1).join(" ").trim();
-
-  if (cmd === "learn" || cmd === "tutor") {
-    const key = resolveSubjectKey(args[1]);
-    if (key) {
-      awardProgress(message.guild.id, message.author.id, { xp: 15, lesson: 1, subject: key });
-      return message.reply(buildLessonPayload(key, 0, client.user));
+  client.once(Events.ClientReady, (c) => {
+    worker.ready = true;
+    console.log(`🎓 [Learn Bot #${idx + 1}] Online as ${c.user.tag} (${c.guilds.cache.size} servers | DMs ENABLED)`);
+    if (idx === 0) {
+      console.log(`📚 Loaded ${Object.keys(CURRICULUM).length} topics (7 Languages + 8 Subjects) | Prefix: ${PREFIX}`);
     }
-    return message.reply(buildHubPayload(client.user));
-  }
+  });
 
-  if (cmd === "lesson" || cmd === "lang" || cmd === "subject") {
-    const key = resolveSubjectKey(args[1]);
-    if (!key) {
+  client.on(Events.MessageCreate, async (message) => {
+    if (message.author.bot) return;
+    if (!message.content.startsWith(PREFIX)) return;
+
+    // Prevent duplicate replies inside shared servers — BOTH bots reply in DMs!
+    if (message.guild && idx > 0) {
+      const primaryInGuild = learnWorkers.some(
+        (w) => w.idx < idx && w.ready && w.client.guilds.cache.has(message.guild.id),
+      );
+      if (primaryInGuild) return;
+    }
+
+    const scopeGuildId = message.guild?.id || "dm";
+    const raw = message.content.slice(PREFIX.length).trim();
+    if (!raw) return;
+    const args = raw.split(/\s+/);
+    const cmd = (args[0] || "").toLowerCase();
+    const rest = args.slice(1).join(" ").trim();
+
+    if (cmd === "learn" || cmd === "tutor") {
+      const key = resolveSubjectKey(args[1]);
+      if (key) {
+        awardProgress(scopeGuildId, message.author.id, { xp: 15, lesson: 1, subject: key });
+        return message.reply(buildLessonPayload(key, 0, client.user));
+      }
       return message.reply(buildHubPayload(client.user));
     }
-    const idx = Math.max(0, (parseInt(args[2], 10) || 1) - 1);
-    awardProgress(message.guild.id, message.author.id, { xp: 15, lesson: 1, subject: key });
-    return message.reply(buildLessonPayload(key, idx, client.user));
-  }
 
-  if (cmd === "lquiz" || cmd === "practice") {
-    const keys = Object.keys(CURRICULUM);
-    const key = resolveSubjectKey(args[1]) || keys[Math.floor(Math.random() * keys.length)];
-    return message.reply(buildQuizPayload(key, message.author.id, client.user, false));
-  }
-
-  if (cmd === "dailylearn") {
-    const today = new Date().toISOString().slice(0, 10);
-    const st = getUserStats(message.guild.id, message.author.id);
-    if (st.last_daily === today) {
-      return message.reply(
-        `✅ You already completed today's Daily Challenge! Current streak: **🔥 ${st.streak} day(s)** · Practice more anytime with \`${PREFIX}lquiz\`.`,
-      );
-    }
-    const keys = Object.keys(CURRICULUM);
-    const pick = keys[Math.floor(Math.random() * keys.length)];
-    return message.reply(buildQuizPayload(pick, message.author.id, client.user, true));
-  }
-
-  if (cmd === "explain") {
-    if (!rest) return message.reply(`Usage: \`${PREFIX}explain <any word, science/maths/history/coding topic>\``);
-    const loading = await message.reply(`🔎 Looking up **${rest.slice(0, 80)}**...`);
-    const info = await explainTopic(rest);
-    if (!info) {
-      return loading.edit(`❌ Couldn't find a summary for \`${rest.slice(0, 80)}\`. Try \`${PREFIX}learn\` to browse built-in lessons!`);
-    }
-    const embed = new EmbedBuilder()
-      .setColor(THEME.SAPPHIRE)
-      .setAuthor({ name: `🎓 Midnight Academy • ${info.source}`, iconURL: client.user?.displayAvatarURL?.() })
-      .setTitle(info.title.slice(0, 240))
-      .setURL(info.url || null)
-      .setDescription(`${THEME.DIVIDER}\n${info.body}`)
-      .setFooter({ text: `Requested by ${message.author.username} • +10 XP` });
-    awardProgress(message.guild.id, message.author.id, { xp: 10 });
-    return loading.edit({ content: null, ...withThumb(embed) });
-  }
-
-  if (cmd === "translate") {
-    const targetLang = args[1];
-    const phrase = args.slice(2).join(" ").trim();
-    if (!targetLang || !phrase) {
-      return message.reply(`Usage: \`${PREFIX}translate <hindi|japanese|spanish|french|german|korean|...> <text>\``);
-    }
-    const res = await translateText(targetLang, phrase).catch(() => ({ error: "Translation request timed out." }));
-    if (res.error) return message.reply(`❌ ${res.error}`);
-    awardProgress(message.guild.id, message.author.id, { xp: 5, subject: resolveSubjectKey(targetLang) || null });
-    const embed = new EmbedBuilder()
-      .setColor(THEME.CRIMSON)
-      .setAuthor({ name: "🌐 Midnight Academy • Live Translator", iconURL: client.user?.displayAvatarURL?.() })
-      .setDescription(
-        `${THEME.DIVIDER}\n` +
-          `**Original:** ${phrase.slice(0, 400)}\n` +
-          `**Translated (${targetLang.toUpperCase()} · \`${res.code}\`):**\n### ${res.translated}`,
-      )
-      .setFooter({ text: `Requested by ${message.author.username} • +5 XP` });
-    return message.reply(withThumb(embed));
-  }
-
-  if (cmd === "learnprofile" || cmd === "lstats") {
-    const target = message.mentions.users.first() || message.author;
-    const st = getUserStats(message.guild.id, target.id);
-    const level = Math.floor(st.xp / 100) + 1;
-    const acc = st.quiz_total > 0 ? Math.round((st.quiz_correct / st.quiz_total) * 100) : 0;
-    const topSubjs = ldb
-      .prepare("SELECT subject, points FROM learn_mastery WHERE guild_id = ? AND user_id = ? ORDER BY points DESC LIMIT 5")
-      .all(message.guild.id, target.id);
-    const masteryText = topSubjs.length
-      ? topSubjs
-          .map((r) => {
-            const s = CURRICULUM[r.subject];
-            return `${s?.emoji || "📘"} **${s?.name || r.subject}** — ${r.points} XP`;
-          })
-          .join("\n")
-      : "*Start your first lesson with `%learn`!*";
-
-    const embed = new EmbedBuilder()
-      .setColor(THEME.SAPPHIRE)
-      .setAuthor({ name: `🎓 ${target.username}'s Learning Profile`, iconURL: target.displayAvatarURL?.() })
-      .setDescription(
-        `${THEME.DIVIDER}\n` +
-          `⭐ **Level ${level}** (\`${st.xp} XP\`) · 🔥 **Streak:** ${st.streak} day(s)\n` +
-          `📖 **Lessons:** ${st.lessons_done} · 🧠 **Quiz Accuracy:** ${acc}% (${st.quiz_correct}/${st.quiz_total})\n\n` +
-          `**Top Subjects:**\n${masteryText}`,
-      )
-      .setFooter({ text: "🌙 Hinata Midnight Academy" });
-    return message.reply(withThumb(embed));
-  }
-
-  if (cmd === "learnlb") {
-    const rows = ldb
-      .prepare("SELECT * FROM learn_users WHERE guild_id = ? ORDER BY xp DESC LIMIT 10")
-      .all(message.guild.id);
-    if (!rows.length) {
-      return message.reply(`🏆 No learners yet! Run \`${PREFIX}learn\` or \`${PREFIX}lquiz\` to take #1!`);
-    }
-    const medals = ["🥇", "🥈", "🥉"];
-    const desc = rows
-      .map((r, i) => {
-        const lvl = Math.floor(r.xp / 100) + 1;
-        return `${medals[i] || `**#${i + 1}**`} <@${r.user_id}> — **Lvl ${lvl}** (\`${r.xp} XP\` · 🔥 ${r.streak}d · 🧠 ${r.quiz_correct}/${r.quiz_total})`;
-      })
-      .join("\n");
-    const embed = new EmbedBuilder()
-      .setColor(THEME.CRIMSON)
-      .setAuthor({ name: `🏆 ${message.guild.name} — Learning Leaderboard`, iconURL: client.user?.displayAvatarURL?.() })
-      .setDescription(`${THEME.DIVIDER}\n${desc}`)
-      .setFooter({ text: "🌙 Earn XP with %learn, %lquiz, %dailylearn & %translate" });
-    return message.reply(withThumb(embed));
-  }
-});
-
-// ── Interactive Dropdown & Quiz/Lesson Buttons ──────────────────────────────
-client.on(Events.InteractionCreate, async (interaction) => {
-  try {
-    if (interaction.isStringSelectMenu() && interaction.customId === "learn_pick_subject") {
-      const key = interaction.values[0];
-      if (!CURRICULUM[key]) return;
-      awardProgress(interaction.guildId, interaction.user.id, { xp: 15, lesson: 1, subject: key });
-      return interaction.reply(buildLessonPayload(key, 0, client.user));
+    if (cmd === "lesson" || cmd === "lang" || cmd === "subject") {
+      const key = resolveSubjectKey(args[1]);
+      if (!key) {
+        return message.reply(buildHubPayload(client.user));
+      }
+      const idxNum = Math.max(0, (parseInt(args[2], 10) || 1) - 1);
+      awardProgress(scopeGuildId, message.author.id, { xp: 15, lesson: 1, subject: key });
+      return message.reply(buildLessonPayload(key, idxNum, client.user));
     }
 
-    if (!interaction.isButton()) return;
-    const id = interaction.customId;
-
-    if (id === "learn_hub") {
-      return interaction.reply(buildHubPayload(client.user));
+    if (cmd === "lquiz" || cmd === "practice") {
+      const keys = Object.keys(CURRICULUM);
+      const key = resolveSubjectKey(args[1]) || keys[Math.floor(Math.random() * keys.length)];
+      return message.reply(buildQuizPayload(key, message.author.id, client.user, false));
     }
 
-    if (id === "learn_daily") {
+    if (cmd === "dailylearn") {
       const today = new Date().toISOString().slice(0, 10);
-      const st = getUserStats(interaction.guildId, interaction.user.id);
+      const st = getUserStats(scopeGuildId, message.author.id);
       if (st.last_daily === today) {
-        return interaction.reply({ content: `✅ Daily Challenge already done today! Streak: 🔥 **${st.streak} day(s)**`, ephemeral: true });
+        return message.reply(
+          `✅ You already completed today's Daily Challenge! Current streak: **🔥 ${st.streak} day(s)** · Practice more anytime with \`${PREFIX}lquiz\`.`,
+        );
       }
       const keys = Object.keys(CURRICULUM);
-      return interaction.reply(buildQuizPayload(keys[Math.floor(Math.random() * keys.length)], interaction.user.id, client.user, true));
+      const pick = keys[Math.floor(Math.random() * keys.length)];
+      return message.reply(buildQuizPayload(pick, message.author.id, client.user, true));
     }
 
-    if (id === "learn_random_quiz") {
-      const keys = Object.keys(CURRICULUM);
-      return interaction.reply(buildQuizPayload(keys[Math.floor(Math.random() * keys.length)], interaction.user.id, client.user, false));
-    }
-
-    if (id === "learn_stats") {
-      const st = getUserStats(interaction.guildId, interaction.user.id);
-      const lvl = Math.floor(st.xp / 100) + 1;
-      const acc = st.quiz_total > 0 ? Math.round((st.quiz_correct / st.quiz_total) * 100) : 0;
-      return interaction.reply({
-        content: `📊 **${interaction.user.username}** — Level **${lvl}** (\`${st.xp} XP\`) · 📖 **${st.lessons_done}** lessons · 🧠 **${acc}%** quiz accuracy · 🔥 **${st.streak}d** streak`,
-        ephemeral: true,
-      });
-    }
-
-    if (id === "learn_lb") {
-      const rows = ldb.prepare("SELECT * FROM learn_users WHERE guild_id = ? ORDER BY xp DESC LIMIT 10").all(interaction.guildId);
-      const text = rows.length
-        ? rows.map((r, i) => `**#${i + 1}** <@${r.user_id}> — **${r.xp} XP** (Lvl ${Math.floor(r.xp / 100) + 1})`).join("\n")
-        : "No learners yet! Take a quiz to claim #1!";
-      return interaction.reply({ content: `🏆 **Top Learners:**\n${text}`, ephemeral: true });
-    }
-
-    if (id.startsWith("learn_lesson_")) {
-      const [, , subjectKey, idxStr] = id.split("_");
-      if (!CURRICULUM[subjectKey]) return;
-      awardProgress(interaction.guildId, interaction.user.id, { xp: 15, lesson: 1, subject: subjectKey });
-      return interaction.update(buildLessonPayload(subjectKey, parseInt(idxStr, 10) || 0, client.user));
-    }
-
-    if (id.startsWith("learn_quiz_")) {
-      const subjectKey = id.replace("learn_quiz_", "");
-      if (!CURRICULUM[subjectKey]) return;
-      return interaction.reply(buildQuizPayload(subjectKey, interaction.user.id, client.user, false));
-    }
-
-    if (id.startsWith("lqa_")) {
-      const [, qid, choiceStr] = id.split("_");
-      const session = activeQuizzes.get(qid);
-      if (!session) {
-        return interaction.reply({ content: "⏱️ This quiz expired — start a fresh one with `%lquiz`!", ephemeral: true });
+    if (cmd === "explain") {
+      if (!rest) return message.reply(`Usage: \`${PREFIX}explain <any word, science/maths/history/coding topic>\``);
+      const loading = await message.reply(`🔎 Looking up **${rest.slice(0, 80)}**...`);
+      const info = await explainTopic(rest);
+      if (!info) {
+        return loading.edit(`❌ Couldn't find a summary for \`${rest.slice(0, 80)}\`. Try \`${PREFIX}learn\` to browse built-in lessons!`);
       }
-      activeQuizzes.delete(qid);
-      const choice = parseInt(choiceStr, 10);
-      const isRight = choice === session.quiz.ans;
-      const letters = ["A", "B", "C", "D"];
-      const earnedXp = isRight ? (session.isDaily ? 50 : 25) : 5;
-      const today = session.isDaily ? new Date().toISOString().slice(0, 10) : null;
-      const updated = awardProgress(interaction.guildId, interaction.user.id, {
-        xp: earnedXp,
-        correct: isRight ? 1 : 0,
-        total: 1,
-        subject: session.subjectKey,
-        dailyDate: today,
-      });
-      const subj = CURRICULUM[session.subjectKey];
-      const lvl = Math.floor(updated.xp / 100) + 1;
+      const embed = new EmbedBuilder()
+        .setColor(THEME.SAPPHIRE)
+        .setAuthor({ name: `🎓 Midnight Academy • ${info.source}`, iconURL: client.user?.displayAvatarURL?.() })
+        .setTitle(info.title.slice(0, 240))
+        .setURL(info.url || null)
+        .setDescription(`${THEME.DIVIDER}\n${info.body}`)
+        .setFooter({ text: `Requested by ${message.author.username} • +10 XP` });
+      awardProgress(scopeGuildId, message.author.id, { xp: 10 });
+      return loading.edit({ content: null, ...withThumb(embed) });
+    }
 
-      const resEmbed = new EmbedBuilder()
-        .setColor(isRight ? THEME.SUCCESS : THEME.CRIMSON)
-        .setAuthor({
-          name: `${subj.emoji} ${subj.name} • ${isRight ? "CORRECT!" : "NICE TRY!"}`,
-          iconURL: interaction.user.displayAvatarURL?.(),
-        })
-        .setTitle(isRight ? `✅ Correct! +${earnedXp} XP` : `❌ Answer was ${letters[session.quiz.ans]} (+${earnedXp} XP for trying)`)
+    if (cmd === "translate") {
+      const targetLang = args[1];
+      const phrase = args.slice(2).join(" ").trim();
+      if (!targetLang || !phrase) {
+        return message.reply(`Usage: \`${PREFIX}translate <hindi|japanese|spanish|french|german|korean|...> <text>\``);
+      }
+      const res = await translateText(targetLang, phrase).catch(() => ({ error: "Translation request timed out." }));
+      if (res.error) return message.reply(`❌ ${res.error}`);
+      awardProgress(scopeGuildId, message.author.id, { xp: 5, subject: resolveSubjectKey(targetLang) || null });
+      const embed = new EmbedBuilder()
+        .setColor(THEME.CRIMSON)
+        .setAuthor({ name: "🌐 Midnight Academy • Live Translator", iconURL: client.user?.displayAvatarURL?.() })
         .setDescription(
           `${THEME.DIVIDER}\n` +
-            `**Question:** ${session.quiz.q}\n` +
-            `**Correct Answer:** **${letters[session.quiz.ans]}. ${session.quiz.opts[session.quiz.ans]}**\n\n` +
-            `💡 **Explanation:** ${session.quiz.exp}`,
+            `**Original:** ${phrase.slice(0, 400)}\n` +
+            `**Translated (${targetLang.toUpperCase()} · \`${res.code}\`):**\n### ${res.translated}`,
         )
-        .setFooter({ text: `⭐ Level ${lvl} (${updated.xp} XP) • 🔥 Streak: ${updated.streak}d` });
-
-      const nextRow = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`learn_quiz_${session.subjectKey}`)
-          .setLabel(`Next ${subj.name} Question`)
-          .setEmoji("➡️")
-          .setStyle(ButtonStyle.Primary),
-        new ButtonBuilder()
-          .setCustomId(`learn_lesson_${session.subjectKey}_0`)
-          .setLabel("Review Lesson")
-          .setEmoji("📖")
-          .setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder()
-          .setCustomId("learn_hub")
-          .setLabel("Change Subject")
-          .setEmoji("📚")
-          .setStyle(ButtonStyle.Secondary),
-      );
-
-      return interaction.update(withThumb(resEmbed, { components: [nextRow] }));
+        .setFooter({ text: `Requested by ${message.author.username} • +5 XP` });
+      return message.reply(withThumb(embed));
     }
-  } catch (err) {
-    console.error("[LearnBot] Interaction error:", err.message);
+
+    if (cmd === "learnprofile" || cmd === "lstats") {
+      const target = message.mentions.users.first() || message.author;
+      const st = getUserStats(scopeGuildId, target.id);
+      const level = Math.floor(st.xp / 100) + 1;
+      const acc = st.quiz_total > 0 ? Math.round((st.quiz_correct / st.quiz_total) * 100) : 0;
+      const topSubjs = ldb
+        .prepare("SELECT subject, points FROM learn_mastery WHERE guild_id = ? AND user_id = ? ORDER BY points DESC LIMIT 5")
+        .all(scopeGuildId, target.id);
+      const masteryText = topSubjs.length
+        ? topSubjs
+            .map((r) => {
+              const s = CURRICULUM[r.subject];
+              return `${s?.emoji || "📘"} **${s?.name || r.subject}** — ${r.points} XP`;
+            })
+            .join("\n")
+        : "*Start your first lesson with `%learn`!*";
+
+      const embed = new EmbedBuilder()
+        .setColor(THEME.SAPPHIRE)
+        .setAuthor({ name: `🎓 ${target.username}'s Learning Profile`, iconURL: target.displayAvatarURL?.() })
+        .setDescription(
+          `${THEME.DIVIDER}\n` +
+            `⭐ **Level ${level}** (\`${st.xp} XP\`) · 🔥 **Streak:** ${st.streak} day(s)\n` +
+            `📖 **Lessons:** ${st.lessons_done} · 🧠 **Quiz Accuracy:** ${acc}% (${st.quiz_correct}/${st.quiz_total})\n\n` +
+            `**Top Subjects:**\n${masteryText}`,
+        )
+        .setFooter({ text: "🌙 Hinata Midnight Academy" });
+      return message.reply(withThumb(embed));
+    }
+
+    if (cmd === "learnlb") {
+      const rows = ldb
+        .prepare("SELECT * FROM learn_users WHERE guild_id = ? ORDER BY xp DESC LIMIT 10")
+        .all(scopeGuildId);
+      if (!rows.length) {
+        return message.reply(`🏆 No learners yet! Run \`${PREFIX}learn\` or \`${PREFIX}lquiz\` to take #1!`);
+      }
+      const medals = ["🥇", "🥈", "🥉"];
+      const desc = rows
+        .map((r, i) => {
+          const lvl = Math.floor(r.xp / 100) + 1;
+          return `${medals[i] || `**#${i + 1}**`} <@${r.user_id}> — **Lvl ${lvl}** (\`${r.xp} XP\` · 🔥 ${r.streak}d · 🧠 ${r.quiz_correct}/${r.quiz_total})`;
+        })
+        .join("\n");
+      const lbTitle = message.guild ? `${message.guild.name} — Learning Leaderboard` : "DM Learning Leaderboard";
+      const embed = new EmbedBuilder()
+        .setColor(THEME.CRIMSON)
+        .setAuthor({ name: `🏆 ${lbTitle}`, iconURL: client.user?.displayAvatarURL?.() })
+        .setDescription(`${THEME.DIVIDER}\n${desc}`)
+        .setFooter({ text: "🌙 Earn XP with %learn, %lquiz, %dailylearn & %translate" });
+      return message.reply(withThumb(embed));
+    }
+  });
+
+  // ── Interactive Dropdown & Quiz/Lesson Buttons ──────────────────────────────
+  client.on(Events.InteractionCreate, async (interaction) => {
+    try {
+      const scopeGuildId = interaction.guildId || "dm";
+
+      if (interaction.isStringSelectMenu() && interaction.customId === "learn_pick_subject") {
+        const key = interaction.values[0];
+        if (!CURRICULUM[key]) return;
+        awardProgress(scopeGuildId, interaction.user.id, { xp: 15, lesson: 1, subject: key });
+        return interaction.reply(buildLessonPayload(key, 0, client.user));
+      }
+
+      if (!interaction.isButton()) return;
+      const id = interaction.customId;
+
+      if (id === "learn_hub") {
+        return interaction.reply(buildHubPayload(client.user));
+      }
+
+      if (id === "learn_daily") {
+        const today = new Date().toISOString().slice(0, 10);
+        const st = getUserStats(scopeGuildId, interaction.user.id);
+        if (st.last_daily === today) {
+          return interaction.reply({ content: `✅ Daily Challenge already done today! Streak: 🔥 **${st.streak} day(s)**`, ephemeral: true });
+        }
+        const keys = Object.keys(CURRICULUM);
+        return interaction.reply(buildQuizPayload(keys[Math.floor(Math.random() * keys.length)], interaction.user.id, client.user, true));
+      }
+
+      if (id === "learn_random_quiz") {
+        const keys = Object.keys(CURRICULUM);
+        return interaction.reply(buildQuizPayload(keys[Math.floor(Math.random() * keys.length)], interaction.user.id, client.user, false));
+      }
+
+      if (id === "learn_stats") {
+        const st = getUserStats(scopeGuildId, interaction.user.id);
+        const lvl = Math.floor(st.xp / 100) + 1;
+        const acc = st.quiz_total > 0 ? Math.round((st.quiz_correct / st.quiz_total) * 100) : 0;
+        return interaction.reply({
+          content: `📊 **${interaction.user.username}** — Level **${lvl}** (\`${st.xp} XP\`) · 📖 **${st.lessons_done}** lessons · 🧠 **${acc}%** quiz accuracy · 🔥 **${st.streak}d** streak`,
+          ephemeral: true,
+        });
+      }
+
+      if (id === "learn_lb") {
+        const rows = ldb.prepare("SELECT * FROM learn_users WHERE guild_id = ? ORDER BY xp DESC LIMIT 10").all(scopeGuildId);
+        const text = rows.length
+          ? rows.map((r, i) => `**#${i + 1}** <@${r.user_id}> — **${r.xp} XP** (Lvl ${Math.floor(r.xp / 100) + 1})`).join("\n")
+          : "No learners yet! Take a quiz to claim #1!";
+        return interaction.reply({ content: `🏆 **Top Learners:**\n${text}`, ephemeral: true });
+      }
+
+      if (id.startsWith("learn_lesson_")) {
+        const [, , subjectKey, idxStr] = id.split("_");
+        if (!CURRICULUM[subjectKey]) return;
+        awardProgress(scopeGuildId, interaction.user.id, { xp: 15, lesson: 1, subject: subjectKey });
+        return interaction.update(buildLessonPayload(subjectKey, parseInt(idxStr, 10) || 0, client.user));
+      }
+
+      if (id.startsWith("learn_quiz_")) {
+        const subjectKey = id.replace("learn_quiz_", "");
+        if (!CURRICULUM[subjectKey]) return;
+        return interaction.reply(buildQuizPayload(subjectKey, interaction.user.id, client.user, false));
+      }
+
+      if (id.startsWith("lqa_")) {
+        const [, qid, choiceStr] = id.split("_");
+        const session = activeQuizzes.get(qid);
+        if (!session) {
+          return interaction.reply({ content: "⏱️ This quiz expired — start a fresh one with `%lquiz`!", ephemeral: true });
+        }
+        activeQuizzes.delete(qid);
+        const choice = parseInt(choiceStr, 10);
+        const isRight = choice === session.quiz.ans;
+        const letters = ["A", "B", "C", "D"];
+        const earnedXp = isRight ? (session.isDaily ? 50 : 25) : 5;
+        const today = session.isDaily ? new Date().toISOString().slice(0, 10) : null;
+        const updated = awardProgress(scopeGuildId, interaction.user.id, {
+          xp: earnedXp,
+          correct: isRight ? 1 : 0,
+          total: 1,
+          subject: session.subjectKey,
+          dailyDate: today,
+        });
+        const subj = CURRICULUM[session.subjectKey];
+        const lvl = Math.floor(updated.xp / 100) + 1;
+
+        const resEmbed = new EmbedBuilder()
+          .setColor(isRight ? THEME.SUCCESS : THEME.CRIMSON)
+          .setAuthor({
+            name: `${subj.emoji} ${subj.name} • ${isRight ? "CORRECT!" : "NICE TRY!"}`,
+            iconURL: interaction.user.displayAvatarURL?.(),
+          })
+          .setTitle(isRight ? `✅ Correct! +${earnedXp} XP` : `❌ Answer was ${letters[session.quiz.ans]} (+${earnedXp} XP for trying)`)
+          .setDescription(
+            `${THEME.DIVIDER}\n` +
+              `**Question:** ${session.quiz.q}\n` +
+              `**Correct Answer:** **${letters[session.quiz.ans]}. ${session.quiz.opts[session.quiz.ans]}**\n\n` +
+              `💡 **Explanation:** ${session.quiz.exp}`,
+          )
+          .setFooter({ text: `⭐ Level ${lvl} (${updated.xp} XP) • 🔥 Streak: ${updated.streak}d` });
+
+        const nextRow = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`learn_quiz_${session.subjectKey}`)
+            .setLabel(`Next ${subj.name} Question`)
+            .setEmoji("➡️")
+            .setStyle(ButtonStyle.Primary),
+          new ButtonBuilder()
+            .setCustomId(`learn_lesson_${session.subjectKey}_0`)
+            .setLabel("Review Lesson")
+            .setEmoji("📖")
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId("learn_hub")
+            .setLabel("Change Subject")
+            .setEmoji("📚")
+            .setStyle(ButtonStyle.Secondary),
+        );
+
+        return interaction.update(withThumb(resEmbed, { components: [nextRow] }));
+      }
+    } catch (err) {
+      console.error("[LearnBot] Interaction error:", err.message);
+    }
+  });
+
+  // On Bot 2 (DISCORD_TOKEN1, idx === 0 when distinct from Bot 1), attach DM-only bridges for Memes & ToD
+  // so BOTH bots support the full fun/DM suite with zero duplicate server replies!
+  if (idx === 0 && process.env.DISCORD_TOKEN1 && token === process.env.DISCORD_TOKEN1 && process.env.DISCORD_TOKEN1 !== process.env.DISCORD_TOKEN) {
+    dmBridgeModules.push(
+      initMemeModule({ client, prefix: PREFIX, dmOnly: true }),
+      initTruthOrDareModule({ client, prefix: PREFIX, dmOnly: true }),
+    );
   }
-});
+
+  botLock.attachClientLockGuard(client, `learnBot.js#${idx + 1}`, { scope: idx === 0 ? "learn" : `learn_b${idx + 1}` });
+  learnWorkers.push(worker);
+  client.login(token).catch((err) => {
+    console.error(`❌ [Learn Bot #${idx + 1}] Login failed:`, err.message);
+  });
+}
+
+BOT_TOKENS.forEach((tok, i) => createLearnWorker(tok, i));
 
 function shutdown(sig) {
   console.log(`🛑 [LearnBot] Shutting down (${sig})...`);
+  for (const mod of dmBridgeModules) {
+    try { mod.shutdown?.(); } catch { }
+  }
   try { ldb.close(); } catch { }
-  try { client.destroy(); } catch { }
+  for (const w of learnWorkers) {
+    try { w.client.destroy(); } catch { }
+  }
   process.exit(0);
 }
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
-
-botLock.attachClientLockGuard(client, "learnBot.js", { scope: "learn" });
-client.login(BOT_TOKEN);

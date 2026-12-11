@@ -45,7 +45,6 @@ const { initBirthdayModule } = require("./modules/birthdays");
 const { initMcBridgeModule } = require("./modules/mcBridge");
 const { initPortfolioModule } = require("./modules/portfolioBot");
 const { initMovieNightModule } = require("./modules/movieNight");
-const { initHinataPicsModule } = require("./modules/hinataPics");
 const channelRouter = require("./modules/channelRouter");
 const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
@@ -512,6 +511,7 @@ const client = new Client({
     GatewayIntentBits.GuildEmojisAndStickers,
     GatewayIntentBits.GuildWebhooks,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.MessageContent,
   ],
@@ -601,7 +601,6 @@ const bdayMod = initBirthdayModule(moduleContext);
 const mcBridgeMod = initMcBridgeModule(moduleContext);
 const portfolioMod = initPortfolioModule(moduleContext);
 const movieMod = initMovieNightModule(moduleContext);
-const hinataPicsMod = initHinataPicsModule(moduleContext);
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -2874,7 +2873,6 @@ client.once(Events.ClientReady, (c) => {
       }
 
       if (memeMod.getAutoMeme(g.id)?.enabled) restoredMeme++;
-      if (hinataPicsMod.getConfig(g.id)?.enabled) restoredHinata++;
       if (confessMod.getConfig(g.id)?.channel_id) restoredConfess++;
       if (aiModMod.getConfig(g.id)?.enabled) restoredAiMod++;
       if (antiScamMod.getConfig(g.id)?.enabled) restoredAntiScam++;
@@ -2919,7 +2917,6 @@ function shutdownGracefully(signal) {
   try { mcBridgeMod.shutdown(); } catch { }
   try { portfolioMod.shutdown(); } catch { }
   try { movieMod.shutdown(); } catch { }
-  try { hinataPicsMod.shutdown(); } catch { }
   try {
     const cleared = botLock.releaseAllForCurrentProcess();
     if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);

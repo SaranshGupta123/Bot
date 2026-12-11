@@ -3,6 +3,7 @@ require("dotenv").config();
 const {
   Client,
   GatewayIntentBits,
+  Partials,
   SlashCommandBuilder,
   REST,
   Routes,
@@ -18,8 +19,10 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.MessageContent,
   ],
+  partials: [Partials.Channel, Partials.Message],
 });
 
 const totalPages = HELP_CATEGORIES.length;
@@ -58,7 +61,7 @@ const helpCommand = new SlashCommandBuilder()
         })),
       ),
   )
-  .setDMPermission(false);
+  .setDMPermission(true);
 
 const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
 
@@ -88,7 +91,7 @@ client.once("clientReady", async () => {
 // ============================================================
 
 client.on("messageCreate", async (message) => {
-  if (message.author.bot || !message.guild) return;
+  if (message.author.bot) return;
 
   const raw = message.content.trim();
   const lower = raw.toLowerCase();
@@ -111,7 +114,6 @@ client.on("messageCreate", async (message) => {
 client.on("interactionCreate", async (interaction) => {
   if (interaction.isChatInputCommand()) {
     if (interaction.commandName === "help") {
-      if (!interaction.guild) return;
       const topic = interaction.options.getString("topic");
       const pageIndex = topic ? findCategoryIndex(topic) : 0;
       await sendHelp(interaction, interaction.user, pageIndex);
@@ -121,7 +123,6 @@ client.on("interactionCreate", async (interaction) => {
 
   // Category Select Menu (ANY user can browse %help!)
   if (interaction.isStringSelectMenu() && interaction.customId.startsWith("help_select_")) {
-    if (!interaction.guild) return;
     const ownerId = interaction.customId.replace("help_select_", "");
     const pageIndex = parseInt(interaction.values[0], 10) || 0;
     const embed = buildHelpEmbed(interaction.user, client.user.displayAvatarURL(), pageIndex);
@@ -133,7 +134,6 @@ client.on("interactionCreate", async (interaction) => {
   if (!interaction.isButton()) return;
   const customId = interaction.customId;
   if (!customId.startsWith("help_prev_") && !customId.startsWith("help_next_")) return;
-  if (!interaction.guild) return;
 
   const parts = customId.split("_");
   const direction = parts[1]; // prev | next

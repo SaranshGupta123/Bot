@@ -181,6 +181,9 @@ function initHinataPicsModule({
   dataDir = path.join(__dirname, "..", "data"),
   prefix = "%",
   isAdmin = null,
+  dmOnly = false,
+  standalone = false,
+  shouldSkipGuild = null,
 }) {
   const dbPath = path.join(dataDir, "hinatapics.sqlite");
   const hdb = openSafeDatabase(dbPath, { label: "HinataPics" });
@@ -369,6 +372,8 @@ function initHinataPicsModule({
       const now = Date.now();
       const rows = hdb.prepare("SELECT * FROM autohinata_config WHERE enabled = 1").all();
       for (const row of rows) {
+        if (typeof shouldSkipGuild === "function" && shouldSkipGuild(row.guild_id)) continue;
+        if (!client.guilds.cache.has(row.guild_id)) continue;
         const intervalMs = Math.max(1, row.interval_mins) * 60 * 1000;
         if (now - (row.last_sent_at || 0) < intervalMs) continue;
         try {
@@ -396,26 +401,32 @@ function initHinataPicsModule({
     }
   }
 
-  setTimeout(runAutoHinataTick, 15 * 1000).unref?.();
-  const schedulerTimer = setInterval(runAutoHinataTick, 30 * 1000);
-  if (typeof schedulerTimer.unref === "function") schedulerTimer.unref();
+  let schedulerTimer = null;
+  if (!dmOnly) {
+    setTimeout(runAutoHinataTick, 15 * 1000).unref?.();
+    schedulerTimer = setInterval(runAutoHinataTick, 30 * 1000);
+    if (typeof schedulerTimer.unref === "function") schedulerTimer.unref();
+  }
 
   // ── Message Commands ─────────────────────────────────────────────────────
   client.on(Events.MessageCreate, async (message) => {
-    if (message.author.bot || !message.guild) return;
+    if (message.author.bot) return;
+    if (dmOnly && message.guild) return;
+    if (message.guild && typeof shouldSkipGuild === "function" && shouldSkipGuild(message.guild.id)) return;
     if (!message.content.startsWith(prefix)) return;
 
     const raw = message.content.slice(prefix.length).trim();
     if (!raw) return;
     const args = raw.split(/\s+/);
     const cmd = args[0].toLowerCase();
+    const scopeGuildId = message.guild?.id || "dm";
 
     // 1) %hinata / %hinatapic — instant unique Hinata drop
     if (cmd === "hinata" || cmd === "hinatapic" || cmd === "hinatapics") {
-      if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
+      if (!standalone && message.guild && botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
       const loading = await message.reply("🌸 Fetching a fresh **Hinata** artwork...");
       try {
-        const pic = await fetchUniqueHinataPic(message.guild.id);
+        const pic = await fetchUniqueHinataPic(scopeGuildId);
         await loading.edit({
           content: null,
           ...buildHinataEmbed(pic, `🌙 Requested by ${message.author.username} • Hinata Midnight Edition`),
@@ -428,7 +439,10 @@ function initHinataPicsModule({
 
     // 2) %autohinata <set #channel <timer> [force] | interval <timer> | now | off | status>
     if (cmd === "autohinata" || cmd === "hinatatimer") {
-      if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
+      if (!message.guild) {
+        return message.reply(`ℹ️ \`${prefix}autohinata\` schedules drops inside a server channel! In DMs, use \`${prefix}hinata\` anytime for instant unique Hinata artwork.`);
+      }
+      if (!standalone && botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
       if (!(await canManage(message))) return;
 
       const sub = (args[1] || "status").toLowerCase();
@@ -548,10 +562,11 @@ function initHinataPicsModule({
 
   // ── Interactive "🌸 Next Hinata Pic" Button ──────────────────────────────
   client.on(Events.InteractionCreate, async (interaction) => {
+    if (dmOnly && interaction.guildId) return;
     if (!interaction.isButton() || interaction.customId !== "hinatapic_next") return;
     try {
       await interaction.deferReply();
-      const pic = await fetchUniqueHinataPic(interaction.guildId || "global");
+      const pic = await fetchUniqueHinataPic(interaction.guildId || "dm");
       await interaction.editReply(
         buildHinataEmbed(pic, `🌙 Fresh Hinata pic requested by ${interaction.user.username}`),
       );
@@ -561,7 +576,7 @@ function initHinataPicsModule({
   });
 
   function shutdown() {
-    clearInterval(schedulerTimer);
+    if (schedulerTimer) clearInterval(schedulerTimer);
     try {
       hdb.close();
     } catch { }
@@ -581,3 +596,92 @@ function initHinataPicsModule({
 module.exports = {
   initHinataPicsModule,
 };
+
+// ============================================================================
+// STANDALONE DUAL-BOT RUNNER (`node modules/hinataPics.js` / PM2 `bot-hinatapics`)
+// • Runs BOTH Rainfall#6277 + HinataCore#8076 simultaneously
+// • Works in ALL servers (zero duplicate replies!) + DMs on BOTH bots
+// ============================================================================
+if (require.main === module) {
+  require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
+  const { Client, GatewayIntentBits, Partials } = require("discord.js");
+
+  const prefix = process.env.PREFIX || "%";
+  const tokens = Array.from(
+    new Set(
+      [
+        process.env.HINATA_BOT_TOKEN,
+        process.env.DISCORD_TOKEN,
+        process.env.DISCORD_TOKEN1,
+      ].filter((t) => typeof t === "string" && t.trim().length > 20),
+    ),
+  );
+
+  if (!tokens.length) {
+    console.error("❌ Missing DISCORD_TOKEN / DISCORD_TOKEN1 in .env for hinataPics.js");
+    process.exit(1);
+  }
+
+  const workers = [];
+  const mods = [];
+
+  tokens.forEach((tok, idx) => {
+    const client = new Client({
+      intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.DirectMessages,
+        GatewayIntentBits.MessageContent,
+      ],
+      partials: [Partials.Channel, Partials.Message],
+      allowedMentions: { parse: [] },
+    });
+
+    const worker = { idx, client, ready: false };
+    workers.push(worker);
+
+    const mod = initHinataPicsModule({
+      client,
+      prefix,
+      standalone: true,
+      shouldSkipGuild: (guildId) => {
+        if (idx === 0) return false;
+        return workers.some(
+          (w) => w.idx < idx && w.ready && w.client.guilds.cache.has(guildId),
+        );
+      },
+    });
+    mods.push(mod);
+
+    client.once(Events.ClientReady, (c) => {
+      worker.ready = true;
+      console.log(`🌸 [HinataPics Bot #${idx + 1}] Online as ${c.user.tag} (${c.guilds.cache.size} servers | DMs ENABLED)`);
+      if (idx === 0) {
+        const activeCount = mod.db.prepare("SELECT COUNT(*) AS c FROM autohinata_config WHERE enabled = 1").get()?.c || 0;
+        console.log(`💾 Persisted Auto-Hinata Timers: ${activeCount} server(s) | Prefix: ${prefix}`);
+      }
+    });
+
+    botLock.attachClientLockGuard(client, `hinataPics.js#${idx + 1}`, {
+      scope: idx === 0 ? "hinatapics" : `hinatapics_b${idx + 1}`,
+    });
+
+    client.login(tok).catch((err) => {
+      console.error(`❌ [HinataPics Bot #${idx + 1}] Login failed:`, err.message);
+    });
+  });
+
+  function shutdown(sig) {
+    console.log(`🛑 [HinataPics] Shutting down (${sig})...`);
+    for (const m of mods) {
+      try { m.shutdown(); } catch { }
+    }
+    for (const w of workers) {
+      try { w.client.destroy(); } catch { }
+    }
+    process.exit(0);
+  }
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+}

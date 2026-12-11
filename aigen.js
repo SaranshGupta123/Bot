@@ -12,6 +12,7 @@ const channelRouter = require("./modules/channelRouter");
 const {
   Client,
   GatewayIntentBits,
+  Partials,
   EmbedBuilder,
   AttachmentBuilder,
   ActionRowBuilder,
@@ -144,6 +145,7 @@ function isAdminOrOwner(member, userId) {
 }
 
 function canUseGenerator(guildId, member, userId) {
+  if (!guildId) return { ok: true };
   const settings = getGuildSettings(guildId);
   if (!settings.enabled) return { ok: false, reason: "disabled" };
   if (settings.mode === "public") return { ok: true };
@@ -649,7 +651,7 @@ const slashCommands = [
   new SlashCommandBuilder()
     .setName("imagine")
     .setDescription("Generate high-resolution AI images")
-    .setDMPermission(false)
+    .setDMPermission(true)
     .addStringOption((o) =>
       o
         .setName("prompt")
@@ -693,7 +695,7 @@ const slashCommands = [
   new SlashCommandBuilder()
     .setName("animate")
     .setDescription("Generate AI videos from text or an image")
-    .setDMPermission(false)
+    .setDMPermission(true)
     .addStringOption((o) =>
       o
         .setName("prompt")
@@ -725,8 +727,10 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.MessageContent,
   ],
+  partials: [Partials.Channel, Partials.Message],
 });
 
 client.once(Events.ClientReady, async (c) => {
@@ -959,7 +963,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     return;
   }
 
-  if (!interaction.isChatInputCommand() || !interaction.guild) return;
+  if (!interaction.isChatInputCommand()) return;
 
   if (interaction.commandName === "imagine") {
     const access = canUseGenerator(
@@ -982,13 +986,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
     const style = interaction.options.getString("style") || "none";
     const count = interaction.options.getInteger("count") || 1;
 
+    const routedCh = interaction.guild
+      ? channelRouter.resolveRouteChannel(interaction.guild, "aiimage", null)
+      : null;
     await interaction.deferReply({
-      flags: channelRouter.resolveRouteChannel(interaction.guild, "aiimage", null) &&
-        channelRouter.resolveRouteChannel(interaction.guild, "aiimage", null).id !== interaction.channelId
+      flags: routedCh && routedCh.id !== interaction.channelId
         ? MessageFlags.Ephemeral
         : undefined,
     });
-    const routedCh = channelRouter.resolveRouteChannel(interaction.guild, "aiimage", null);
     await runImageGeneration({
       user: interaction.user,
       prompt,
@@ -1045,16 +1050,20 @@ client.on(Events.InteractionCreate, async (interaction) => {
 // PREFIX COMMANDS (%imagine, %img, %video, %vid, %animate, %aigen, %aigenstop, %aigenstart)
 // ============================================================================
 
-client.on(Events.MessageCreate, async (message) => {
-  if (message.author.bot || !message.guild) return;
+async function handleAigenMessage(message) {
+  if (message.author.bot) return;
   const trimmed = message.content.trim();
   if (!trimmed.startsWith(PREFIX)) return;
 
   const args = trimmed.slice(PREFIX.length).trim().split(/\s+/);
   const cmd = (args.shift() || "").toLowerCase();
-  const guildId = message.guild.id;
+  const isDM = !message.guild;
+  const guildId = message.guild?.id || null;
 
   if (cmd === "aigenstop" || cmd === "aigenstart" || cmd === "aigen") {
+    if (isDM) {
+      return message.reply("🎨 In DMs, AI image & video generation is always enabled! Try `%imagine <prompt>` or `%video <prompt>`.");
+    }
     if (!isAdminOrOwner(message.member, message.author.id)) {
       return message.reply("❌ Only **Administrators** can configure AI Generator settings.");
     }
@@ -1104,8 +1113,10 @@ client.on(Events.MessageCreate, async (message) => {
       if (access.reason === "disabled") return;
       return message.reply("❌ You need **Administrator** permission to use `%imagine`.");
     }
-    message = await channelRouter.prepareFeatureMessage(message, "aiimage");
-    if (!message) return;
+    if (!isDM) {
+      message = await channelRouter.prepareFeatureMessage(message, "aiimage");
+      if (!message) return;
+    }
 
     const prompt = args.join(" ").trim();
     if (!prompt) {
@@ -1157,7 +1168,53 @@ client.on(Events.MessageCreate, async (message) => {
       finishFn: (payload) => statusMsg.edit(payload),
     });
   }
-});
+}
+
+client.on(Events.MessageCreate, handleAigenMessage);
 
 require("./modules/botLock").attachClientLockGuard(client, "aigen.js", { scope: "ai" });
 client.login(BOT_TOKEN);
+
+// Secondary DM-only worker on Bot 2 so %imagine / %video also work in Bot 2 DMs!
+const BOT2_TOKEN = process.env.DISCORD_TOKEN1;
+if (BOT2_TOKEN && BOT2_TOKEN !== BOT_TOKEN) {
+  const dmClient2 = new Client({
+    intents: [
+      GatewayIntentBits.DirectMessages,
+      GatewayIntentBits.MessageContent,
+    ],
+    partials: [Partials.Channel, Partials.Message],
+  });
+  dmClient2.once(Events.ClientReady, (c) => {
+    console.log(`🎨 [AI Gen Bot #2 DM] Online as ${c.user.tag} (DMs ENABLED)`);
+  });
+  dmClient2.on(Events.MessageCreate, (msg) => {
+    if (msg.guild) return;
+    handleAigenMessage(msg).catch((err) => console.error("[AIGen DM2]", err.message));
+  });
+  dmClient2.on(Events.InteractionCreate, async (interaction) => {
+    if (interaction.guildId) return;
+    if (interaction.isButton() && interaction.customId.startsWith("aigen_reroll_")) {
+      const cacheId = interaction.customId.replace("aigen_reroll_", "");
+      const saved = promptCache.get(cacheId);
+      if (!saved) {
+        return interaction.reply({
+          content: "⚠️ That prompt expired from cache — run `%imagine` again.",
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      await interaction.deferReply();
+      await runImageGeneration({
+        user: interaction.user,
+        prompt: saved.prompt,
+        aspect: saved.aspect,
+        style: saved.style,
+        count: saved.count,
+        replyFn: (payload) => interaction.editReply(payload),
+      });
+    }
+  });
+  dmClient2.login(BOT2_TOKEN).catch((err) => {
+    console.error("❌ [AI Gen Bot #2 DM] Login failed:", err.message);
+  });
+}

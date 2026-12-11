@@ -1,11 +1,10 @@
 // ============================================================================
-// ANTIGRAVITY-STYLE AI CHATBOT FOR DISCORD (ai.js)
-// • Multi-Turn Conversation Memory (SQLite persisted across PM2 restarts!)
-// • Long-Term Server Memory (%teach, %memories, %forget)
-// • Dedicated Auto-Chat Channel (%aichat set #channel) + @mention + %ask / %ai / %code
-// • Reply-to-bot continuation (just reply to any bot message to keep chatting!)
-// • Multi-Provider Engine: Gemini 2.5 Flash (Vision + Google Search) -> Groq -> OpenRouter -> OpenAI -> Free Web Fallback
-// • Personas: assistant (Antigravity-style), coder, hinglish, hinata, roast
+// DUAL-BOT ANTIGRAVITY-STYLE AI CHATBOT FOR DISCORD (ai.js)
+// • Runs on BOTH bots from .env (Rainfall + HinataCore) simultaneously!
+// • Works in DMs on BOTH bots (just DM either bot directly, no prefix needed!)
+// • Works in servers via @mention (either bot!), %ask, %ai, %code, Reply, or %aichat set #ch
+// • Multi-Provider Engine: Gemini 3.5 Flash -> ChatGPT (gpt-4o-mini) -> Groq -> OpenRouter -> Web Fallback
+// • Persistent SQLite Memory (/root/Bot/data/aichat.sqlite) — survives PM2 restarts!
 // ============================================================================
 
 require("dotenv").config();
@@ -15,6 +14,7 @@ const {
   Client,
   Events,
   GatewayIntentBits,
+  Partials,
   EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
@@ -28,24 +28,46 @@ const perms = require("./modules/permissions");
 const channelRouter = require("./modules/channelRouter");
 
 const PREFIX = process.env.PREFIX || "%";
-const BOT_TOKEN = process.env.AI_BOT_TOKEN || process.env.DISCORD_TOKEN || process.env.DISCORD_TOKEN1;
+const BOT_TOKENS = Array.from(
+  new Set(
+    [process.env.AI_BOT_TOKEN || process.env.DISCORD_TOKEN, process.env.DISCORD_TOKEN1]
+      .map((t) => String(t || "").trim())
+      .filter(Boolean),
+  ),
+);
 
-if (!BOT_TOKEN) {
-  console.error("❌ Missing DISCORD_TOKEN in .env for ai.js");
+if (!BOT_TOKENS.length) {
+  console.error("❌ Missing DISCORD_TOKEN / DISCORD_TOKEN1 in .env for ai.js");
   process.exit(1);
 }
 
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || "").trim();
+const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || "").trim();
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || "").trim();
 const OPENROUTER_API_KEY = (process.env.OPENROUTER_API_KEY || "").trim();
-const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || "").trim();
 
 const geminiClient = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
+
+// Commands handled by other bots in DMs so ai.js never double-replies to them
+const OTHER_DM_COMMANDS = new Set([
+  "learn", "tutor", "lesson", "lang", "subject", "lquiz", "practice", "dailylearn",
+  "explain", "translate", "learnprofile", "lstats", "learnlb",
+  "meme", "memes", "memecats", "mememaker", "makememe", "memetemplates", "caption",
+  "memefavs", "dadjoke", "joke", "roast", "compliment",
+  "truth", "dare", "tod", "randomtod", "wyr", "nhie", "paranoia",
+  "hinata", "hinatapic", "hinatapics",
+  "nezuko", "nezukohelp", "nezukoroast", "nroast", "bdaroast", "ncombo", "nezukocombo",
+  "nstats", "nezukostats", "nroastlb", "nezukolb",
+  "nezukomeme", "nmeme", "nezukomemes", "nmake", "makenezuko", "nezukomaker",
+  "nezukopic", "npic", "nezukopics", "nfavs", "nezukofavs", "autonezuko",
+  "quote", "q", "miq", "makequote", "quotesetup", "qsetup", "randomquote", "rq", "quotelb", "quotes",
+  "poem", "poems", "poetry", "poet", "shayari", "autopoem", "autopoetry", "poemsetup", "poetrysetup",
+  "help", "commands", "imagine", "img", "video", "vid", "animate",
+]);
 
 const THEME = {
   CRIMSON: 0xdc143c,
   SAPPHIRE: 0x1d4ed8,
-  ELECTRIC: 0x2563eb,
   DIVIDER: "🔴━━━━━━━━━━━━━━━━━━━━🔵",
 };
 
@@ -54,9 +76,9 @@ const PERSONAS = {
     label: "Antigravity Assistant",
     emoji: "⚡",
     prompt:
-      "You are a sharp, concise, helpful AI assistant inside a Discord server (modeled after Antigravity). " +
+      "You are a sharp, concise, helpful AI assistant inside Discord (modeled after Antigravity). " +
       "Give direct, accurate, well-structured answers. Use bullet points and fenced code blocks when helpful. " +
-      "Avoid fluff, filler, or robotic disclaimers. Match the user's language (English/Hinglish/Hindi) naturally.",
+      "Avoid fluff or robotic disclaimers. Match the user's language (English/Hinglish/Hindi) naturally.",
   },
   coder: {
     label: "Senior Coder",
@@ -98,6 +120,7 @@ db.exec(`
     guild_id TEXT PRIMARY KEY,
     channel_id TEXT NOT NULL DEFAULT '',
     persona TEXT NOT NULL DEFAULT 'assistant',
+    provider_pref TEXT NOT NULL DEFAULT 'auto',
     enabled INTEGER NOT NULL DEFAULT 1
   );
   CREATE TABLE IF NOT EXISTS aichat_history (
@@ -119,31 +142,41 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_aichat_mem_guild ON aichat_memories(guild_id, id DESC);
 `);
 
-function getGuildConfig(guildId) {
+// Safe migration if upgrading existing table without provider_pref
+try {
+  db.exec("ALTER TABLE aichat_config ADD COLUMN provider_pref TEXT NOT NULL DEFAULT 'auto'");
+} catch { }
+
+function getScopeConfig(configId) {
   return (
-    db.prepare("SELECT * FROM aichat_config WHERE guild_id = ?").get(String(guildId)) || {
-      guild_id: String(guildId),
+    db.prepare("SELECT * FROM aichat_config WHERE guild_id = ?").get(String(configId)) || {
+      guild_id: String(configId),
       channel_id: "",
       persona: "assistant",
+      provider_pref: "auto",
       enabled: 1,
     }
   );
 }
 
-function saveGuildConfig(guildId, patch = {}) {
-  const cur = getGuildConfig(guildId);
+function saveScopeConfig(configId, patch = {}) {
+  const cur = getScopeConfig(configId);
   const channelId = patch.channel_id !== undefined ? String(patch.channel_id) : cur.channel_id;
   const persona = patch.persona && PERSONAS[patch.persona] ? patch.persona : cur.persona;
+  const providerPref = ["auto", "gemini", "chatgpt"].includes(patch.provider_pref)
+    ? patch.provider_pref
+    : cur.provider_pref || "auto";
   const enabled = patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : cur.enabled;
   db.prepare(
-    `INSERT INTO aichat_config (guild_id, channel_id, persona, enabled)
-     VALUES (?, ?, ?, ?)
+    `INSERT INTO aichat_config (guild_id, channel_id, persona, provider_pref, enabled)
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(guild_id) DO UPDATE SET
        channel_id = excluded.channel_id,
        persona = excluded.persona,
+       provider_pref = excluded.provider_pref,
        enabled = excluded.enabled`,
-  ).run(String(guildId), channelId, persona, enabled);
-  return getGuildConfig(guildId);
+  ).run(String(configId), channelId, persona, providerPref, enabled);
+  return getScopeConfig(configId);
 }
 
 function appendHistory(scopeKey, role, author, content) {
@@ -190,6 +223,7 @@ function deleteMemory(guildId, id) {
 }
 
 function recallMemories(guildId, query) {
+  if (!guildId) return [];
   const all = listMemories(guildId, 120);
   if (!all.length) return [];
   const words = String(query || "")
@@ -212,14 +246,15 @@ function recallMemories(guildId, query) {
 }
 
 // ============================================================================
-// MULTI-PROVIDER AI ENGINE (Gemini -> Groq -> OpenRouter -> OpenAI -> Free Web)
+// MULTI-PROVIDER AI ENGINE (Gemini 3.5 Flash + ChatGPT + Groq + OpenRouter)
 // ============================================================================
-function getActiveProviderName() {
-  if (GEMINI_API_KEY) return "Google Gemini 2.5 Flash (Live Search + Vision)";
-  if (GROQ_API_KEY) return "Groq Llama 3.3 70B";
-  if (OPENROUTER_API_KEY) return "OpenRouter AI";
-  if (OPENAI_API_KEY) return "OpenAI GPT-4o-mini";
-  return "Free Web Knowledge Fallback (Add GEMINI_API_KEY or GROQ_API_KEY in .env for full AI)";
+function getActiveProvidersLabel() {
+  const list = [];
+  if (GEMINI_API_KEY) list.push("Gemini 3.5 Flash");
+  if (OPENAI_API_KEY) list.push("ChatGPT (gpt-4o-mini)");
+  if (GROQ_API_KEY) list.push("Groq Llama 3.3");
+  if (OPENROUTER_API_KEY) list.push("OpenRouter");
+  return list.length ? list.join(" + ") : "Smart Web Fallback";
 }
 
 async function fetchImageInlinePart(imageUrl) {
@@ -230,7 +265,7 @@ async function fetchImageInlinePart(imageUrl) {
     const mimeType = (res.headers.get("content-type") || "image/png").split(";")[0];
     if (!mimeType.startsWith("image/")) return null;
     const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > 4 * 1024 * 1024) return null; // 4MB cap
+    if (buf.length > 4 * 1024 * 1024) return null;
     return { inlineData: { mimeType, data: buf.toString("base64") } };
   } catch {
     return null;
@@ -239,7 +274,11 @@ async function fetchImageInlinePart(imageUrl) {
 
 async function callGemini({ systemPrompt, history, userPrompt, authorName, imageUrl }) {
   if (!geminiClient) return null;
-  const models = [process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash", "gemini-2.0-flash"];
+  const models = [
+    process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+  ];
   const contents = [];
 
   for (const h of history) {
@@ -258,15 +297,14 @@ async function callGemini({ systemPrompt, history, userPrompt, authorName, image
 
   for (const model of models) {
     try {
-      const res = await geminiClient.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction: systemPrompt,
-          tools: [{ googleSearch: {} }],
-          temperature: 0.7,
-        },
-      });
+      const res = await Promise.race([
+        geminiClient.models.generateContent({
+          model,
+          contents,
+          config: { systemInstruction: systemPrompt, temperature: 0.7 },
+        }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("Gemini timeout")), 15000)),
+      ]);
       const text = (res?.text || "").trim();
       if (text) return { text, provider: `Gemini (${model})` };
     } catch (err) {
@@ -294,13 +332,8 @@ async function callOpenAiCompatible({ endpoint, apiKey, model, systemPrompt, his
       Authorization: `Bearer ${apiKey}`,
       ...extraHeaders,
     },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.7,
-      max_tokens: 1200,
-    }),
-    signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({ model, messages, temperature: 0.7, max_tokens: 1200 }),
+    signal: AbortSignal.timeout(18000),
   });
   if (!res.ok) {
     const errTxt = await res.text().catch(() => "");
@@ -311,21 +344,29 @@ async function callOpenAiCompatible({ endpoint, apiKey, model, systemPrompt, his
   return text ? { text, provider: model } : null;
 }
 
+async function callChatGpt(args) {
+  if (!OPENAI_API_KEY) return null;
+  try {
+    return await callOpenAiCompatible({
+      endpoint: "https://api.openai.com/v1/chat/completions",
+      apiKey: OPENAI_API_KEY,
+      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      ...args,
+    });
+  } catch (err) {
+    console.warn("⚠️ [AIChat] OpenAI error:", err.message);
+    return null;
+  }
+}
+
 async function freeWebFallback(query) {
   const clean = String(query || "").trim();
   const low = clean.toLowerCase();
 
-  // Conversational greetings
   if (/^(hi|hello|hey|yo|sup|namaste|hola|good\s*(morning|night|evening))\b/i.test(low) && low.length < 30) {
-    return {
-      text:
-        `Hey! 👋 I'm your **AI Assistant** — ready to help with questions, coding, and server knowledge!\n\n` +
-        `> ⚡ **Unlock Full Antigravity-Level AI (Free!):** Add a free \`GEMINI_API_KEY\` (from https://aistudio.google.com/apikey) or \`GROQ_API_KEY\` (from https://console.groq.com) into \`/root/Bot/.env\` and run \`pm2 restart bot-ai\`.`,
-      provider: "Local Fallback",
-    };
+    return { text: "Hey! 👋 How can I help you today?", provider: "Local" };
   }
 
-  // Try DuckDuckGo Instant Answer + Wikipedia summary for factual questions
   try {
     const ddgRes = await fetch(
       `https://api.duckduckgo.com/?q=${encodeURIComponent(clean)}&format=json&no_html=1&skip_disambig=1`,
@@ -334,18 +375,15 @@ async function freeWebFallback(query) {
     if (ddgRes.ok) {
       const ddg = await ddgRes.json();
       const ans = ddg.AbstractText || ddg.Answer || ddg.Definition;
-      if (ans && ans.length > 20) {
-        return {
-          text: `${ans}\n\n*(⚡ Free Web Answer — add \`GEMINI_API_KEY\` or \`GROQ_API_KEY\` to \`.env\` for full conversational & coding AI!)*`,
-          provider: "DuckDuckGo Instant",
-        };
-      }
+      if (ans && ans.length > 20) return { text: ans, provider: "DuckDuckGo" };
     }
   } catch { }
 
   try {
-    const searchUrl = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(clean)}&limit=1&namespace=0&format=json`;
-    const sRes = await fetch(searchUrl, { signal: AbortSignal.timeout(5000) });
+    const sRes = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(clean)}&limit=1&namespace=0&format=json`,
+      { signal: AbortSignal.timeout(5000) },
+    );
     if (sRes.ok) {
       const sData = await sRes.json();
       const title = sData?.[1]?.[0];
@@ -356,57 +394,51 @@ async function freeWebFallback(query) {
         );
         if (sumRes.ok) {
           const sum = await sumRes.json();
-          if (sum?.extract) {
-            return {
-              text: `**${sum.title}**\n${sum.extract}\n\n*(⚡ Free Wiki Lookup — add \`GEMINI_API_KEY\` or \`GROQ_API_KEY\` to \`.env\` for full AI chat & coding!)*`,
-              provider: "Wikipedia",
-            };
-          }
+          if (sum?.extract) return { text: `**${sum.title}**\n${sum.extract}`, provider: "Wikipedia" };
         }
       }
     }
   } catch { }
 
   return {
-    text:
-      `🧠 I'm online and ready, but no LLM API key is set in \`/root/Bot/.env\` yet!\n\n` +
-      `**How to unlock full Antigravity-style AI in 30 seconds (100% Free):**\n` +
-      `1. Get a free **Gemini API Key** at https://aistudio.google.com/apikey *(or **Groq API Key** at https://console.groq.com)*\n` +
-      `2. Add \`GEMINI_API_KEY=your_key_here\` *(or \`GROQ_API_KEY=...\`) to \`/root/Bot/.env\`*\n` +
-      `3. Run \`pm2 restart bot-ai\` — instant full AI with memory, coding, vision & web search!`,
-    provider: "Setup Needed",
+    text: "⚠️ I'm a little busy thinking right now — please try asking again in a moment!",
+    provider: "Busy Fallback",
   };
 }
 
-async function generateAiReply({ guildId, scopeKey, personaKey, userPrompt, authorName, imageUrl }) {
+async function generateAiReply({ memoryScopeId, scopeKey, personaKey, providerPref = "auto", userPrompt, authorName, imageUrl }) {
   const persona = PERSONAS[personaKey] || PERSONAS.assistant;
-  const memories = recallMemories(guildId, userPrompt);
+  const memories = recallMemories(memoryScopeId, userPrompt);
   const memoryBlock = memories.length
-    ? `\n\nServer knowledge you have memorized:\n- ${memories.join("\n- ")}`
+    ? `\n\nSaved knowledge you have memorized:\n- ${memories.join("\n- ")}`
     : "";
   const systemPrompt =
     `${persona.prompt}\nKeep replies clear and Discord-friendly (under 1850 chars unless writing detailed code). Never use @everyone or @here.` +
     memoryBlock;
 
   const history = getHistory(scopeKey, 14);
+  const payload = { systemPrompt, history, userPrompt, authorName, imageUrl };
 
-  // 1) Google Gemini (Primary — supports Live Google Search + Vision!)
-  if (GEMINI_API_KEY) {
-    const r = await callGemini({ systemPrompt, history, userPrompt, authorName, imageUrl });
-    if (r) return r;
+  // Preferred provider order (auto = Gemini -> ChatGPT -> Groq -> OpenRouter -> Web)
+  if (providerPref === "chatgpt") {
+    const r1 = await callChatGpt(payload);
+    if (r1) return r1;
+    const r2 = await callGemini(payload);
+    if (r2) return r2;
+  } else {
+    const r1 = await callGemini(payload);
+    if (r1) return r1;
+    const r2 = await callChatGpt(payload);
+    if (r2) return r2;
   }
 
-  // 2) Groq (Ultra-fast free Llama 3.3 70B)
   if (GROQ_API_KEY) {
     try {
       const r = await callOpenAiCompatible({
         endpoint: "https://api.groq.com/openai/v1/chat/completions",
         apiKey: GROQ_API_KEY,
         model: process.env.GROQ_MODEL || "llama-3.3-70b-versatile",
-        systemPrompt,
-        history,
-        userPrompt,
-        authorName,
+        ...payload,
       });
       if (r) return r;
     } catch (err) {
@@ -414,17 +446,13 @@ async function generateAiReply({ guildId, scopeKey, personaKey, userPrompt, auth
     }
   }
 
-  // 3) OpenRouter
   if (OPENROUTER_API_KEY) {
     try {
       const r = await callOpenAiCompatible({
         endpoint: "https://openrouter.ai/api/v1/chat/completions",
         apiKey: OPENROUTER_API_KEY,
         model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
-        systemPrompt,
-        history,
-        userPrompt,
-        authorName,
+        ...payload,
         extraHeaders: { "HTTP-Referer": "https://battamizdill.com", "X-Title": "Rainfall AI Bot" },
       });
       if (r) return r;
@@ -433,29 +461,9 @@ async function generateAiReply({ guildId, scopeKey, personaKey, userPrompt, auth
     }
   }
 
-  // 4) OpenAI
-  if (OPENAI_API_KEY) {
-    try {
-      const r = await callOpenAiCompatible({
-        endpoint: "https://api.openai.com/v1/chat/completions",
-        apiKey: OPENAI_API_KEY,
-        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
-        systemPrompt,
-        history,
-        userPrompt,
-        authorName,
-      });
-      if (r) return r;
-    } catch (err) {
-      console.warn("⚠️ [AIChat] OpenAI error:", err.message);
-    }
-  }
-
-  // 5) Free Web Knowledge Fallback
   return freeWebFallback(userPrompt);
 }
 
-// Smart chunking that preserves Discord's 2000-char limit safely
 function splitDiscordMessage(text, maxLen = 1900) {
   const safe = String(text || "")
     .replace(/@(everyone|here)/gi, "@\u200b$1")
@@ -475,320 +483,334 @@ function splitDiscordMessage(text, maxLen = 1900) {
 }
 
 // ============================================================================
-// DISCORD CLIENT & RATE LIMITER
+// DUAL-BOT DISCORD CLIENTS (BOTH Rainfall & HinataCore work in DMs + Servers!)
 // ============================================================================
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.MessageContent,
-  ],
-  allowedMentions: { parse: [] },
-});
+const workers = BOT_TOKENS.map((token, idx) => ({
+  idx,
+  token,
+  ready: false,
+  client: new Client({
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMessages,
+      GatewayIntentBits.DirectMessages,
+      GatewayIntentBits.MessageContent,
+    ],
+    partials: [Partials.Channel, Partials.Message],
+    allowedMentions: { parse: [] },
+  }),
+}));
 
 const userCooldowns = new Map();
-const lastPromptByMsg = new Map(); // botMessageId -> { scopeKey, guildId, prompt, authorName, personaKey }
+const lastPromptByMsg = new Map();
 
 function checkCooldown(userId) {
   const now = Date.now();
   const prev = userCooldowns.get(userId) || 0;
-  if (now - prev < 2500) return Math.ceil((2500 - (now - prev)) / 1000);
+  if (now - prev < 2000) return Math.ceil((2000 - (now - prev)) / 1000);
   if (userCooldowns.size > 500) userCooldowns.clear();
   userCooldowns.set(userId, now);
   return 0;
 }
 
-client.once(Events.ClientReady, (c) => {
-  const activeChs = db.prepare("SELECT COUNT(*) AS n FROM aichat_config WHERE enabled = 1 AND channel_id != ''").get().n;
-  const memCount = db.prepare("SELECT COUNT(*) AS n FROM aichat_memories").get().n;
-  console.log(`⚡ Antigravity-Style AI Chatbot online as ${c.user.tag} (${c.guilds.cache.size} servers)`);
-  console.log(`🧠 Provider: ${getActiveProviderName()}`);
-  console.log(`💾 Persisted: ${activeChs} auto-chat channel(s), ${memCount} server memory fact(s)`);
-});
-
-client.on(Events.MessageCreate, async (message) => {
-  if (message.author.bot || !message.guild) return;
-  if (botLock.checkConflict(message.guild.id, "global", "ai.js")) return;
-
-  const trimmed = message.content.trim();
-  const guildId = message.guild.id;
-  const cfg = getGuildConfig(guildId);
-
-  // ── ADMIN & UTILITY COMMANDS ──────────────────────────────────────────────
-  if (trimmed.startsWith(PREFIX)) {
-    const parts = trimmed.slice(PREFIX.length).trim().split(/\s+/);
-    const cmd = (parts[0] || "").toLowerCase();
-    const rest = parts.slice(1).join(" ").trim();
-
-    // %aichat <set #channel [force] | off | mode <name> | clear | status>
-    if (cmd === "aichat" || cmd === "aibot") {
-      const sub = (parts[1] || "status").toLowerCase();
-
-      if (sub === "clear" || sub === "reset" || sub === "new") {
-        const scopeKey = `${guildId}:${message.channel.id}`;
-        const n = clearHistory(scopeKey);
-        return message.reply(`🧹 Cleared **${n}** conversation message(s) in this channel — fresh chat started!`);
-      }
-
-      if (sub === "status" || sub === "help") {
-        const pObj = PERSONAS[cfg.persona] || PERSONAS.assistant;
-        const memCount = listMemories(guildId, 500).length;
-        const embed = new EmbedBuilder()
-          .setColor(THEME.CRIMSON)
-          .setAuthor({
-            name: "⚡ AI Assistant • Control Panel",
-            iconURL: client.user?.displayAvatarURL?.(),
-          })
-          .setTitle("🔴🔵 Antigravity-Style AI Chatbot")
-          .setDescription(
-            `${THEME.DIVIDER}\n` +
-              `**Provider:** \`${getActiveProviderName()}\`\n` +
-              `**Auto-Chat Channel:** ${cfg.enabled && cfg.channel_id ? `<#${cfg.channel_id}>` : "*Not set (mention me or use `%ask`)*"}\n` +
-              `**Persona:** ${pObj.emoji} **${pObj.label}** (\`${cfg.persona}\`)\n` +
-              `**Server Memories:** **${memCount}** saved fact(s)`,
-          )
-          .addFields({
-            name: "📌 Commands",
-            value:
-              `\`${PREFIX}ask <question>\` / \`${PREFIX}ai <question>\` / \`${PREFIX}code <task>\` — Ask AI anything\n` +
-              `\`@Bot <question>\` or **Reply to my message** — Continue conversation with memory!\n` +
-              `\`${PREFIX}aichat set #channel\` — Make a channel auto-chat (no prefix needed!)\n` +
-              `\`${PREFIX}aichat mode <assistant|coder|hinglish|hinata|roast>\` — Switch style\n` +
-              `\`${PREFIX}aichat clear\` — Start a fresh conversation\n` +
-              `\`${PREFIX}teach <fact>\` · \`${PREFIX}memories\` · \`${PREFIX}forget <id>\``,
-          })
-          .setFooter({ text: "🌙 Persistent SQLite Memory • Multi-Turn Context" });
-        return message.reply({ embeds: [embed] });
-      }
-
-      if (!(await perms.requireTierMessage(message, "admin", "configure the AI chatbot"))) return;
-
-      if (sub === "set" || sub === "setup" || sub === "channel") {
-        const isForce = parts.some((a) => /^(force|--force|update|reset)$/i.test(a));
-        if (cfg.enabled && cfg.channel_id && message.guild.channels.cache.has(cfg.channel_id) && !isForce) {
-          return message.reply(
-            `✅ **AI Auto-Chat is already set up** in <#${cfg.channel_id}>! *(Survives PM2 restarts)*\n` +
-              `*(Add \`force\` to move it: \`${PREFIX}aichat set #channel force\`, or \`${PREFIX}aichat off\` to disable.)*`,
-          );
-        }
-        const ch = message.mentions.channels.first() || message.channel;
-        saveGuildConfig(guildId, { channel_id: ch.id, enabled: 1 });
-        return message.reply(
-          `✅ **AI Auto-Chat enabled in ${ch}!**\nJust type any message in ${ch} to chat naturally with multi-turn memory *(saved permanently across restarts)*!`,
-        );
-      }
-
-      if (sub === "off" || sub === "disable") {
-        saveGuildConfig(guildId, { enabled: 0 });
-        return message.reply("🛑 AI Auto-Chat channel disabled *(you can still use `@mention` or `%ask` anytime)*.");
-      }
-
-      if (sub === "mode" || sub === "persona") {
-        const target = (parts[2] || "").toLowerCase();
-        if (!PERSONAS[target]) {
-          return message.reply(
-            `🎭 Available personas: ${Object.entries(PERSONAS)
-              .map(([k, v]) => `\`${k}\` (${v.emoji} ${v.label})`)
-              .join(" · ")}`,
-          );
-        }
-        saveGuildConfig(guildId, { persona: target });
-        return message.reply(`✅ AI persona switched to ${PERSONAS[target].emoji} **${PERSONAS[target].label}**!`);
-      }
-      return;
-    }
-
-    // %teach <fact>
-    if (cmd === "teach") {
-      if (!(await perms.requireTierMessage(message, "admin", "teach the AI chatbot"))) return;
-      if (!rest) return message.reply(`Usage: \`${PREFIX}teach <fact for the AI to remember>\``);
-      const id = addMemory(guildId, rest, message.author.username);
-      return message.reply(`🧠 Memorized **#${id}**: **${rest}** *(persists across restarts!)*`);
-    }
-
-    // %memories
-    if (cmd === "memories") {
-      const rows = listMemories(guildId, 20);
-      if (!rows.length) {
-        return message.reply(`🧠 No custom server memories yet! Admins can add them with \`${PREFIX}teach <fact>\`.`);
-      }
-      const list = rows.map((r) => `**#${r.id}** — ${r.fact} *(by ${r.added_by})*`).join("\n");
-      return message.reply({
-        embeds: [
-          new EmbedBuilder()
-            .setColor(THEME.SAPPHIRE)
-            .setTitle(`🧠 Server AI Memories (${rows.length})`)
-            .setDescription(list.slice(0, 3900))
-            .setFooter({ text: `Remove with ${PREFIX}forget <id>` }),
-        ],
-      });
-    }
-
-    // %forget <id>
-    if (cmd === "forget") {
-      if (!(await perms.requireTierMessage(message, "admin", "delete AI memories"))) return;
-      const id = parseInt(parts[1], 10);
-      if (!id) return message.reply(`Usage: \`${PREFIX}forget <memory-id>\``);
-      const deleted = deleteMemory(guildId, id);
-      return message.reply(deleted ? `🗑️ Forgot memory **#${id}**.` : `❌ Memory **#${id}** not found.`);
-    }
-
-    // %ask / %ai / %code <prompt>
-    if (cmd === "ask" || cmd === "ai" || cmd === "code") {
-      if (!rest) {
-        return message.reply(`Usage: \`${PREFIX}${cmd} <your question or coding prompt>\``);
-      }
-      const wait = checkCooldown(message.author.id);
-      if (wait) return message.reply(`⏳ Wait ${wait}s before sending another AI request.`);
-
-      const forcedPersona = cmd === "code" ? "coder" : cfg.persona;
-      return respondWithAi(message, rest, forcedPersona);
-    }
-
-    // Ignore other prefix commands (handled by other bots!)
-    return;
-  }
-
-  // ── NATURAL CONVERSATION TRIGGERS ─────────────────────────────────────────
-  const isAutoChannel = Boolean(cfg.enabled && cfg.channel_id && message.channel.id === cfg.channel_id);
-  const isMentioned = message.mentions.has(client.user);
-  let isReplyToMe = false;
-  if (message.reference?.messageId) {
-    const refMsg =
-      message.channel.messages.cache.get(message.reference.messageId) ||
-      (await message.channel.messages.fetch(message.reference.messageId).catch(() => null));
-    if (refMsg?.author?.id === client.user.id) isReplyToMe = true;
-  }
-
-  if (!isAutoChannel && !isMentioned && !isReplyToMe) return;
-
-  const cleanPrompt = trimmed.replace(new RegExp(`<@!?${client.user.id}>`, "g"), "").trim();
-  const imgAtt = message.attachments.find((a) => (a.contentType || "").startsWith("image/"));
-  if (!cleanPrompt && !imgAtt) return;
-
-  const wait = checkCooldown(message.author.id);
-  if (wait) return;
-
-  if (!isAutoChannel) {
-    const routed = await channelRouter.prepareFeatureMessage(message, "aiassistant");
-    if (!routed) return;
-    message = routed;
-  }
-
-  return respondWithAi(
-    message,
-    cleanPrompt || "Describe or help with this image.",
-    cfg.persona,
-    imgAtt?.url || null,
-  );
-});
-
-async function respondWithAi(message, prompt, personaKey, imageUrl = null) {
-  const guildId = message.guild.id;
-  const scopeKey = `${guildId}:${message.channel.id}`;
+async function respondWithAi({ worker, message, prompt, personaKey, providerPref, memoryScopeId, scopeKey, imageUrl = null }) {
   const targetCh = message.routedChannel || message.channel;
-
   await targetCh.sendTyping().catch(() => {});
 
   try {
     const result = await generateAiReply({
-      guildId,
+      memoryScopeId,
       scopeKey,
       personaKey,
+      providerPref,
       userPrompt: prompt,
       authorName: message.author.username,
       imageUrl,
     });
 
     appendHistory(scopeKey, "user", message.author.username, prompt);
-    appendHistory(scopeKey, "assistant", client.user.username, result.text);
+    appendHistory(scopeKey, "assistant", worker.client.user.username, result.text);
 
     const chunks = splitDiscordMessage(result.text, 1900);
     const controls = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId("ai_regen")
-        .setLabel("Regenerate")
-        .setEmoji("🔄")
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId("ai_clear")
-        .setLabel("New Chat")
-        .setEmoji("🧹")
-        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId("ai_regen").setLabel("Regenerate").setEmoji("🔄").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId("ai_clear").setLabel("New Chat").setEmoji("🧹").setStyle(ButtonStyle.Primary),
     );
 
     let lastSent = null;
     for (let i = 0; i < chunks.length; i++) {
       const isLast = i === chunks.length - 1;
-      const payload = {
-        content: chunks[i],
-        ...(isLast ? { components: [controls] } : {}),
-      };
-      if (i === 0) {
-        lastSent = await message.reply(payload);
-      } else {
-        lastSent = await targetCh.send(payload);
-      }
+      const payload = { content: chunks[i], ...(isLast ? { components: [controls] } : {}) };
+      lastSent = i === 0 ? await message.reply(payload) : await targetCh.send(payload);
     }
 
     if (lastSent) {
       if (lastPromptByMsg.size > 150) lastPromptByMsg.clear();
       lastPromptByMsg.set(lastSent.id, {
         scopeKey,
-        guildId,
+        memoryScopeId,
         prompt,
         authorName: message.author.username,
         personaKey,
+        providerPref,
       });
     }
   } catch (err) {
-    console.error("❌ [AIChat] Reply error:", err.message || err);
-    await message.reply("⚠️ Hit a temporary snag generating a reply — please try again!").catch(() => {});
+    console.error(`❌ [AIChat #${worker.idx + 1}] Reply error:`, err.message || err);
+    await message.reply("⚠️ Hit a temporary snag — please try again!").catch(() => {});
   }
 }
 
-// ── Interactive Buttons (Regenerate / New Chat) ────────────────────────────
-client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isButton()) return;
-  if (interaction.customId === "ai_clear") {
-    const scopeKey = `${interaction.guildId}:${interaction.channelId}`;
-    const n = clearHistory(scopeKey);
-    return interaction.reply({
-      content: `🧹 Cleared **${n}** chat turn(s) — fresh AI conversation started!`,
-      ephemeral: true,
+for (const worker of workers) {
+  const wc = worker.client;
+
+  wc.once(Events.ClientReady, (c) => {
+    worker.ready = true;
+    console.log(`⚡ [AI Bot #${worker.idx + 1}] Online as ${c.user.tag} (${c.guilds.cache.size} servers · DMs enabled)`);
+    if (worker.idx === 0) {
+      console.log(`🧠 Active AI Providers: ${getActiveProvidersLabel()}`);
+    }
+  });
+
+  wc.on(Events.MessageCreate, async (message) => {
+    if (message.author.bot) return;
+    const isDM = !message.guild;
+    const trimmed = message.content.trim();
+
+    if (!isDM && botLock.checkConflict(message.guild.id, "global", "ai.js")) return;
+
+    const primaryInGuild =
+      !isDM && worker.idx > 0 && workers[0]?.ready && workers[0].client.guilds.cache.has(message.guild.id);
+
+    const configId = isDM ? `dm:${message.author.id}` : message.guild.id;
+    const scopeKey = isDM ? `dm:${worker.idx}:${message.author.id}` : `${message.guild.id}:${message.channel.id}`;
+    const cfg = getScopeConfig(configId);
+
+    // ── PREFIX COMMANDS ─────────────────────────────────────────────────────
+    if (trimmed.startsWith(PREFIX)) {
+      const parts = trimmed.slice(PREFIX.length).trim().split(/\s+/);
+      const cmd = (parts[0] || "").toLowerCase();
+      const rest = parts.slice(1).join(" ").trim();
+
+      // In DMs, skip commands handled by other DM bots (Learning, Memes, ToD, Hinata, Help)
+      if (isDM && OTHER_DM_COMMANDS.has(cmd)) return;
+
+      // In servers where Bot 1 is present, Bot 2 skips shared prefix commands (prevents duplicates!)
+      if (primaryInGuild) return;
+
+      if (cmd === "aichat" || cmd === "aibot") {
+        const sub = (parts[1] || "status").toLowerCase();
+
+        if (sub === "clear" || sub === "reset" || sub === "new") {
+          const n = clearHistory(scopeKey);
+          return message.reply(`🧹 Cleared **${n}** chat message(s) — fresh conversation started!`);
+        }
+
+        if (sub === "mode" || sub === "persona") {
+          if (!isDM && !(await perms.requireTierMessage(message, "admin", "change AI persona"))) return;
+          const target = (parts[2] || "").toLowerCase();
+          if (!PERSONAS[target]) {
+            return message.reply(
+              `🎭 Available personas: ${Object.entries(PERSONAS)
+                .map(([k, v]) => `\`${k}\` (${v.emoji} ${v.label})`)
+                .join(" · ")}`,
+            );
+          }
+          saveScopeConfig(configId, { persona: target });
+          return message.reply(`✅ AI persona switched to ${PERSONAS[target].emoji} **${PERSONAS[target].label}**!`);
+        }
+
+        if (sub === "provider" || sub === "model") {
+          if (!isDM && !(await perms.requireTierMessage(message, "admin", "change AI provider"))) return;
+          const pref = (parts[2] || "").toLowerCase();
+          if (!["auto", "gemini", "chatgpt"].includes(pref)) {
+            return message.reply(`Usage: \`${PREFIX}aichat model <auto|gemini|chatgpt>\``);
+          }
+          saveScopeConfig(configId, { provider_pref: pref });
+          return message.reply(`✅ Preferred AI engine set to **${pref.toUpperCase()}** (with automatic failover).`);
+        }
+
+        if (sub === "status" || sub === "help") {
+          const pObj = PERSONAS[cfg.persona] || PERSONAS.assistant;
+          const memCount = listMemories(configId, 500).length;
+          const embed = new EmbedBuilder()
+            .setColor(THEME.CRIMSON)
+            .setAuthor({ name: `⚡ ${wc.user.username} AI • Control Panel`, iconURL: wc.user.displayAvatarURL() })
+            .setTitle("🔴🔵 Antigravity-Style AI Chatbot")
+            .setDescription(
+              `${THEME.DIVIDER}\n` +
+                `**Active Engines:** \`${getActiveProvidersLabel()}\`\n` +
+                `**Mode:** \`${(cfg.provider_pref || "auto").toUpperCase()}\` · **Persona:** ${pObj.emoji} **${pObj.label}**\n` +
+                (isDM
+                  ? "**DM Chat:** 🟢 **ACTIVE** *(Just type normally here!)*"
+                  : `**Auto-Chat Channel:** ${cfg.enabled && cfg.channel_id ? `<#${cfg.channel_id}>` : "*Not set (mention me or use `%ask`)*"}`) +
+                `\n**Memories:** **${memCount}** saved fact(s)`,
+            )
+            .addFields({
+              name: "📌 Commands",
+              value:
+                `\`${PREFIX}ask <q>\` · \`${PREFIX}ai <q>\` · \`${PREFIX}code <task>\` — Ask AI anything\n` +
+                `**DM me directly** (either Rainfall or HinataCore!) or **@mention** / **Reply** in server\n` +
+                `\`${PREFIX}aichat mode <assistant|coder|hinglish|hinata|roast>\`\n` +
+                `\`${PREFIX}aichat model <auto|gemini|chatgpt>\` · \`${PREFIX}aichat clear\`\n` +
+                (!isDM ? `\`${PREFIX}aichat set #channel\` · \`${PREFIX}teach <fact>\` · \`${PREFIX}memories\`` : `\`${PREFIX}teach <fact>\` · \`${PREFIX}memories\``),
+            })
+            .setFooter({ text: "🌙 Dual-Bot DM + Server AI • Persistent Memory" });
+          return message.reply({ embeds: [embed] });
+        }
+
+        if (isDM) return;
+        if (!(await perms.requireTierMessage(message, "admin", "configure the AI chatbot"))) return;
+
+        if (sub === "set" || sub === "setup" || sub === "channel") {
+          const isForce = parts.some((a) => /^(force|--force|update|reset)$/i.test(a));
+          if (cfg.enabled && cfg.channel_id && message.guild.channels.cache.has(cfg.channel_id) && !isForce) {
+            return message.reply(
+              `✅ **AI Auto-Chat is already set up** in <#${cfg.channel_id}>! *(Add \`force\` to move it.)*`,
+            );
+          }
+          const ch = message.mentions.channels.first() || message.channel;
+          saveScopeConfig(configId, { channel_id: ch.id, enabled: 1 });
+          return message.reply(`✅ **AI Auto-Chat enabled in ${ch}!** Type naturally to chat with memory.`);
+        }
+
+        if (sub === "off" || sub === "disable") {
+          saveScopeConfig(configId, { enabled: 0 });
+          return message.reply("🛑 AI Auto-Chat channel disabled *(mentions, DMs, and `%ask` still work)*.");
+        }
+        return;
+      }
+
+      if (cmd === "teach") {
+        if (!isDM && !(await perms.requireTierMessage(message, "admin", "teach the AI chatbot"))) return;
+        if (!rest) return message.reply(`Usage: \`${PREFIX}teach <fact for me to remember>\``);
+        const id = addMemory(configId, rest, message.author.username);
+        return message.reply(`🧠 Memorized **#${id}**: **${rest}**`);
+      }
+
+      if (cmd === "memories") {
+        const rows = listMemories(configId, 20);
+        if (!rows.length) return message.reply(`🧠 No saved memories yet! Add one with \`${PREFIX}teach <fact>\`.`);
+        const list = rows.map((r) => `**#${r.id}** — ${r.fact}`).join("\n");
+        return message.reply({
+          embeds: [
+            new EmbedBuilder()
+              .setColor(THEME.SAPPHIRE)
+              .setTitle(`🧠 Saved AI Memories (${rows.length})`)
+              .setDescription(list.slice(0, 3900))
+              .setFooter({ text: `Remove with ${PREFIX}forget <id>` }),
+          ],
+        });
+      }
+
+      if (cmd === "forget") {
+        if (!isDM && !(await perms.requireTierMessage(message, "admin", "delete AI memories"))) return;
+        const id = parseInt(parts[1], 10);
+        if (!id) return message.reply(`Usage: \`${PREFIX}forget <id>\``);
+        return message.reply(deleteMemory(configId, id) ? `🗑️ Forgot memory **#${id}**.` : `❌ Memory **#${id}** not found.`);
+      }
+
+      if (cmd === "ask" || cmd === "ai" || cmd === "code") {
+        if (!rest) return message.reply(`Usage: \`${PREFIX}${cmd} <your question>\``);
+        const wait = checkCooldown(message.author.id);
+        if (wait) return message.reply(`⏳ Wait ${wait}s before sending another AI request.`);
+        return respondWithAi({
+          worker,
+          message,
+          prompt: rest,
+          personaKey: cmd === "code" ? "coder" : cfg.persona,
+          providerPref: cfg.provider_pref,
+          memoryScopeId: configId,
+          scopeKey,
+        });
+      }
+
+      return;
+    }
+
+    // ── NATURAL CONVERSATION TRIGGERS ───────────────────────────────────────
+    const isMentioned = !isDM && message.mentions.has(wc.user);
+    const isAutoChannel = !isDM && !primaryInGuild && Boolean(cfg.enabled && cfg.channel_id && message.channel.id === cfg.channel_id);
+    let isReplyToMe = false;
+    if (!isDM && message.reference?.messageId) {
+      const refMsg =
+        message.channel.messages.cache.get(message.reference.messageId) ||
+        (await message.channel.messages.fetch(message.reference.messageId).catch(() => null));
+      if (refMsg?.author?.id === wc.user.id) isReplyToMe = true;
+    }
+
+    if (!isDM && !isAutoChannel && !isMentioned && !isReplyToMe) return;
+
+    const cleanPrompt = trimmed.replace(new RegExp(`<@!?${wc.user.id}>`, "g"), "").trim();
+    const imgAtt = message.attachments.find((a) => (a.contentType || "").startsWith("image/"));
+    if (!cleanPrompt && !imgAtt) return;
+
+    const wait = checkCooldown(message.author.id);
+    if (wait) return;
+
+    if (!isDM && !isAutoChannel && worker.idx === 0) {
+      const routed = await channelRouter.prepareFeatureMessage(message, "aiassistant");
+      if (!routed) return;
+      message = routed;
+    }
+
+    return respondWithAi({
+      worker,
+      message,
+      prompt: cleanPrompt || "Describe or help with this image.",
+      personaKey: cfg.persona,
+      providerPref: cfg.provider_pref,
+      memoryScopeId: configId,
+      scopeKey,
+      imageUrl: imgAtt?.url || null,
     });
-  }
-  if (interaction.customId === "ai_regen") {
-    const ctx = lastPromptByMsg.get(interaction.message.id);
-    if (!ctx) {
-      return interaction.reply({ content: "ℹ️ That prompt expired — just send a new message!", ephemeral: true });
+  });
+
+  wc.on(Events.InteractionCreate, async (interaction) => {
+    if (!interaction.isButton()) return;
+    if (interaction.customId === "ai_clear") {
+      const scopeKey = interaction.guildId
+        ? `${interaction.guildId}:${interaction.channelId}`
+        : `dm:${worker.idx}:${interaction.user.id}`;
+      const n = clearHistory(scopeKey);
+      return interaction.reply({ content: `🧹 Cleared **${n}** chat turn(s) — fresh chat started!`, ephemeral: true });
     }
-    await interaction.deferUpdate();
-    try {
-      const result = await generateAiReply({
-        guildId: ctx.guildId,
-        scopeKey: ctx.scopeKey,
-        personaKey: ctx.personaKey,
-        userPrompt: ctx.prompt,
-        authorName: ctx.authorName,
-      });
-      const chunks = splitDiscordMessage(result.text, 1900);
-      await interaction.editReply({ content: chunks[0] });
-    } catch {
-      // Keep original reply on regen failure
+    if (interaction.customId === "ai_regen") {
+      const ctx = lastPromptByMsg.get(interaction.message.id);
+      if (!ctx) return interaction.reply({ content: "ℹ️ That prompt expired — just send a new message!", ephemeral: true });
+      await interaction.deferUpdate();
+      try {
+        const result = await generateAiReply({
+          memoryScopeId: ctx.memoryScopeId,
+          scopeKey: ctx.scopeKey,
+          personaKey: ctx.personaKey,
+          providerPref: ctx.providerPref,
+          userPrompt: ctx.prompt,
+          authorName: ctx.authorName,
+        });
+        await interaction.editReply({ content: splitDiscordMessage(result.text, 1900)[0] });
+      } catch { }
     }
-  }
-});
+  });
+}
 
 function shutdown(sig) {
   console.log(`🛑 [AIChat] Shutting down (${sig})...`);
   try { db.close(); } catch { }
-  try { client.destroy(); } catch { }
+  for (const w of workers) {
+    try { w.client.destroy(); } catch { }
+  }
   process.exit(0);
 }
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 
-botLock.attachClientLockGuard(client, "ai.js", { scope: "ai" });
-client.login(BOT_TOKEN);
+botLock.attachClientLockGuard(workers[0].client, "ai.js", { scope: "ai" });
+Promise.all(
+  workers.map((w) =>
+    w.client.login(w.token).catch((err) => {
+      console.error(`❌ [AIChat #${w.idx + 1}] Login failed:`, err.message);
+    }),
+  ),
+);

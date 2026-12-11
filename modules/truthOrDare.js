@@ -321,7 +321,7 @@ function splitWyrOptions(question) {
   return ["Option A", "Option B"];
 }
 
-function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
+function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null, dmOnly = false }) {
   const dbPath = path.join(dataDir, "truthordare.sqlite");
   const tdb = openSafeDatabase(dbPath, { label: "TruthOrDare" });
 
@@ -563,7 +563,8 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
 
   // ── Message Commands ─────────────────────────────────────────────────────
   client.on(Events.MessageCreate, async (message) => {
-    if (message.author.bot || !message.guild) return;
+    if (message.author.bot) return;
+    if (dmOnly && message.guild) return;
     if (!message.content.startsWith(prefix)) return;
 
     const raw = message.content.slice(prefix.length).trim();
@@ -574,26 +575,31 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
     const handled = new Set(["truth", "dare", "tod", "randomtod", "wyr", "nhie", "paranoia"]);
     if (!handled.has(cmd)) return;
 
-    if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
-    const isAdminSub = cmd === "tod" && ["rating", "config", "del", "delete", "remove", "reset"].includes((args[1] || "").toLowerCase());
-    if (!isAdminSub) {
-      message = await channelRouter.prepareFeatureMessage(message, "truthordare");
-      if (!message) return;
+    const isDM = !message.guild;
+    const scopeGuildId = message.guild?.id || "dm";
+
+    if (!isDM) {
+      if (botLock.checkConflict(message.guild.id, "global", "antinuke-suite")) return;
+      const isAdminSub = cmd === "tod" && ["rating", "config", "del", "delete", "remove", "reset"].includes((args[1] || "").toLowerCase());
+      if (!isAdminSub) {
+        message = await channelRouter.prepareFeatureMessage(message, "truthordare");
+        if (!message) return;
+      }
     }
 
     // 1) %truth [@user | custom]  |  %dare [@user | custom]  |  %randomtod [@user]
     if (cmd === "truth" || cmd === "dare" || cmd === "randomtod") {
       const target = message.mentions.users.first() || message.author;
       const actualType = cmd === "randomtod" ? (Math.random() < 0.5 ? "truth" : "dare") : cmd;
-      const preferCustom = args.some((a) => a.toLowerCase() === "custom");
-      const promptObj = await getPrompt(message.guild.id, actualType, preferCustom);
+      const preferCustom = !isDM && args.some((a) => a.toLowerCase() === "custom");
+      const promptObj = await getPrompt(scopeGuildId, actualType, preferCustom);
       const sent = await message.reply({
         content: target.id !== message.author.id ? `${target}, you've been challenged by ${message.author}!` : undefined,
         embeds: [buildTodEmbed(actualType, promptObj, target, message.author)],
         components: [buildTodButtons(false)],
       });
       promptSessions.set(sent.id, {
-        guildId: message.guild.id,
+        guildId: scopeGuildId,
         targetId: target.id,
         type: actualType,
         question: promptObj.question,
@@ -605,7 +611,7 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
 
     // 2) %wyr — Would You Rather with live voting bar
     if (cmd === "wyr") {
-      const promptObj = await getPrompt(message.guild.id, "wyr");
+      const promptObj = await getPrompt(scopeGuildId, "wyr");
       const [optA, optB] = splitWyrOptions(promptObj.question);
       const embed = new EmbedBuilder()
         .setColor(0x6366f1)
@@ -635,7 +641,7 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
 
     // 3) %nhie — Never Have I Ever with live voting bar
     if (cmd === "nhie") {
-      const promptObj = await getPrompt(message.guild.id, "nhie");
+      const promptObj = await getPrompt(scopeGuildId, "nhie");
       const embed = new EmbedBuilder()
         .setColor(0xf59e0b)
         .setTitle("🙋 Never Have I Ever...")
@@ -663,7 +669,7 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
     // 4) %paranoia [@user] — Secret Question + 50/50 Coin Flip Reveal!
     if (cmd === "paranoia") {
       const target = message.mentions.users.first() || message.author;
-      const promptObj = await getPrompt(message.guild.id, "paranoia");
+      const promptObj = await getPrompt(scopeGuildId, "paranoia");
       const embed = new EmbedBuilder()
         .setColor(0xa855f7)
         .setTitle("🕵️ Paranoia — Secret Question")
@@ -708,8 +714,12 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
               `🏆 **Leaderboard & Stats:** \`${prefix}tod lb\` · \`${prefix}tod stats [@user]\``,
           );
         const sent = await message.reply({ embeds: [embed], components: [buildTodButtons(true)] });
-        promptSessions.set(sent.id, { guildId: message.guild.id, targetId: message.author.id, type: "truth", resolved: true });
+        promptSessions.set(sent.id, { guildId: scopeGuildId, targetId: message.author.id, type: "truth", resolved: true });
         return;
+      }
+
+      if (isDM && ["party", "spin", "lobby", "add", "custom", "list", "del", "delete", "remove", "rating", "config", "reset"].includes(sub)) {
+        return message.reply(`ℹ️ \`${prefix}tod ${sub}\` is a server-only command! In DMs you can play \`${prefix}truth\`, \`${prefix}dare\`, \`${prefix}tod\`, \`${prefix}wyr\`, \`${prefix}nhie\`, \`${prefix}paranoia\`, \`${prefix}tod stats\`, and \`${prefix}tod lb\`.`);
       }
 
       if (sub === "party" || sub === "spin" || sub === "lobby") {
@@ -763,7 +773,7 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
 
       if (sub === "stats" || sub === "profile") {
         const target = message.mentions.users.first() || message.author;
-        const row = tdb.prepare("SELECT * FROM tod_stats WHERE guild_id = ? AND user_id = ?").get(message.guild.id, target.id);
+        const row = tdb.prepare("SELECT * FROM tod_stats WHERE guild_id = ? AND user_id = ?").get(scopeGuildId, target.id);
         const s = row || { truths_done: 0, dares_done: 0, skips: 0, streak: 0, best_streak: 0, points: 0 };
         const embed = new EmbedBuilder()
           .setColor(0xec4899)
@@ -784,7 +794,7 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
       if (sub === "lb" || sub === "leaderboard" || sub === "top") {
         const rows = tdb
           .prepare("SELECT * FROM tod_stats WHERE guild_id = ? ORDER BY points DESC LIMIT 10")
-          .all(message.guild.id);
+          .all(scopeGuildId);
         if (!rows.length) {
           return message.reply(`🏆 No Truth or Dare scores yet! Start playing with \`${prefix}truth\` or \`${prefix}dare\`!`);
         }
@@ -797,7 +807,7 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
           .join("\n");
         const embed = new EmbedBuilder()
           .setColor(0xec4899)
-          .setTitle(`🏆 ${message.guild.name} — Truth or Dare Leaderboard`)
+          .setTitle(`🏆 ${message.guild ? message.guild.name : "DM"} — Truth or Dare Leaderboard`)
           .setDescription(desc)
           .setTimestamp();
         return message.reply({ embeds: [embed] });
@@ -844,9 +854,11 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
 
   // ── Button Interactions ──────────────────────────────────────────────────
   client.on(Events.InteractionCreate, async (interaction) => {
+    if (dmOnly && interaction.guildId) return;
     if (!interaction.isButton()) return;
     const id = interaction.customId;
     if (!id.startsWith("tod_")) return;
+    const scopeGuildId = interaction.guildId || "dm";
 
     try {
       // Next Truth / Dare / Random
@@ -854,13 +866,13 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
         await interaction.deferReply();
         const nextType =
           id === "tod_next_truth" ? "truth" : id === "tod_next_dare" ? "dare" : Math.random() < 0.5 ? "truth" : "dare";
-        const promptObj = await getPrompt(interaction.guildId, nextType);
+        const promptObj = await getPrompt(scopeGuildId, nextType);
         const sent = await interaction.editReply({
           embeds: [buildTodEmbed(nextType, promptObj, interaction.user)],
           components: [buildTodButtons(false)],
         });
         promptSessions.set(sent.id, {
-          guildId: interaction.guildId,
+          guildId: scopeGuildId,
           targetId: interaction.user.id,
           type: nextType,
           question: promptObj.question,
@@ -940,7 +952,7 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "d
       if (id === "tod_next_wyr" || id === "tod_next_nhie") {
         await interaction.deferReply();
         const mode = id === "tod_next_wyr" ? "wyr" : "nhie";
-        const promptObj = await getPrompt(interaction.guildId, mode);
+        const promptObj = await getPrompt(scopeGuildId, mode);
         const [optA, optB] = mode === "wyr" ? splitWyrOptions(promptObj.question) : ["I Have!", "Never"];
         const embed =
           mode === "wyr"
