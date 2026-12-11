@@ -2230,16 +2230,41 @@ class GuildMusicQueue {
             pipeline = null;
           }
         }
-        // Automatic SoundCloud fallback if YouTube returns 403 / age-block on VPS IP!
+        // Automatic SoundCloud fallback if YouTube requires sign-in / returns 403 on VPS IP
         if (!pipeline && nextTrack.source !== "soundcloud" && nextTrack.source !== "direct") {
           console.warn(
             `⚠️ Primary stream failed for "${nextTrack.title}" (${primaryErr.message}). Trying SoundCloud fallback...`,
           );
-          const scQuery = `${nextTrack.title} ${nextTrack.artist !== "Unknown Artist" ? nextTrack.artist : ""}`.trim();
-          const scData = await runYtDlpJson(`scsearch1:${scQuery}`, ["--flat-playlist"]);
-          const scFirst = Array.isArray(scData.entries) ? scData.entries[0] : scData;
-          if (!scFirst?.webpage_url && !scFirst?.url) throw primaryErr;
-          nextTrack.streamUrl = scFirst.webpage_url || scFirst.url;
+          const cleanTitle = String(nextTrack.title || "")
+            .replace(/\((official\s*(music\s*)?(video|audio|lyric(s)?|visualizer|mv)|lyrics?|hd|4k|full\s*(song|video|audio)|prod\.?[^)]*)\)/gi, " ")
+            .replace(/\[(official\s*(music\s*)?(video|audio|lyric(s)?|mv)|lyrics?|hd|4k)[^\]]*\]/gi, " ")
+            .replace(/\|.*$/g, " ")
+            .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          const cleanArtist = nextTrack.artist && nextTrack.artist !== "Unknown Artist"
+            ? String(nextTrack.artist).replace(/\s*-\s*Topic$/i, "").trim()
+            : "";
+          const queries = Array.from(
+            new Set([
+              `${cleanTitle} ${cleanArtist}`.trim(),
+              cleanTitle,
+              `${nextTrack.title}`.trim(),
+            ].filter(Boolean)),
+          );
+          let scEntry = null;
+          for (const q of queries) {
+            try {
+              const scData = await runYtDlpJson(`scsearch3:${q}`, ["--flat-playlist"]);
+              const entries = Array.isArray(scData.entries) ? scData.entries : [scData];
+              scEntry = entries.find((e) => e && (e.webpage_url || e.url));
+              if (scEntry) break;
+            } catch {
+              // try next cleaned query
+            }
+          }
+          if (!scEntry?.webpage_url && !scEntry?.url) throw primaryErr;
+          nextTrack.streamUrl = scEntry.webpage_url || scEntry.url;
           pipeline = await createTrackAudioPipeline(nextTrack, {
             filterKey: this.filter,
             seekSec,

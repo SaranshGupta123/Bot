@@ -275,9 +275,9 @@ async function fetchImageInlinePart(imageUrl) {
 async function callGemini({ systemPrompt, history, userPrompt, authorName, imageUrl }) {
   if (!geminiClient) return null;
   const models = [
-    process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash",
+    process.env.GEMINI_CHAT_MODEL || "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash",
   ];
   const contents = [];
 
@@ -303,7 +303,7 @@ async function callGemini({ systemPrompt, history, userPrompt, authorName, image
           contents,
           config: { systemInstruction: systemPrompt, temperature: 0.7 },
         }),
-        new Promise((_, rej) => setTimeout(() => rej(new Error("Gemini timeout")), 15000)),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("Gemini timeout")), 20000)),
       ]);
       const text = (res?.text || "").trim();
       if (text) return { text, provider: `Gemini (${model})` };
@@ -768,18 +768,19 @@ for (const worker of workers) {
 
   wc.on(Events.InteractionCreate, async (interaction) => {
     if (!interaction.isButton()) return;
-    if (interaction.customId === "ai_clear") {
-      const scopeKey = interaction.guildId
-        ? `${interaction.guildId}:${interaction.channelId}`
-        : `dm:${worker.idx}:${interaction.user.id}`;
-      const n = clearHistory(scopeKey);
-      return interaction.reply({ content: `🧹 Cleared **${n}** chat turn(s) — fresh chat started!`, ephemeral: true });
-    }
-    if (interaction.customId === "ai_regen") {
-      const ctx = lastPromptByMsg.get(interaction.message.id);
-      if (!ctx) return interaction.reply({ content: "ℹ️ That prompt expired — just send a new message!", ephemeral: true });
-      await interaction.deferUpdate();
-      try {
+    if (interaction.customId !== "ai_clear" && interaction.customId !== "ai_regen") return;
+    try {
+      if (interaction.customId === "ai_clear") {
+        const scopeKey = interaction.guildId
+          ? `${interaction.guildId}:${interaction.channelId}`
+          : `dm:${worker.idx}:${interaction.user.id}`;
+        const n = clearHistory(scopeKey);
+        return await interaction.reply({ content: `🧹 Cleared **${n}** chat turn(s) — fresh chat started!`, flags: 64 });
+      }
+      if (interaction.customId === "ai_regen") {
+        const ctx = lastPromptByMsg.get(interaction.message.id);
+        if (!ctx) return await interaction.reply({ content: "ℹ️ That prompt expired — just send a new message!", flags: 64 });
+        await interaction.deferUpdate();
         const result = await generateAiReply({
           memoryScopeId: ctx.memoryScopeId,
           scopeKey: ctx.scopeKey,
@@ -789,7 +790,10 @@ for (const worker of workers) {
           authorName: ctx.authorName,
         });
         await interaction.editReply({ content: splitDiscordMessage(result.text, 1900)[0] });
-      } catch { }
+      }
+    } catch (err) {
+      if (err?.code === 10062 || err?.code === 40060) return; // Stale/already-acknowledged interaction
+      console.error("❌ [AIChat] Button error:", err.message);
     }
   });
 }
