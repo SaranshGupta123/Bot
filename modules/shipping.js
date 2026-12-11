@@ -159,7 +159,7 @@ async function fetchReactionGif(action) {
   return { url: null, anime: null };
 }
 
-function initShippingModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%" }) {
+function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%" }) {
   const dbPath = path.join(dataDir, "shipping.sqlite");
   const sdb = openSafeDatabase(dbPath, { label: "ShippingBot" });
 

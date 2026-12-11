@@ -74,5 +74,6 @@ module.exports = {
     makeApp("bot2-tagroles", "./gifpic2.js", "250M"),            // %setup Server Tag Rewards
     makeApp("bot2-minecraft", "./minecraft.js", "250M"),         // /mcstatus
     makeApp("bot2-rolesgiving", "./Rolesgiving.js", "250M"),     // /panel Rules & Quiz Role Panels
+    makeApp("bot-learn", "./learnBot.js", "250M"),               // %learn / %lesson / %lquiz / %translate / %explain (Languages & Subjects)
   ],
 };

@@ -45,6 +45,7 @@ const { initBirthdayModule } = require("./modules/birthdays");
 const { initMcBridgeModule } = require("./modules/mcBridge");
 const { initPortfolioModule } = require("./modules/portfolioBot");
 const { initMovieNightModule } = require("./modules/movieNight");
+const { initHinataPicsModule } = require("./modules/hinataPics");
 const channelRouter = require("./modules/channelRouter");
 const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
@@ -600,6 +601,7 @@ const bdayMod = initBirthdayModule(moduleContext);
 const mcBridgeMod = initMcBridgeModule(moduleContext);
 const portfolioMod = initPortfolioModule(moduleContext);
 const movieMod = initMovieNightModule(moduleContext);
+const hinataPicsMod = initHinataPicsModule(moduleContext);
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -1895,11 +1897,12 @@ client.on(Events.MessageCreate, async (message) => {
 // ============================================================================
 
 const oauthCache = new Map(); // token -> { user, guilds, exp }
+const OAUTH_CACHE_MAX = 500;
 
 async function verifyDiscordUser(authHeader) {
   if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice(7).trim();
-  if (!token) return null;
+  if (!token || token.length > 512 || /[\s\r\n]/.test(token)) return null;
 
   const cached = oauthCache.get(token);
   if (cached && cached.exp > Date.now()) {
@@ -1910,9 +1913,11 @@ async function verifyDiscordUser(authHeader) {
     const [userRes, guildsRes] = await Promise.all([
       fetch("https://discord.com/api/v10/users/@me", {
         headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(8000),
       }),
       fetch("https://discord.com/api/v10/users/@me/guilds", {
         headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(8000),
       }),
     ]);
 
@@ -1920,6 +1925,17 @@ async function verifyDiscordUser(authHeader) {
     const user = await userRes.json();
     const guilds = await guildsRes.json();
     if (!user?.id || !Array.isArray(guilds)) return null;
+
+    if (oauthCache.size >= OAUTH_CACHE_MAX) {
+      const now = Date.now();
+      for (const [k, v] of oauthCache.entries()) {
+        if (v.exp <= now) oauthCache.delete(k);
+      }
+      if (oauthCache.size >= OAUTH_CACHE_MAX) {
+        const oldest = oauthCache.keys().next().value;
+        if (oldest) oauthCache.delete(oldest);
+      }
+    }
 
     const entry = { user, guilds, exp: Date.now() + 45_000 };
     oauthCache.set(token, entry);
@@ -1929,15 +1945,41 @@ async function verifyDiscordUser(authHeader) {
   }
 }
 
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || "")
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://battamizdill.com",
+  "https://www.battamizdill.com",
+  "https://battamizdill.pages.dev",
+  "https://battamizdill.info",
+  "https://www.battamizdill.info",
+  "https://nova.battamizdill.com",
+  "http://localhost:3000",
+  "http://localhost:5173",
+];
+
+const ENV_ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGIN || "")
   .split(",")
   .map((o) => o.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
+const ALLOWED_ORIGINS = Array.from(
+  new Set(ENV_ALLOWED_ORIGINS.length > 0 ? ENV_ALLOWED_ORIGINS : DEFAULT_ALLOWED_ORIGINS),
+);
+
 const apiRateTracker = new Map(); // ip -> number[]
+const API_RATE_MAX_IPS = 2000;
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, hits] of apiRateTracker.entries()) {
+    const alive = hits.filter((ts) => now - ts < 60_000);
+    if (alive.length === 0) apiRateTracker.delete(ip);
+    else apiRateTracker.set(ip, alive);
+  }
+  for (const [k, v] of oauthCache.entries()) {
+    if (v.exp <= now) oauthCache.delete(k);
+  }
+}, 120_000).unref?.();
 
 function resolveCorsOrigin(req) {
-  if (ALLOWED_ORIGINS.length === 0) return "*";
   const reqOrigin = String(req?.headers?.origin || "").replace(/\/+$/, "");
   if (reqOrigin && ALLOWED_ORIGINS.includes(reqOrigin)) return reqOrigin;
   return ALLOWED_ORIGINS[0];
@@ -1951,6 +1993,9 @@ function getSecurityHeaders(req) {
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Vary": "Origin",
     "Cache-Control": "no-store",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
@@ -1964,10 +2009,16 @@ function checkApiRateLimit(req) {
     req.socket?.remoteAddress ||
     "unknown";
   const now = Date.now();
+  const isWrite = req.method === "POST" || req.method === "DELETE" || req.method === "PUT";
+  const limit = isWrite ? 45 : 90;
   const recent = (apiRateTracker.get(ip) || []).filter((ts) => now - ts < 60_000);
-  if (recent.length >= 90) {
+  if (recent.length >= limit) {
     apiRateTracker.set(ip, recent);
     return false;
+  }
+  if (apiRateTracker.size >= API_RATE_MAX_IPS && !apiRateTracker.has(ip)) {
+    const oldestIp = apiRateTracker.keys().next().value;
+    if (oldestIp) apiRateTracker.delete(oldestIp);
   }
   recent.push(now);
   apiRateTracker.set(ip, recent);
@@ -1981,19 +2032,46 @@ function sendJson(res, status, data, req = null) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = "";
+    const chunks = [];
+    let totalBytes = 0;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      req.destroy();
+      reject(new Error("Request body timed out"));
+    }, 10_000);
+
     req.on("data", (chunk) => {
-      raw += chunk;
-      if (raw.length > 250_000) reject(new Error("Body too large"));
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > 250_000) {
+        settled = true;
+        clearTimeout(timer);
+        req.destroy();
+        reject(new Error("Body too large"));
+        return;
+      }
+      chunks.push(buf);
     });
     req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       try {
+        const raw = Buffer.concat(chunks).toString("utf8");
         resolve(raw ? JSON.parse(raw) : {});
       } catch (e) {
         reject(e);
       }
     });
-    req.on("error", reject);
+    req.on("error", (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
   });
 }
 
@@ -2734,11 +2812,12 @@ client.on(Events.GuildCreate, (guild) => {
   console.log(`➕ Joined ${guild.name} (${guild.id}) — seeded default whitelist (${DEFAULT_GLOBAL_WHITELIST_IDS.join(", ")})`);
 });
 
+const DASHBOARD_HOST = process.env.DASHBOARD_HOST || "127.0.0.1";
 let apiListenRetries = 0;
 function startApiServer() {
   try {
-    apiServer.listen(DASHBOARD_PORT, () => {
-      console.log(`🌐 Bot Dashboard API running on http://localhost:${DASHBOARD_PORT}`);
+    apiServer.listen(DASHBOARD_PORT, DASHBOARD_HOST, () => {
+      console.log(`🌐 Bot Dashboard API running on http://${DASHBOARD_HOST}:${DASHBOARD_PORT} (localhost-bound, CORS locked)`);
     });
   } catch (err) {
     console.warn(`⚠️ [Dashboard API] Listen failed: ${err.message}`);
@@ -2761,9 +2840,46 @@ apiServer.on("error", (err) => {
 
 client.once(Events.ClientReady, (c) => {
   let totalMembers = 0;
+  let restoredMeme = 0;
+  let restoredHinata = 0;
+  let restoredConfess = 0;
+  let restoredAiMod = 0;
+  let restoredAntiScam = 0;
+  let restoredBday = 0;
+
   for (const g of c.guilds.cache.values()) {
     seedDefaultWhitelistsForGuild(g.id);
     totalMembers += g.memberCount || 0;
+
+    // Auto-hydrate saved channelRouter routes into module DBs if missing (survives PM2 restarts!)
+    try {
+      const routes = channelRouter.loadGuildRoutes(g.id) || {};
+      if (routes.confessions && !confessMod.getConfig(g.id)?.channel_id) {
+        confessMod.upsertConfig(g.id, { channel_id: routes.confessions });
+      }
+      if (routes.aimod && !aiModMod.getConfig(g.id)?.log_channel_id) {
+        aiModMod.saveConfig(g.id, { log_channel_id: routes.aimod });
+      }
+      if (routes.antiscam && !antiScamMod.getConfig(g.id)?.log_channel_id) {
+        antiScamMod.saveConfig(g.id, { log_channel_id: routes.antiscam });
+      }
+      if (routes.birthdays && !bdayMod.getConfig(g.id)?.channel_id) {
+        bdayMod.saveConfig(g.id, { channel_id: routes.birthdays });
+      }
+      if (routes.voicetotext && !vttMod.getConfig(g.id)?.auto_channel_id) {
+        vttMod.saveConfig(g.id, { auto_channel_id: routes.voicetotext });
+      }
+      if (routes.mcbridge && !mcBridgeMod.getConfig(g.id)?.channel_id) {
+        mcBridgeMod.saveConfig(g.id, { channel_id: routes.mcbridge });
+      }
+
+      if (memeMod.getAutoMeme(g.id)?.enabled) restoredMeme++;
+      if (hinataPicsMod.getConfig(g.id)?.enabled) restoredHinata++;
+      if (confessMod.getConfig(g.id)?.channel_id) restoredConfess++;
+      if (aiModMod.getConfig(g.id)?.enabled) restoredAiMod++;
+      if (antiScamMod.getConfig(g.id)?.enabled) restoredAntiScam++;
+      if (bdayMod.getConfig(g.id)?.channel_id) restoredBday++;
+    } catch { }
   }
   const cfgCount = db.prepare("SELECT COUNT(*) AS n FROM guild_config").get().n;
   const wlCount = db.prepare("SELECT COUNT(*) AS n FROM antinuke_whitelist").get().n;
@@ -2773,6 +2889,7 @@ client.once(Events.ClientReady, (c) => {
   console.log(`🛡️  Anti-Nuke & All-in-One Suite online as ${c.user.tag}`);
   console.log(`🌐  Guilds: ${c.guilds.cache.size} | Members: ${totalMembers.toLocaleString()} | Modules: 24 | Routes: ${routeCount}`);
   console.log(`💾  SQLite: ${cfgCount} guild config(s), ${wlCount} Anti-Nuke WL, ${panelCount} Panel WL`);
+  console.log(`♻️  Auto-Restored Setups: AutoMeme=${restoredMeme} | AutoHinata=${restoredHinata} | Confess=${restoredConfess} | AIMod=${restoredAiMod} | AntiScam=${restoredAntiScam} | Birthdays=${restoredBday}`);
   console.log(
     `🔑  Keys: Gemini=${process.env.GEMINI_API_KEY ? "OK" : "OFF"} | Valorant=${process.env.HENRIK_API_KEY ? "OK" : "Fallback"} | Steam=${process.env.STEAM_API_KEY ? "OK" : "Fallback"}`,
   );
@@ -2802,6 +2919,7 @@ function shutdownGracefully(signal) {
   try { mcBridgeMod.shutdown(); } catch { }
   try { portfolioMod.shutdown(); } catch { }
   try { movieMod.shutdown(); } catch { }
+  try { hinataPicsMod.shutdown(); } catch { }
   try {
     const cleared = botLock.releaseAllForCurrentProcess();
     if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);

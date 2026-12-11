@@ -115,7 +115,7 @@ async function checkIsLiveVideo(videoId) {
   }
 }
 
-function initYouTubeLiveModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initYouTubeLiveModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "youtubelive.sqlite");
   const ydb = openSafeDatabase(dbPath, { label: "YouTubeLive" });
 

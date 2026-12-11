@@ -418,7 +418,7 @@ async function fetchDadJoke() {
   return FALLBACK_DAD_JOKES[Math.floor(Math.random() * FALLBACK_DAD_JOKES.length)];
 }
 
-function initMemeModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initMemeModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "memes.sqlite");
   const mdb = openSafeDatabase(dbPath, { label: "MemeBot" });
 
@@ -591,8 +591,8 @@ function initMemeModule({ client, dataDir = path.join(__dirname, ".."), prefix =
     return false;
   }
 
-  // ── Auto-Meme Background Scheduler (ticks every 60 seconds) ──────────────
-  const autoMemeTimer = setInterval(async () => {
+  // ── Auto-Meme Background Scheduler (ticks on startup + every 60 seconds) ──
+  async function runAutoMemeTick() {
     if (!client.isReady()) return;
     const now = Date.now();
     let rows = [];
@@ -618,7 +618,9 @@ function initMemeModule({ client, dataDir = path.join(__dirname, ".."), prefix =
         // Ignore missing channel / permissions on individual guilds
       }
     }
-  }, 60 * 1000);
+  }
+  setTimeout(runAutoMemeTick, 15 * 1000).unref?.();
+  const autoMemeTimer = setInterval(runAutoMemeTick, 60 * 1000);
   if (typeof autoMemeTimer.unref === "function") autoMemeTimer.unref();
 
   // ── Message Commands ─────────────────────────────────────────────────────
@@ -912,13 +914,26 @@ function initMemeModule({ client, dataDir = path.join(__dirname, ".."), prefix =
       if (!(await canManageAutoMeme(message))) return;
       const sub = (args[1] || "status").toLowerCase();
 
-      if (sub === "set") {
+      if (sub === "set" || sub === "setup") {
+        const isForce = args.some((a) => /^(force|--force|update|reset)$/i.test(a));
+        const existing = getAutoMeme(message.guild.id);
+        const existingChValid = existing?.enabled && existing?.channel_id && message.guild.channels.cache.has(existing.channel_id);
+        if (existingChValid && !isForce) {
+          return message.reply(
+            `✅ **Auto-Meme is already set up!** (Persists automatically across restarts)\n` +
+              `📺 Channel: <#${existing.channel_id}>\n` +
+              `⏱️ Interval: Every **${existing.interval_mins} min**\n` +
+              `😂 Category: **${existing.category}**\n` +
+              `*(No need to set it up again! Add \`force\` to overwrite: \`${prefix}automeme set #channel 30 random force\`, or \`${prefix}automeme off\` to disable.)*`,
+          );
+        }
         const ch = message.mentions.channels.first() || message.channel;
-        const mins = parseInt(args[3], 10) || 60;
-        const cat = args[4] || "random";
+        const cleanArgs = args.slice(2).filter((a) => !/^(force|--force|update|reset)$/i.test(a) && !/^<#\d+>$/.test(a));
+        const mins = parseInt(cleanArgs[0], 10) || 60;
+        const cat = cleanArgs[1] || "random";
         const savedMins = setAutoMeme(message.guild.id, ch.id, mins, cat);
         return message.reply(
-          `✅ **Auto-Meme Enabled!**\n📺 Channel: ${ch}\n⏱️ Interval: Every **${savedMins} min**\n😂 Category: **${cat}**\n*(Tip: Run \`${prefix}automeme now\` to test a drop immediately!)*`,
+          `✅ **Auto-Meme Enabled!**\n📺 Channel: ${ch}\n⏱️ Interval: Every **${savedMins} min**\n😂 Category: **${cat}**\n*(Saved permanently — survives PM2 restarts! Run \`${prefix}automeme now\` to test a drop immediately.)*`,
         );
       }
       if (sub === "off" || sub === "disable") {

@@ -46,7 +46,7 @@ function formatDateLabel(day, month, year = 0) {
   return `${day} ${MONTH_NAMES[month - 1]}${year ? ` ${year}` : ""}`;
 }
 
-function initBirthdayModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initBirthdayModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "birthdays.sqlite");
   const bdb = openSafeDatabase(dbPath, { label: "BirthdayBot" });
 
@@ -185,10 +185,18 @@ function initBirthdayModule({ client, dataDir = path.join(__dirname, ".."), pref
 
     if (sub === "channel" || sub === "setup") {
       if (!(await canAdminBday(message))) return;
+      const isForce = args.some((a) => /^(force|--force|update|reset)$/i.test(a));
+      const existing = getConfig(message.guild.id);
+      if (existing?.channel_id && message.guild.channels.cache.has(existing.channel_id) && !isForce) {
+        return message.reply(
+          `✅ **Birthday wishes are already set up** in <#${existing.channel_id}>! (Persists automatically across restarts)\n` +
+            `*(Add \`force\` to change channel: \`${prefix}bday setup #channel force\`.)*`,
+        );
+      }
       const ch = message.mentions.channels.first() || message.channel;
       saveConfig(message.guild.id, { channel_id: ch.id });
       channelRouter.setRoute(message.guild.id, "birthdays", ch.id);
-      return message.reply(`🎂 Automatic birthday wishes will be posted in ${ch}!`);
+      return message.reply(`🎂 Automatic birthday wishes will be posted in ${ch}! *(Saved permanently — survives restarts.)*`);
     }
 
     if (sub === "message") {

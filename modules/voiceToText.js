@@ -104,7 +104,7 @@ async function transcribeAudioUrl(url, mimeType = "audio/ogg", { summarize = fal
   return { ok: false, error: lastErr };
 }
 
-function initVoiceToTextModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initVoiceToTextModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "voicetotext.sqlite");
   const vdb = openSafeDatabase(dbPath, { label: "VoiceToText" });
 

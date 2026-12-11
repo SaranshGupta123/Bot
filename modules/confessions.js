@@ -53,7 +53,7 @@ function isValidImageUrl(url) {
   return /^https?:\/\/.+\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(s);
 }
 
-function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initConfessionsModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "confessions.sqlite");
   const cdb = openSafeDatabase(dbPath, { label: "ConfessionsBot" });
 
@@ -452,9 +452,19 @@ function initConfessionsModule({ client, dataDir = path.join(__dirname, ".."), p
 
     const sub = (args[1] || "").toLowerCase();
 
-    // 1) %confess setup #confessions [#mod-log]
+    // 1) %confess setup #confessions [#mod-log] [force]
     if (sub === "setup") {
       if (!(await canAdminConfessions(message))) return;
+      const isForce = args.some((a) => /^(force|--force|update|reset)$/i.test(a));
+      const existing = getConfig(message.guild.id);
+      if (existing?.channel_id && message.guild.channels.cache.has(existing.channel_id) && !isForce) {
+        return message.reply(
+          `✅ **Confessions is already set up!** (Persists automatically across restarts)\n` +
+            `📺 Confessions Channel: <#${existing.channel_id}>\n` +
+            `🕵️ Staff Log Channel: ${existing.log_channel_id ? `<#${existing.log_channel_id}>` : "*None*"}\n` +
+            `*(No need to re-run setup! Add \`force\` if you want to change channel or repost the panel: \`${prefix}confess setup #channel force\`.)*`,
+        );
+      }
       // Parse channels in exact typed order (not Discord's Snowflake-ID-sorted Collection!)
       const resolveChArg = (tok) => {
         if (!tok) return null;

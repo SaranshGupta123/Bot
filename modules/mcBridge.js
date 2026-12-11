@@ -93,7 +93,7 @@ function escapeTellraw(str) {
     .slice(0, 220);
 }
 
-function initMcBridgeModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initMcBridgeModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "mcbridge.sqlite");
   const mdb = openSafeDatabase(dbPath, { label: "MinecraftBridge" });
 
@@ -164,7 +164,15 @@ function initMcBridgeModule({ client, dataDir = path.join(__dirname, ".."), pref
     if (!guildId || !secret) return { status: 400, body: { error: "guildId and secret are required" } };
     const cfg = getConfig(guildId);
     if (!cfg.enabled || !cfg.channel_id) return { status: 404, body: { error: "Bridge not enabled for this guild" } };
-    if (cfg.webhook_secret !== String(secret)) return { status: 403, body: { error: "Invalid bridge secret" } };
+    const expectedBuf = Buffer.from(String(cfg.webhook_secret || ""), "utf8");
+    const providedBuf = Buffer.from(String(secret || ""), "utf8");
+    if (
+      !expectedBuf.length ||
+      expectedBuf.length !== providedBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, providedBuf)
+    ) {
+      return { status: 403, body: { error: "Invalid bridge secret" } };
+    }
 
     const ch = await client.channels.fetch(cfg.channel_id).catch(() => null);
     if (!ch?.isTextBased?.()) return { status: 404, body: { error: "Bridge channel unreachable" } };
@@ -180,9 +188,9 @@ function initMcBridgeModule({ client, dataDir = path.join(__dirname, ".."), pref
       const embed = new EmbedBuilder()
         .setColor(event === "join" ? 0x22c55e : event === "leave" ? 0xef4444 : 0xf59e0b)
         .setDescription(`${icon} **${safePlayer}** ${safeMsg || (event === "join" ? "joined the Minecraft server!" : "left the Minecraft server.")}`);
-      await ch.send({ embeds: [embed] }).catch(() => {});
+      await ch.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => {});
     } else {
-      await ch.send(`⛏️ **[MC] ${safePlayer}:** ${safeMsg}`).catch(() => {});
+      await ch.send({ content: `⛏️ **[MC] ${safePlayer}:** ${safeMsg}`, allowedMentions: { parse: [] } }).catch(() => {});
     }
     return { status: 200, body: { ok: true } };
   }

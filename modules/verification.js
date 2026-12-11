@@ -355,6 +355,22 @@ function initVerificationModule(ctx) {
     }
 
     if (sub === "setup") {
+      const isForce = args.some((a) => /^(force|--force|update|reset)$/i.test(a));
+      const existing = getConfig(message.guild.id);
+      if (
+        existing?.enabled &&
+        existing?.verify_channel_id &&
+        existing?.verified_role_id &&
+        message.guild.channels.cache.has(existing.verify_channel_id) &&
+        !isForce
+      ) {
+        return message.reply(
+          `✅ **Verification Gate is already set up!** (Persists automatically across restarts)\n` +
+            `• Channel: <#${existing.verify_channel_id}>\n` +
+            `• Verified Role: <@&${existing.verified_role_id}>\n` +
+            `*(Add \`force\` to update/redeploy: \`${prefix}verify setup #channel @VerifiedRole force\`.)*`,
+        );
+      }
       const vLock = botLock.acquireServerLock({
         guildId: message.guild.id,
         scope: "roles",

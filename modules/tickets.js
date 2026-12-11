@@ -646,6 +646,16 @@ function initTicketsModule(ctx) {
 
     if (sub === "setup") {
       if (!(await perms.requireTierMessage(message, "admin", "configure the ticket system"))) return;
+      const isForce = args.some((a) => /^(force|--force|update|reset)$/i.test(a));
+      if (cfg?.panel_channel_id && message.guild.channels.cache.has(cfg.panel_channel_id) && !isForce) {
+        return message.reply(
+          `✅ **Ticket System is already set up!** (Persists automatically across restarts)\n` +
+            `• Panel Channel: <#${cfg.panel_channel_id}>\n` +
+            `• Transcript Logs: ${cfg.log_channel_id ? `<#${cfg.log_channel_id}>` : "Not set"}\n` +
+            `• Staff Role: ${cfg.staff_role_id ? `<@&${cfg.staff_role_id}>` : "Administrators"}\n` +
+            `*(Add \`force\` to update or redeploy: \`${prefix}ticket setup #channel force\`.)*`,
+        );
+      }
       const mentionedChannels = [...message.mentions.channels.values()];
       const panelCh = mentionedChannels[0] || message.channel;
       const logCh = mentionedChannels[1] || null;

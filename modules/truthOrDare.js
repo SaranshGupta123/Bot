@@ -321,7 +321,7 @@ function splitWyrOptions(question) {
   return ["Option A", "Option B"];
 }
 
-function initTruthOrDareModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initTruthOrDareModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "truthordare.sqlite");
   const tdb = openSafeDatabase(dbPath, { label: "TruthOrDare" });
 

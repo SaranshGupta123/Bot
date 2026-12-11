@@ -360,7 +360,7 @@ function generateArtPrompt() {
   return `${s} **${st}**!`;
 }
 
-function initDrawingModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initDrawingModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "drawing.sqlite");
   const ddb = openSafeDatabase(dbPath, { label: "DrawingBot" });
 

@@ -116,7 +116,7 @@ async function fetchGitHubRepo(ownerRepo) {
   return { embed, repo: r };
 }
 
-function initPortfolioModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%" }) {
+function initPortfolioModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%" }) {
   const dbPath = path.join(dataDir, "portfolio.sqlite");
   const pdb = openSafeDatabase(dbPath, { label: "PortfolioBot" });
 

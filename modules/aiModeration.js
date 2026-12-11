@@ -83,7 +83,7 @@ async function analyzeWithGemini(text) {
   return null;
 }
 
-function initAiModerationModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initAiModerationModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "aimod.sqlite");
   const adb = openSafeDatabase(dbPath, { label: "AIModeration" });
 

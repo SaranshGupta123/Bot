@@ -31,4 +31,6 @@ antinuke.sqlite-wal
 antinuke.sqlite-shm
 antinuke.sqlite-journal
 data/antinuke-data.json
+data/music_cache/
+data/legacy_root_dbs_backup/
 ban-disabled.json

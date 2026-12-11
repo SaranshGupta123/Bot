@@ -31,7 +31,7 @@ function parseDateTimeMs(dateStr, timeStr) {
   return dt.getTime();
 }
 
-function initMovieNightModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initMovieNightModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "movienight.sqlite");
   const mvdb = openSafeDatabase(dbPath, { label: "MovieNight" });
 

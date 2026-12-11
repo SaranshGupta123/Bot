@@ -142,7 +142,7 @@ class ObsV5Client {
   }
 }
 
-function initObsControllerModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%" }) {
+function initObsControllerModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%" }) {
   const dbPath = path.join(dataDir, "obs.sqlite");
   const odb = openSafeDatabase(dbPath, { label: "OBSController" });
 

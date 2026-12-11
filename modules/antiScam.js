@@ -129,7 +129,7 @@ function scanMessageForScams(text, { customBlocked = new Set(), customAllowed = 
   };
 }
 
-function initAntiScamModule({ client, dataDir = path.join(__dirname, ".."), prefix = "%", isAdmin = null }) {
+function initAntiScamModule({ client, dataDir = path.join(__dirname, "..", "data"), prefix = "%", isAdmin = null }) {
   const dbPath = path.join(dataDir, "antiscam.sqlite");
   const scdb = openSafeDatabase(dbPath, { label: "AntiScam" });
 
