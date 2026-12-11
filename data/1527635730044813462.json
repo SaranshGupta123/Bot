@@ -1,0 +1,30 @@
+{
+  "guildId": "1527635730044813462",
+  "panels": {
+    "mvy2ypmy0po": {
+      "id": "mvy2ypmy0po",
+      "guildId": "1527635730044813462",
+      "title": "Minecraft Verified Role",
+      "description": "This is for assigning roles to players who want to play on the Minecraft server.",
+      "color": 11,
+      "rules": [
+        "No Exploits: Hacking, X-Ray, macros, duping, lag machines, and unintended mechanics result in bans.",
+        "Combat Logging: Players must wait 10 minutes after danger (fights, traps) or obtain enemy consent before disconnecting; stealing then logging counts as combat logging.",
+        "Naked Players: Do not kill players with no armor equipped unless they removed it mid-fight or stole from you.",
+        "Base Integrity: No griefing spawn without valid reason, no destroying redstone builds/farms, and no killing/stealing villagers.",
+        "Team Limits: Ganging is allowed, but teams are typically limited to 3 members per side.",
+        "Bases : you should have your base at spawn",
+        "Some Banned Items and Mechanics",
+        "Combat Items: Enchanted Golden Apples",
+        "Weapons: Crystal PvP, Bed Bombing, and TNT Minecarts are banned.",
+        "Armor: Netherite armor is often restricted unless the player has a specific armor specialty.",
+        "Other: No AFK killing, no stream sniping, no using leads on dolphins during fights, and no returning to team fights after death."
+      ],
+      "questions": [],
+      "pass": null,
+      "logChannelId": null,
+      "posts": [],
+      "cooldowns": {}
+    }
+  }
+}

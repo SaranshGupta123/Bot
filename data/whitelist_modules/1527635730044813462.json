@@ -1,0 +1,32 @@
+{
+  "guildId": "1527635730044813462",
+  "users": {
+    "1111902715786825828": [
+      "timeout",
+      "nickname",
+      "prune",
+      "channel_create",
+      "channel_delete",
+      "channel_update",
+      "webhook",
+      "emoji_sticker",
+      "mention_everyone",
+      "ping_whitelist",
+      "member_update"
+    ],
+    "895355348926492693": [
+      "timeout",
+      "nickname",
+      "prune",
+      "channel_create",
+      "channel_delete",
+      "channel_update",
+      "webhook",
+      "emoji_sticker",
+      "ping_whitelist",
+      "member_update",
+      "mention_everyone"
+    ]
+  },
+  "updatedAt": "2026-12-09T20:31:35.503Z"
+}

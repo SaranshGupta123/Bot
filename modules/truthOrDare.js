@@ -42,6 +42,51 @@ const FALLBACK_TRUTHS = [
   "Have you ever pretended your Wi-Fi lagged just to leave a game or call?",
   "What is one unpopular opinion you will defend forever?",
   "What's the most chaotic group chat moment you've ever witnessed?",
+  "Who in this server makes you laugh the hardest without even trying?",
+  "Have you ever ghosted someone and then awkwardly ran into them online or in real life?",
+  "What's the biggest overreaction you've ever had over a video game?",
+  "What is a song you secretly love that you'd never play on aux in front of your friends?",
+  "Have you ever screenshotted a chat and accidentally sent it right back to the same person?",
+  "What's the dumbest reason you ever got in trouble at school or work?",
+  "Who in this server would you trust with your phone unlocked for 10 minutes — and who would you NEVER trust?",
+  "What is the most embarrassing autocorrect fail you've ever sent?",
+  "Have you ever pretended to be asleep so you didn't have to reply to someone?",
+  "What's a completely irrational fear you still have today?",
+  "If you had to confess one petty thing you did this month, what would it be?",
+  "What's the worst pickup line you've ever used or had used on you?",
+  "Have you ever left someone on read for days even though you were online the whole time?",
+  "What's a movie, show, or game everyone loves that you secretly think is overrated?",
+  "What is the laziest thing you've ever done instead of just getting up?",
+  "Who was your first celebrity or fictional character crush?",
+  "Have you ever joined a voice call just to lurk and listen to the drama?",
+  "What's the funniest rumor you've ever heard about yourself?",
+  "If you could erase one embarrassing memory from your brain forever, which one goes first?",
+  "What is something childish you still genuinely enjoy doing?",
+  "Have you ever faked being busy just so you could stay home and do nothing?",
+  "What's the most money you've ever spent on in-game skins, passes, or microtransactions?",
+  "Who in this server has the most main-character energy?",
+  "Have you ever typed a huge angry paragraph and then deleted the whole thing and sent 'k'?",
+  "What is the strangest dream you still remember clearly?",
+  "If your friends had to describe your biggest red flag in 3 words, what would they say?",
+  "What is the biggest lie on your resume, bio, or gaming profile?",
+  "Have you ever snooped through someone else's phone or messages?",
+  "What is one thing you're way too competitive about for no reason?",
+  "What's the most awkward silence you've ever experienced in a VC or IRL?",
+  "Have you ever laughed at the absolute worst possible moment?",
+  "What is the worst haircut or fashion phase you ever went through?",
+  "Who in this server would you pick first if you were building a heist crew?",
+  "What's a secret skill you claim to have, even though you're actually terrible at it?",
+  "Have you ever re-read your own old messages just to cringe at yourself?",
+  "What's the most dramatic thing you've done for attention?",
+  "If you could read one person's mind in this server for 5 minutes, whose would it be?",
+  "What is the worst excuse you've ever used for being late?",
+  "Have you ever stayed in a VC muted for over an hour doing something completely unrelated?",
+  "What's one thing you've never told your parents that would definitely shock them?",
+  "What is your biggest ick that instantly ruins the vibe?",
+  "Have you ever raged so hard you broke a controller, mouse, keyboard, or headset?",
+  "What's the weirdest YouTube or TikTok rabbit hole you fell into at 3 AM?",
+  "If you won a million dollars tomorrow, what's the first completely useless thing you'd buy?",
+  "What is one compliment you got years ago that you still think about?",
 ];
 
 const FALLBACK_DARES = [
@@ -63,6 +108,43 @@ const FALLBACK_DARES = [
   "Spell your Discord username backwards and make a fake superhero name out of it.",
   "Post the most random fun fact you know without Googling it.",
   "Act like an NPC giving a quest to the next person who types in chat.",
+  "Talk like a medieval knight ('thou', 'thy', 'huzzah') for your next 5 messages.",
+  "Describe your favorite movie as badly as possible and make chat guess it.",
+  "Write a dramatic soap-opera breakup message to your favorite snack.",
+  "Type your next 4 messages without using the letter 'E'.",
+  "Pitch a completely terrible startup idea in 2 sentences and defend it like a CEO.",
+  "Give a 1-star Yelp review of your own sleep schedule right here.",
+  "Send your best terrible dad joke — if nobody laughs, you owe chat a second one.",
+  "Hype up the next person who talks in chat like they're entering a WWE ring.",
+  "Speak in third person (referring to yourself by your username) for the next 5 minutes.",
+  "Write a haiku about your current Wi-Fi or ping.",
+  "Pick someone in chat and give them an overly specific fake horoscope for today.",
+  "Confess your last 3 Google searches (SFW only — or explain the weirdest one!).",
+  "Reply to the next 3 messages in chat like a polite customer support bot.",
+  "Create a fake breaking news headline about the person who messaged right before you.",
+  "Tell a 3-sentence horror story that takes place inside this Discord server.",
+  "Send a voice-acting style monologue (in text or VC) as an anime villain who lost their Wi-Fi.",
+  "Type an entire message using ONLY your elbows or one finger and send it raw.",
+  "Give yourself a brutally honest Rotten Tomatoes critic review in 2 lines.",
+  "Start every message with 'According to my calculations 🤓' for the next 5 messages.",
+  "Name 3 things in the room with you right now and explain how you'd survive a zombie raid with them.",
+  "Write a fake patch notes update for your own life (version 2.0).",
+  "End every message with a dramatic movie trailer line for the next 4 messages.",
+  "Do a 20-second commentary of whatever is happening in chat right now like an esports caster.",
+  "Challenge someone in chat to a 1v1 rock-paper-scissors match right here.",
+  "Confess your most controversial food opinion and defend it against the whole channel.",
+  "Write a 4-line poem dedicated to whoever posted right above you.",
+  "Speak ONLY in rhymes for your next 4 messages in this channel.",
+  "Reveal your phone's current battery percentage and screen time today (no lying!).",
+  "Act like a conspiracy theorist convincing chat that birds or pigeons run this server.",
+  "Rank the top 3 games you've played this year — and include 1 guilty-pleasure game.",
+  "Use a completely different accent/slang style in your next 4 messages.",
+  "Send a motivational speech so intense it could wake up someone at 4 AM.",
+  "Give everyone currently online in this channel a ridiculous medieval title.",
+  "Make up a brand-new server rule and argue seriously why the admins should adopt it.",
+  "Try to explain how the internet works in 2 sentences using only food analogies.",
+  "Apologize dramatically to the chat for something completely ridiculous you didn't actually do.",
+  "Set your Discord custom status to something funny chosen by chat for 15 minutes!",
 ];
 
 const FALLBACK_WYR = [
@@ -76,6 +158,31 @@ const FALLBACK_WYR = [
   "Would you rather have a rewind button for 10 seconds OR a fast-forward button for boring moments?",
   "Would you rather never eat pizza again OR never drink cold beverages again?",
   "Would you rather win $10,000 right now OR flip a coin for $1,000,000?",
+  "Would you rather have your browser history leaked to your parents OR to this entire Discord server?",
+  "Would you rather always be 15 minutes late OR always be 1 hour early to everything?",
+  "Would you rather have unlimited high-end PC upgrades for life OR a free luxury car?",
+  "Would you rather only be able to play one game for the rest of your life OR never play the same game twice?",
+  "Would you rather hear everyone's thoughts about you OR never care what anyone thinks again?",
+  "Would you rather accidentally send a voice note of you singing to your crush OR to your boss/teacher?",
+  "Would you rather give up music forever OR give up YouTube and streaming forever?",
+  "Would you rather be famous on the internet for something embarrassing OR stay completely unknown and rich?",
+  "Would you rather have to fight 100 duck-sized horses OR 1 horse-sized duck?",
+  "Would you rather always know when someone is lying OR always get away with every lie?",
+  "Would you rather live without air conditioning/heating OR live without Wi-Fi at home?",
+  "Would you rather speak every language fluently OR master every musical instrument instantly?",
+  "Would you rather wake up tomorrow 5 years in the past with your current memories OR 5 years in the future with $100k?",
+  "Would you rather always get top-fragged/carried to victory OR lose every match while getting MVP?",
+  "Would you rather have a personal chef OR a personal driver for life?",
+  "Would you rather never be able to use emojis again OR only communicate with GIFs for a month?",
+  "Would you rather be stuck in an elevator with your ex OR with your most annoying teammate?",
+  "Would you rather have super speed OR be able to turn invisible whenever you want?",
+  "Would you rather never feel tired again OR never feel awkward again?",
+  "Would you rather have free concert/movie tickets forever OR free gaming consoles and games forever?",
+  "Would you rather always have perfect aim in games OR always have perfect luck in real life?",
+  "Would you rather accidentally like a 3-year-old photo while stalking OR accidentally video call them?",
+  "Would you rather have a pet dragon the size of a cat OR a loyal robot assistant?",
+  "Would you rather only eat spicy food for a year OR only eat sweet food for a year?",
+  "Would you rather forget everyone's name OR forget your own birthday every year?",
 ];
 
 const FALLBACK_NHIE = [
@@ -89,6 +196,31 @@ const FALLBACK_NHIE = [
   "Never have I ever forgotten someone's name 3 seconds after they told me.",
   "Never have I ever talked to myself out loud while gaming.",
   "Never have I ever said 'one last game' and played 6 more.",
+  "Never have I ever fallen asleep in a voice call with my mic still on.",
+  "Never have I ever typed a message, deleted it, retyped it 5 times, and still never sent it.",
+  "Never have I ever blamed my teammates when I was literally bottom fragging.",
+  "Never have I ever gone on invisible mode on Discord while actively gaming for hours.",
+  "Never have I ever accidentally liked an old post while stalking someone's profile.",
+  "Never have I ever watched a whole season of a show in a single day.",
+  "Never have I ever faked a bad internet connection to leave a boring call.",
+  "Never have I ever spent way too long picking a profile picture or banner.",
+  "Never have I ever opened the fridge 5 times expecting new food to magically appear.",
+  "Never have I ever laughed so hard in VC that I went completely silent.",
+  "Never have I ever bought a game on sale and never even installed it.",
+  "Never have I ever practiced an imaginary argument in the shower and won.",
+  "Never have I ever accidentally shared the wrong screen on Discord.",
+  "Never have I ever eaten breakfast at 4 PM because my sleep schedule was ruined.",
+  "Never have I ever Googled my own name or username just to see what pops up.",
+  "Never have I ever made a fake alt account just to lurk or test something.",
+  "Never have I ever replied to someone in my head and completely forgot to actually text back.",
+  "Never have I ever cried or gotten genuinely emotional over a video game ending.",
+  "Never have I ever waved back at someone who was actually waving at the person behind me.",
+  "Never have I ever promised to sleep early and ended up scrolling until 4 AM.",
+  "Never have I ever sent a risky text and immediately threw my phone across the bed.",
+  "Never have I ever spent an hour customizing a character only to put a helmet on them.",
+  "Never have I ever walked into a room and immediately forgotten why I went in there.",
+  "Never have I ever pretended to know a song everyone else was singing along to.",
+  "Never have I ever muted myself in VC just to scream at my monitor.",
 ];
 
 const FALLBACK_PARANOIA = [
@@ -102,6 +234,31 @@ const FALLBACK_PARANOIA = [
   "Who here carries the hardest in games — and who gets carried the hardest?",
   "Who in this server has the best music taste?",
   "Who here would survive the longest stranded on a deserted island?",
+  "Who in this server is most likely to go viral on TikTok or YouTube by mistake?",
+  "Who here is the biggest menace in voice chat at 2 AM?",
+  "Who in this server would be the worst getaway driver in a heist?",
+  "Who here is most likely to leave everyone on read for 3 days straight?",
+  "Who in this server has the biggest villain arc potential?",
+  "Who here is most likely to rage-quit a completely casual party game?",
+  "Who in this server gives the best advice when things actually get serious?",
+  "Who here is most likely to accidentally ping `@everyone`?",
+  "Who in this server would survive 0 minutes in a horror movie?",
+  "Who here is secretly the biggest romantic?",
+  "Who in this server talks the biggest game before immediately choking?",
+  "Who here is most likely to fall asleep mid-conversation?",
+  "Who in this server would win a roast battle against everyone else?",
+  "Who here has the most chaotic camera roll?",
+  "Who in this server is most likely to show up 2 hours late with iced coffee?",
+  "Who here would accidentally start drama and then sit back with popcorn?",
+  "Who in this server is most likely to become a famous streamer?",
+  "Who here would definitely get scammed by a Nigerian prince email?",
+  "Who in this server is the most wholesome person here?",
+  "Who here is most likely to spend their entire paycheck on skins or food delivery?",
+  "Who in this server has the funniest laugh in VC?",
+  "Who here would be the first to betray the team in Among Us?",
+  "Who in this server is most likely to ghost the group chat for a week and return like nothing happened?",
+  "Who here is the ultimate hype-man/hype-woman of the server?",
+  "Who in this server would survive the longest without their phone?",
 ];
 
 async function fetchTodApi(endpoint, rating = "pg13", timeoutMs = 6000) {
@@ -133,7 +290,7 @@ async function fetchTodApi(endpoint, rating = "pg13", timeoutMs = 6000) {
   }
 }
 
-function pickFallback(type) {
+function pickFallback(type, recentSet = null) {
   const map = {
     truth: FALLBACK_TRUTHS,
     dare: FALLBACK_DARES,
@@ -142,8 +299,11 @@ function pickFallback(type) {
     paranoia: FALLBACK_PARANOIA,
   };
   const arr = map[type] || FALLBACK_TRUTHS;
+  const fresh = recentSet ? arr.filter((q) => !recentSet.has(q)) : arr;
+  const pool = fresh.length > 0 ? fresh : arr;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
   return {
-    question: arr[Math.floor(Math.random() * arr.length)],
+    question: chosen,
     rating: "PG13",
     source: "builtin",
   };
@@ -197,6 +357,15 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, ".."), p
   const voteSessions = new BoundedMap(250, 6 * 60 * 60 * 1000);
   const paranoiaSessions = new BoundedMap(200, 2 * 60 * 60 * 1000);
   const partyLobbies = new BoundedMap(100, 6 * 60 * 60 * 1000);
+  const recentPrompts = new BoundedMap(150, 6 * 60 * 60 * 1000);
+
+  function rememberPrompt(guildId, type, question) {
+    const key = `${guildId || "global"}:${type}`;
+    const list = recentPrompts.get(key) || [];
+    list.push(question);
+    if (list.length > 25) list.shift();
+    recentPrompts.set(key, list);
+  }
 
   function getConfig(guildId) {
     const row = tdb.prepare("SELECT * FROM tod_config WHERE guild_id = ?").get(String(guildId));
@@ -274,10 +443,16 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, ".."), p
 
   async function getPrompt(guildId, type, preferCustom = false) {
     const cfg = getConfig(guildId);
+    const key = `${guildId || "global"}:${type}`;
+    const recentSet = new Set(recentPrompts.get(key) || []);
+
     if (type === "truth" || type === "dare") {
       const customs = listCustomPrompts(guildId, type);
       if (customs.length > 0 && (preferCustom || Math.random() < 0.25)) {
-        const picked = customs[Math.floor(Math.random() * customs.length)];
+        const freshCustom = customs.filter((c) => !recentSet.has(c.question));
+        const pool = freshCustom.length > 0 ? freshCustom : customs;
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        rememberPrompt(guildId, type, picked.question);
         return {
           question: picked.question,
           rating: "CUSTOM",
@@ -286,8 +461,18 @@ function initTruthOrDareModule({ client, dataDir = path.join(__dirname, ".."), p
         };
       }
     }
+
+    // Blend curated built-in pool (~55%) with live API (~45%) for maximum variety
+    if (Math.random() < 0.55) {
+      const builtIn = pickFallback(type, recentSet);
+      rememberPrompt(guildId, type, builtIn.question);
+      return builtIn;
+    }
+
     const apiRes = await fetchTodApi(type, cfg.rating);
-    return apiRes || pickFallback(type);
+    const result = apiRes && !recentSet.has(apiRes.question) ? apiRes : pickFallback(type, recentSet);
+    rememberPrompt(guildId, type, result.question);
+    return result;
   }
 
   function buildTodEmbed(type, promptObj, targetUser, askerUser = null) {

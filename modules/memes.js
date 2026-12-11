@@ -142,6 +142,82 @@ const ROASTS = [
   "If laziness were an Olympic sport, you'd come in 4th so you wouldn't have to walk up the podium.",
   "Your K/D ratio looks like a phone battery at 1%.",
   "You're proof that Ctrl+Z should exist in real life.",
+  "You have the aim of a stormtrooper with stick drift.",
+  "Your brain has 47 tabs open, 46 are frozen, and you have no idea where the music is coming from.",
+  "You're not completely useless — you can always serve as a cautionary tale.",
+  "Even Dora the Explorer couldn't find who asked.",
+  "Your comeback game is still buffering at 144p.",
+  "You're the reason shampoo bottles have instructions on the back.",
+  "If common sense were currency, you'd be checking under the couch for loose change.",
+  "Your gaming chair has better posture and better stats than you.",
+  "You talk like a Radiant/Global Elite and play like a tutorial NPC.",
+  "Your sleep schedule looks like a random number generator.",
+  "Even your shadow leaves you alone when things get dark.",
+  "You're like a cloud — when you disappear, it suddenly becomes a much nicer day.",
+  "Your mic quality sounds like you're calling in from inside a microwave.",
+  "You couldn't carry a match even if someone handed you a lighter.",
+  "You're the human equivalent of a participation trophy.",
+  "Your Wi-Fi has stronger connections than your decision-making.",
+  "If overthinking burned calories, you'd be an Olympic athlete by now.",
+  "You bring everyone so much joy… mostly when you finally mute your mic.",
+  "You're built like an early-access game with 99 unresolved bugs.",
+  "Your strategy in every game is just vibes and immediate respawn.",
+  "You're so slow that even a sloth would tell you to hurry up.",
+  "You're the kind of person who studies for a blood test.",
+  "Your battery dies faster than your motivation on a Monday morning.",
+  "You have two brain cells and both are fighting for third place.",
+  "You're like a Terms & Conditions page — everyone scrolls right past you.",
+  "If sarcasm were a superpower, you'd still miss the point.",
+  "Your favorite combo in every game is 'blame lag' into 'queue again'.",
+  "You're the reason the 'Are you still watching?' prompt was invented.",
+  "Your clutch percentage is strictly theoretical.",
+  "Even Google Maps can't reroute your life choices.",
+  "You're like a Monday morning — nobody asked for you, yet here you are.",
+  "Your typing speed is fast, too bad your thoughts are still loading.",
+  "You're the NPC who gets stuck walking into a closed door.",
+  "If excuses were XP, you'd have hit max prestige last season.",
+  "You have main-character confidence with background-extra stats.",
+  "Your phone screen time is higher than your credit score.",
+  "You're the kind of player who flashes their own teammates and calls it a 'tactical reset'.",
+  "Even Siri sighs before answering you.",
+  "You're like a broken pencil — completely pointless.",
+  "Your alarm clock deserves hazard pay for dealing with you every morning.",
+  "You're proof that evolution occasionally hits 'pause'.",
+  "Your playlist is so chaotic even Spotify Shuffle is confused.",
+  "You're like an unskippable tutorial — loud, long, and nobody is paying attention.",
+  "Your rank dropped so hard geologists want to study the crater.",
+  "You're the human version of typing 'haha' with a completely straight face.",
+  "If silence is golden, you're actively filing for bankruptcy.",
+  "Your ping isn't the problem — your reflexes are just on dial-up.",
+  "You're like a free trial that nobody remembers to renew.",
+  "You could trip over a wireless controller.",
+  "Your confidence is inspiring, especially considering the lack of evidence supporting it.",
+  "You're the kind of person who says '5 minutes' and hasn't even stood up yet.",
+  "Even your autocorrect puts a question mark after your sentences.",
+  "Your gameplay looks like someone handed the controller to their little cousin.",
+  "You're like a pop-up ad — unexpected and immediately closed.",
+  "If bad takes were a sport, you'd have your jersey retired in the rafters.",
+  "You're so predictable even a Magic 8-Ball gets bored answering you.",
+  "Your best highlight clip is still you disconnecting before the round started.",
+  "You're the reason group projects give people trust issues.",
+  "Your cooking skills could make a fire alarm go on strike.",
+  "You're like a 1% download stuck at 99% for three hours.",
+  "Even ChatGPT needs a break after trying to follow your logic.",
+  "You're the only person who can lose an argument to an echo.",
+  "Your aim draws a perfect outline around every single opponent.",
+  "You're like an expired coupon — full of big promises and zero value.",
+  "Your sense of direction could get you lost in a hallway with one door.",
+  "You're the human equivalent of stepping on a Lego at 3 AM.",
+  "Your favorite exercise is jumping to conclusions.",
+  "You're like a Discord ping at 4 AM — nobody is happy to see it.",
+  "Your excuses have better lore than most RPGs.",
+  "You're proof that confidence and accuracy do not have to be related.",
+  "Your luck is so bad that if it rained soup, you'd show up with a fork.",
+  "You're the teammate who yells 'HE'S ONE HP!' after doing 12 damage.",
+  "Your attention span is shorter than a TikTok transition.",
+  "You're like Wi-Fi at an airport — technically there, practically unusable.",
+  "If procrastination paid hourly, you'd already be retired on a yacht.",
+  "You're the kind of legend they put in patch notes under 'Known Issues'.",
 ];
 
 const COMPLIMENTS = [
@@ -379,6 +455,7 @@ function initMemeModule({ client, dataDir = path.join(__dirname, ".."), prefix =
   // Active in-memory upvote trackers & battles (memory-bounded for 24/7 stability)
   const memeMsgMeta = new BoundedMap(400, 6 * 60 * 60 * 1000);
   const activeBattles = new BoundedMap(100, 10 * 60 * 1000);
+  const recentRoasts = new BoundedMap(100, 6 * 60 * 60 * 1000);
 
   function bumpScore(guildId, userId, col, delta = 1) {
     if (!guildId || !userId) return;
@@ -884,7 +961,15 @@ function initMemeModule({ client, dataDir = path.join(__dirname, ".."), prefix =
     // 12) %roast [@user]
     if (cmd === "roast") {
       const target = message.mentions.users.first() || message.author;
-      const line = ROASTS[Math.floor(Math.random() * ROASTS.length)];
+      const gKey = message.guild.id;
+      const recent = recentRoasts.get(gKey) || [];
+      const recentSet = new Set(recent);
+      const fresh = ROASTS.filter((r) => !recentSet.has(r));
+      const pool = fresh.length > 0 ? fresh : ROASTS;
+      const line = pool[Math.floor(Math.random() * pool.length)];
+      recent.push(line);
+      if (recent.length > 35) recent.shift();
+      recentRoasts.set(gKey, recent);
       const embed = new EmbedBuilder()
         .setColor(0xef4444)
         .setTitle("🔥 Playful Roast")

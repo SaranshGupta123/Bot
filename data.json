@@ -1,0 +1,1949 @@
+{
+  "guilds": {
+    "1018536363647303712": {
+      "name": "BattamizDill",
+      "botJoinedAt": "2026-09-13T05:55:13.386Z",
+      "invitedBy": {
+        "id": "644230438746980355",
+        "username": "battamizdill",
+        "at": "2026-09-13T05:55:13.423Z",
+        "source": "audit-log"
+      },
+      "initialized": true,
+      "lastSyncAt": "2026-12-11T13:03:18.012Z",
+      "config": {
+        "roleIds": [],
+        "channelId": null,
+        "removeRolesOnRemove": true
+      },
+      "members": {},
+      "history": []
+    },
+    "1527635730044813462": {
+      "name": "𐙚 𝑅𝒶𝒾𝓃𝐹𝒶𝓁𝓁™ | Escape • Relax • Repeat..!! 𓂃♡",
+      "botJoinedAt": "2026-12-07T13:27:39.708Z",
+      "invitedBy": {
+        "id": "693808757112569877",
+        "username": "immortal.exe__",
+        "at": "2026-12-07T13:27:39.773Z",
+        "source": "audit-log"
+      },
+      "initialized": true,
+      "lastSyncAt": "2026-12-11T13:03:18.014Z",
+      "config": {
+        "roleIds": [
+          "1544995466171645993",
+          "1544754966713999400"
+        ],
+        "channelId": "1544960305921265684",
+        "removeRolesOnRemove": true
+      },
+      "members": {
+        "1458460857947127868": {
+          "username": "mavuikamains0001",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1453000591012921427": {
+          "username": "fixer55555",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "870289113893449738": {
+          "username": "rainundermyeyes",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-23T21:43:20.626Z",
+          "removedAt": null
+        },
+        "1492553835976065215": {
+          "username": "sage030741",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-12T15:35:48.895Z"
+        },
+        "1414661443269431437": {
+          "username": "dxd___gaming",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-23T05:58:03.379Z",
+          "removedAt": null
+        },
+        "1295990470551273496": {
+          "username": "subham_70283",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1513794216201814062": {
+          "username": "pihu.xoxo_48410",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "693808757112569877": {
+          "username": "immortal.exe__",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1558748237777731676": {
+          "username": "aurelius.exe__",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-03T20:39:29.815Z"
+        },
+        "1416846282768519278": {
+          "username": "digital_phoenix_6599",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1521542036577063066": {
+          "username": "manjiro_edits",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-02T16:48:59.032Z"
+        },
+        "690904526508523520": {
+          "username": "rxelura",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-18T19:57:20.628Z"
+        },
+        "1305203767959883797": {
+          "username": "bunni.val",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-10-26T00:18:34.345Z",
+          "removedAt": "2026-11-15T01:37:50.608Z"
+        },
+        "747679002545881149": {
+          "username": "ibaked69beans",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1553643791293087786": {
+          "username": "aditya_ray_11",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-10-22T01:21:52.112Z"
+        },
+        "1493853738031644803": {
+          "username": "gagan198",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1222587905885868052": {
+          "username": "raspberrypi_hehe",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1492596808030097529": {
+          "username": "lajnarp0628",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-18T16:25:51.668Z",
+          "removedAt": "2026-11-20T19:00:59.304Z"
+        },
+        "1111902715786825828": {
+          "username": "hecker_0027",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1405915075050602618": {
+          "username": "ethic.mik",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1244296909150093422": {
+          "username": "finestley",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "644230438746980355": {
+          "username": "battamizdill",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-10-24T13:51:28.882Z",
+          "removedAt": null
+        },
+        "754733412685840485": {
+          "username": "sprite037",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1536996525161586688": {
+          "username": "avelia_07",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-12-10T04:12:44.339Z"
+        },
+        "1421548329682342007": {
+          "username": "maomao91229",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1503016858331119626": {
+          "username": "ash04315",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "937709641423523840": {
+          "username": "irfa_____",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-12T16:30:46.146Z",
+          "removedAt": "2026-11-27T07:10:01.541Z"
+        },
+        "998961264669773934": {
+          "username": "lilithvane_1981",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-12-05T10:28:00.409Z"
+        },
+        "1039992706182676552": {
+          "username": "diana12345678d",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-08T10:35:33.138Z",
+          "removedAt": null
+        },
+        "1368426991862157373": {
+          "username": ".vincenz0.",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-24T15:40:10.134Z"
+        },
+        "1448153439782830091": {
+          "username": "iky._abhi",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-01T14:17:24.979Z"
+        },
+        "1458803466632953910": {
+          "username": "kisu011queen_05748",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-10-20T16:20:34.339Z"
+        },
+        "1464246906258718883": {
+          "username": "itz_extreme_gamer",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-13T05:11:03.500Z"
+        },
+        "1459867016667205664": {
+          "username": "zetapetadelta.",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1505613197082890472": {
+          "username": "draw_anime.with_me",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-10T16:37:39.175Z",
+          "removedAt": null
+        },
+        "385416597097021440": {
+          "username": "vellina.exe",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1556360449488986253": {
+          "username": "_asuu_",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1521919701851308209": {
+          "username": "lajnarphere",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "796288483349102592": {
+          "username": "dewy.rituu",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1391622922111684771": {
+          "username": "miss_kattypie",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": null
+        },
+        "1299552404517425249": {
+          "username": "_.stvrl0st_.21",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": null,
+          "removedAt": "2026-11-26T18:50:10.656Z"
+        },
+        "873912546069983232": {
+          "username": "gaola_d",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-17T15:31:22.718Z",
+          "removedAt": null
+        },
+        "1546621215613915216": {
+          "username": "_idk_79",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-10-20T18:50:30.637Z",
+          "removedAt": "2026-10-21T17:22:19.622Z"
+        },
+        "423862168056758283": {
+          "username": "immortal.env",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-10-21T22:28:14.275Z",
+          "removedAt": null
+        },
+        "850210738198675516": {
+          "username": "immortal.exe_",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-10-21T22:36:37.650Z",
+          "removedAt": null
+        },
+        "1552238148329930772": {
+          "username": "iky_.abhi",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-02T16:05:54.435Z",
+          "removedAt": "2026-11-02T16:06:08.204Z"
+        },
+        "895355348926492693": {
+          "username": "_shotolikez2rizz",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-05T11:00:51.092Z",
+          "removedAt": null
+        },
+        "1522614612837793924": {
+          "username": "unharmed0078",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-10-23T15:51:45.029Z",
+          "removedAt": "2026-11-16T11:50:18.890Z"
+        },
+        "744501162627039263": {
+          "username": "riya7592",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-10-24T18:22:45.888Z",
+          "removedAt": null
+        },
+        "1405810287864451124": {
+          "username": "s.uki_",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-10-31T02:57:13.266Z",
+          "removedAt": "2026-10-31T22:05:17.411Z"
+        },
+        "709807593991700521": {
+          "username": "sparkle_desu",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-10-28T11:34:28.064Z",
+          "removedAt": "2026-11-02T13:22:47.957Z"
+        },
+        "1555983707590893718": {
+          "username": "saksham01173",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-10-28T15:12:13.776Z",
+          "removedAt": "2026-11-03T13:53:12.351Z"
+        },
+        "1193555263974822021": {
+          "username": "miss_immortal",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-10-28T15:36:05.871Z",
+          "removedAt": "2026-11-01T17:33:35.516Z"
+        },
+        "1534995918716276916": {
+          "username": "oregatop",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-21T10:57:31.968Z",
+          "removedAt": null
+        },
+        "1006057554528444516": {
+          "username": "soulafterlife",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-10-28T19:46:08.338Z",
+          "removedAt": null
+        },
+        "1549659788781027400": {
+          "username": "ashuko_tsukumi002",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-01T03:58:25.989Z",
+          "removedAt": null
+        },
+        "1491389508489449482": {
+          "username": "lily_enola_.",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-01T07:56:54.077Z",
+          "removedAt": "2026-11-12T15:35:46.133Z"
+        },
+        "754391666256773162": {
+          "username": "sanjay3204",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-03T05:58:37.197Z",
+          "removedAt": null
+        },
+        "1506026695566688467": {
+          "username": "alienfrom._.j1407b",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-20T04:48:30.601Z",
+          "removedAt": "2026-11-20T18:40:39.561Z"
+        },
+        "1514564134157553807": {
+          "username": "miss_sina_77",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-12T15:35:44.288Z",
+          "removedAt": null
+        },
+        "1199385213789286493": {
+          "username": "real_phoenixplayz",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-12T15:35:44.950Z",
+          "removedAt": "2026-11-19T09:52:50.714Z"
+        },
+        "1364451159644835933": {
+          "username": "ashish_saga.io",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-12T21:40:17.292Z",
+          "removedAt": "2026-11-12T21:59:48.219Z"
+        },
+        "1532261716556251231": {
+          "username": "sameer.imran9505",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-16T14:50:34.904Z",
+          "removedAt": "2026-11-18T07:30:27.881Z"
+        },
+        "1358970608414757217": {
+          "username": "originalzackery",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-17T04:26:05.967Z",
+          "removedAt": "2026-12-02T13:27:19.059Z"
+        },
+        "1369588211139215442": {
+          "username": "owlgamer2006_007",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-18T08:47:00.785Z",
+          "removedAt": "2026-11-23T10:58:27.386Z"
+        },
+        "1412887894368063619": {
+          "username": "kie.as",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-18T10:25:27.853Z",
+          "removedAt": null
+        },
+        "1008239210706239538": {
+          "username": "shivagamerz283",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-05T03:27:06.846Z",
+          "removedAt": "2026-12-05T03:54:09.220Z"
+        },
+        "1523239844694720572": {
+          "username": "cosmic_all",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-22T14:01:27.567Z",
+          "removedAt": null
+        },
+        "1421920281110515786": {
+          "username": "i_am_devil_50",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-22T22:47:14.102Z",
+          "removedAt": null
+        },
+        "1575192084162285731": {
+          "username": "ray.writes",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-25T17:41:24.124Z",
+          "removedAt": "2026-12-01T20:45:56.845Z"
+        },
+        "1548443706816864408": {
+          "username": "mniharis",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-25T19:00:54.200Z",
+          "removedAt": "2026-11-28T05:11:39.543Z"
+        },
+        "1457315371533996155": {
+          "username": "lucifer_5055.exe_",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-26T05:11:58.281Z",
+          "removedAt": "2026-12-01T02:34:20.123Z"
+        },
+        "1416292589971439701": {
+          "username": "aureliaderose",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-26T09:46:59.695Z",
+          "removedAt": "2026-11-26T09:47:13.171Z"
+        },
+        "1575798337016307877": {
+          "username": "niusha_knight",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-27T12:03:55.978Z",
+          "removedAt": null
+        },
+        "1352602479228882967": {
+          "username": "xddemon0352",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-28T07:10:17.206Z",
+          "removedAt": null
+        },
+        "1463220387004289129": {
+          "username": "imaginist_ray",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-11-30T14:36:59.098Z",
+          "removedAt": null
+        },
+        "1336570713435406336": {
+          "username": "nannu_79",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-11-30T23:45:38.009Z",
+          "removedAt": "2026-12-01T19:31:36.227Z"
+        },
+        "1140262411824267345": {
+          "username": "baba__tilu_",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-07T10:55:41.850Z",
+          "removedAt": "2026-12-07T13:27:51.270Z"
+        },
+        "1570656758290972759": {
+          "username": "moonlit._cursed.",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-02T09:47:09.011Z",
+          "removedAt": "2026-12-02T17:28:07.043Z"
+        },
+        "1242404484131328040": {
+          "username": "lovehy7883",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-05T09:20:00.182Z",
+          "removedAt": null
+        },
+        "1517753442494320652": {
+          "username": "gxrxxn",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-11T09:39:37.372Z",
+          "removedAt": "2026-12-11T09:40:12.611Z"
+        },
+        "1564641979277639745": {
+          "username": "_nao.idk_",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-06T13:45:57.372Z",
+          "removedAt": null
+        },
+        "785759937128824843": {
+          "username": "balde_lord",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-07T20:09:02.336Z",
+          "removedAt": null
+        },
+        "1574881618118709251": {
+          "username": "zetapetadelta_",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-09T21:44:06.158Z",
+          "removedAt": "2026-12-10T20:42:22.312Z"
+        },
+        "1496802854541725807": {
+          "username": "fluxify_1",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-10T09:48:47.409Z",
+          "removedAt": "2026-12-10T09:49:02.505Z"
+        }
+      },
+      "history": [
+        {
+          "at": "2026-10-20T13:40:04.264Z",
+          "action": "adopted",
+          "userId": "873912546069983232",
+          "username": "neillie_n",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-20T13:43:04.900Z",
+          "action": "removed",
+          "userId": "873912546069983232",
+          "username": "neillie_n",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-20T16:20:34.339Z",
+          "action": "removed",
+          "userId": "1458803466632953910",
+          "username": "kisu011queen_05748",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-20T18:50:30.637Z",
+          "action": "adopted",
+          "userId": "1546621215613915216",
+          "username": "_idk_79",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-21T17:22:19.622Z",
+          "action": "removed",
+          "userId": "1546621215613915216",
+          "username": "_idk_79",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-21T22:28:14.275Z",
+          "action": "adopted",
+          "userId": "423862168056758283",
+          "username": "immortal.env",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-21T22:36:37.650Z",
+          "action": "adopted",
+          "userId": "850210738198675516",
+          "username": "immortal.exe_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-22T01:21:52.112Z",
+          "action": "removed",
+          "userId": "1553643791293087786",
+          "username": "aditya_ray_11",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-22T10:07:59.037Z",
+          "action": "removed",
+          "userId": "1492596808030097529",
+          "username": "lajnarp0628",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-22T10:40:13.550Z",
+          "action": "adopted",
+          "userId": "1492596808030097529",
+          "username": "lajnarp0628",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-22T16:54:00.220Z",
+          "action": "removed",
+          "userId": "1414661443269431437",
+          "username": "dxd___gaming",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-22T17:03:05.357Z",
+          "action": "adopted",
+          "userId": "873912546069983232",
+          "username": "neillie_n",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T04:13:14.940Z",
+          "action": "adopted",
+          "userId": "1414661443269431437",
+          "username": "dxd___gaming",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T08:15:16.424Z",
+          "action": "adopted",
+          "userId": "1552238148329930772",
+          "username": "iky_.abhi",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T08:26:40.964Z",
+          "action": "adopted",
+          "userId": "895355348926492693",
+          "username": "_v_i_k_k_9_5_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T08:52:29.603Z",
+          "action": "removed",
+          "userId": "1552238148329930772",
+          "username": "iky_.abhi",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T14:05:02.345Z",
+          "action": "removed",
+          "userId": "873912546069983232",
+          "username": "neillie_n",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T14:22:11.517Z",
+          "action": "adopted",
+          "userId": "873912546069983232",
+          "username": "neillie_n",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T15:51:45.029Z",
+          "action": "adopted",
+          "userId": "1522614612837793924",
+          "username": "unharmed0078",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T16:28:52.698Z",
+          "action": "removed",
+          "userId": "895355348926492693",
+          "username": "_v_i_k_k_9_5_",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-23T18:42:36.628Z",
+          "action": "removed",
+          "userId": "644230438746980355",
+          "username": "battamizdill",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-24T08:10:14.002Z",
+          "action": "removed",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-24T13:51:28.882Z",
+          "action": "adopted",
+          "userId": "644230438746980355",
+          "username": "battamizdill",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-24T18:22:45.888Z",
+          "action": "adopted",
+          "userId": "744501162627039263",
+          "username": "riya7592",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-24T21:44:40.147Z",
+          "action": "removed",
+          "userId": "1492596808030097529",
+          "username": "lajnarp0628",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-25T00:14:49.933Z",
+          "action": "removed",
+          "userId": "1305203767959883797",
+          "username": "bunni.val",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-25T04:10:33.461Z",
+          "action": "adopted",
+          "userId": "1405810287864451124",
+          "username": "s.uki_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-26T00:18:34.345Z",
+          "action": "adopted",
+          "userId": "1305203767959883797",
+          "username": "bunni.val",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-26T03:51:42.186Z",
+          "action": "removed",
+          "userId": "1405810287864451124",
+          "username": "s.uki_",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-26T14:57:22.362Z",
+          "action": "removed",
+          "userId": "1039992706182676552",
+          "username": "diana12345678d",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-26T17:39:24.808Z",
+          "action": "adopted",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-28T11:34:28.064Z",
+          "action": "adopted",
+          "userId": "709807593991700521",
+          "username": "sparkle_desu",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-28T15:12:13.776Z",
+          "action": "adopted",
+          "userId": "1555983707590893718",
+          "username": "saksham01173",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-28T15:36:05.871Z",
+          "action": "adopted",
+          "userId": "1193555263974822021",
+          "username": "miss_immortal",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-28T16:59:33.749Z",
+          "action": "adopted",
+          "userId": "1534995918716276916",
+          "username": "oregatop",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-28T19:46:08.338Z",
+          "action": "adopted",
+          "userId": "1006057554528444516",
+          "username": "soulafterlife",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-29T03:23:52.257Z",
+          "action": "adopted",
+          "userId": "895355348926492693",
+          "username": "_v_i_k_k_9_5_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-31T02:57:13.266Z",
+          "action": "adopted",
+          "userId": "1405810287864451124",
+          "username": "s.uki_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-31T11:36:12.004Z",
+          "action": "removed",
+          "userId": "1534995918716276916",
+          "username": "oregatop",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-31T11:41:45.238Z",
+          "action": "adopted",
+          "userId": "1534995918716276916",
+          "username": "oregatop",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-10-31T22:05:17.411Z",
+          "action": "removed",
+          "userId": "1405810287864451124",
+          "username": "s.uki_",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-01T03:58:25.989Z",
+          "action": "adopted",
+          "userId": "1549659788781027400",
+          "username": "ashuko_tsukumi002",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-01T07:56:54.077Z",
+          "action": "adopted",
+          "userId": "1491389508489449482",
+          "username": "lily_enola_.",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-01T14:17:24.979Z",
+          "action": "removed",
+          "userId": "1448153439782830091",
+          "username": "iky._abhi",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-01T17:33:35.516Z",
+          "action": "removed",
+          "userId": "1193555263974822021",
+          "username": "miss_immortal",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-02T13:22:47.957Z",
+          "action": "removed",
+          "userId": "709807593991700521",
+          "username": "sparkle_desu",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-02T16:05:54.435Z",
+          "action": "adopted",
+          "userId": "1552238148329930772",
+          "username": "iky_.abhi",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-02T16:06:08.204Z",
+          "action": "removed",
+          "userId": "1552238148329930772",
+          "username": "iky_.abhi",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-02T16:48:59.032Z",
+          "action": "removed",
+          "userId": "1521542036577063066",
+          "username": "manjiro_edits",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-03T05:58:37.197Z",
+          "action": "adopted",
+          "userId": "754391666256773162",
+          "username": "sanjay3204",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-03T12:04:49.095Z",
+          "action": "removed",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-03T13:53:12.351Z",
+          "action": "removed",
+          "userId": "1555983707590893718",
+          "username": "saksham01173",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-03T20:39:29.815Z",
+          "action": "removed",
+          "userId": "1558748237777731676",
+          "username": "aurelius.exe__",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-04T04:34:34.102Z",
+          "action": "adopted",
+          "userId": "1506026695566688467",
+          "username": "alienfrom._.j1407b",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-04T14:14:06.563Z",
+          "action": "adopted",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-12T15:35:44.288Z",
+          "action": "adopted",
+          "userId": "1514564134157553807",
+          "username": "miss_sina_77",
+          "tag": "rain",
+          "source": "startup-sync"
+        },
+        {
+          "at": "2026-11-12T15:35:44.950Z",
+          "action": "adopted",
+          "userId": "1199385213789286493",
+          "username": "itx_prime_playz_at_prime",
+          "tag": "rain",
+          "source": "startup-sync"
+        },
+        {
+          "at": "2026-11-12T15:35:46.133Z",
+          "action": "removed",
+          "userId": "1491389508489449482",
+          "username": "lily_enola_.",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "startup-sync"
+        },
+        {
+          "at": "2026-11-12T15:35:47.383Z",
+          "action": "removed",
+          "userId": "937709641423523840",
+          "username": "irfa_____",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "startup-sync"
+        },
+        {
+          "at": "2026-11-12T15:35:48.895Z",
+          "action": "removed",
+          "userId": "1492553835976065215",
+          "username": "sage030741",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "startup-sync"
+        },
+        {
+          "at": "2026-11-12T16:30:46.146Z",
+          "action": "adopted",
+          "userId": "937709641423523840",
+          "username": "irfa_____",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-12T21:08:37.214Z",
+          "action": "removed",
+          "userId": "873912546069983232",
+          "username": "neillie_n",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-12T21:12:43.463Z",
+          "action": "adopted",
+          "userId": "873912546069983232",
+          "username": "neillie_n",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-12T21:40:17.292Z",
+          "action": "adopted",
+          "userId": "1364451159644835933",
+          "username": "ashish_saga.io",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-12T21:59:48.219Z",
+          "action": "removed",
+          "userId": "1364451159644835933",
+          "username": "ashish_saga.io",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-13T01:58:59.789Z",
+          "action": "removed",
+          "userId": "870289113893449738",
+          "username": "rainundermyeyes",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-13T05:11:03.500Z",
+          "action": "removed",
+          "userId": "1464246906258718883",
+          "username": "itz_extreme_gamer",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-15T01:37:50.608Z",
+          "action": "removed",
+          "userId": "1305203767959883797",
+          "username": "bunni.val",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-16T11:50:18.890Z",
+          "action": "removed",
+          "userId": "1522614612837793924",
+          "username": "unharmed0078",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-16T14:50:34.904Z",
+          "action": "adopted",
+          "userId": "1532261716556251231",
+          "username": "sameer.imran9505",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-16T15:26:12.848Z",
+          "action": "removed",
+          "userId": "873912546069983232",
+          "username": "gaola_d",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-17T04:26:05.967Z",
+          "action": "adopted",
+          "userId": "1358970608414757217",
+          "username": "originalzackery",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-17T15:31:22.718Z",
+          "action": "adopted",
+          "userId": "873912546069983232",
+          "username": "gaola_d",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-17T15:55:57.393Z",
+          "action": "removed",
+          "userId": "1506026695566688467",
+          "username": "alienfrom._.j1407b",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-18T07:30:27.881Z",
+          "action": "removed",
+          "userId": "1532261716556251231",
+          "username": "sameer.imran9505",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-18T08:47:00.785Z",
+          "action": "adopted",
+          "userId": "1369588211139215442",
+          "username": "owlgamer2006_007",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-18T10:25:27.853Z",
+          "action": "adopted",
+          "userId": "1412887894368063619",
+          "username": "kie.as",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-18T11:19:57.750Z",
+          "action": "adopted",
+          "userId": "1492596808030097529",
+          "username": "lajnarp0628",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-18T16:07:13.275Z",
+          "action": "removed",
+          "userId": "1492596808030097529",
+          "username": "lajnarp0628",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-18T16:25:51.668Z",
+          "action": "adopted",
+          "userId": "1492596808030097529",
+          "username": "lajnarp0628",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-18T19:57:20.628Z",
+          "action": "removed",
+          "userId": "690904526508523520",
+          "username": "rxelura",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-19T09:52:50.714Z",
+          "action": "removed",
+          "userId": "1199385213789286493",
+          "username": "real_phoenixplayz",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-20T04:48:30.601Z",
+          "action": "adopted",
+          "userId": "1506026695566688467",
+          "username": "alienfrom._.j1407b",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-20T18:40:39.561Z",
+          "action": "removed",
+          "userId": "1506026695566688467",
+          "username": "alienfrom._.j1407b",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-20T19:00:59.304Z",
+          "action": "removed",
+          "userId": "1492596808030097529",
+          "username": "lajnarp0628",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-21T08:56:28.575Z",
+          "action": "adopted",
+          "userId": "1008239210706239538",
+          "username": "lollipop_life",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-21T10:20:16.092Z",
+          "action": "removed",
+          "userId": "1534995918716276916",
+          "username": "oregatop",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-21T10:57:31.968Z",
+          "action": "adopted",
+          "userId": "1534995918716276916",
+          "username": "oregatop",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-22T14:01:27.567Z",
+          "action": "adopted",
+          "userId": "1523239844694720572",
+          "username": "cosmic_all",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-22T16:42:46.988Z",
+          "action": "removed",
+          "userId": "1414661443269431437",
+          "username": "dxd___gaming",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-22T22:47:14.102Z",
+          "action": "adopted",
+          "userId": "1421920281110515786",
+          "username": "i_am_devil_50",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-23T05:49:29.205Z",
+          "action": "adopted",
+          "userId": "1414661443269431437",
+          "username": "dxd___gaming",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-23T05:49:50.065Z",
+          "action": "removed",
+          "userId": "1414661443269431437",
+          "username": "dxd___gaming",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-23T05:58:03.379Z",
+          "action": "adopted",
+          "userId": "1414661443269431437",
+          "username": "dxd___gaming",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-23T10:58:27.386Z",
+          "action": "removed",
+          "userId": "1369588211139215442",
+          "username": "owlgamer2006_007",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-23T21:43:20.626Z",
+          "action": "adopted",
+          "userId": "870289113893449738",
+          "username": "rainundermyeyes",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-24T15:40:10.134Z",
+          "action": "removed",
+          "userId": "1368426991862157373",
+          "username": ".vincenz0.",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-25T17:41:24.124Z",
+          "action": "adopted",
+          "userId": "1575192084162285731",
+          "username": "book_lover03",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-25T19:00:54.200Z",
+          "action": "adopted",
+          "userId": "1548443706816864408",
+          "username": "mniharis",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-26T02:58:16.222Z",
+          "action": "adopted",
+          "userId": "1457315371533996155",
+          "username": "lucifer_5055.exe_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-26T02:58:43.535Z",
+          "action": "removed",
+          "userId": "1457315371533996155",
+          "username": "lucifer_5055.exe_",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-26T05:11:58.281Z",
+          "action": "adopted",
+          "userId": "1457315371533996155",
+          "username": "lucifer_5055.exe_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-26T09:46:59.695Z",
+          "action": "adopted",
+          "userId": "1416292589971439701",
+          "username": "aureliaderose",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-26T09:47:13.171Z",
+          "action": "removed",
+          "userId": "1416292589971439701",
+          "username": "aureliaderose",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-26T18:50:10.656Z",
+          "action": "removed",
+          "userId": "1299552404517425249",
+          "username": "_.stvrl0st_.21",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-27T07:10:01.541Z",
+          "action": "removed",
+          "userId": "937709641423523840",
+          "username": "irfa_____",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-27T12:03:55.978Z",
+          "action": "adopted",
+          "userId": "1575798337016307877",
+          "username": "niusha_knight",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-28T05:11:39.543Z",
+          "action": "removed",
+          "userId": "1548443706816864408",
+          "username": "mniharis",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-28T07:10:17.206Z",
+          "action": "adopted",
+          "userId": "1352602479228882967",
+          "username": "xddemon0352",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-29T06:57:02.951Z",
+          "action": "removed",
+          "userId": "1008239210706239538",
+          "username": "._.56s",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-30T14:36:59.098Z",
+          "action": "adopted",
+          "userId": "1463220387004289129",
+          "username": "imaginist_ray",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-11-30T23:45:38.009Z",
+          "action": "adopted",
+          "userId": "1336570713435406336",
+          "username": "nannu_79",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-01T02:34:20.123Z",
+          "action": "removed",
+          "userId": "1457315371533996155",
+          "username": "lucifer_5055.exe_",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-01T13:38:15.332Z",
+          "action": "adopted",
+          "userId": "1140262411824267345",
+          "username": "baba__tilu_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-01T14:09:34.802Z",
+          "action": "removed",
+          "userId": "1140262411824267345",
+          "username": "baba__tilu_",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-01T19:31:36.227Z",
+          "action": "removed",
+          "userId": "1336570713435406336",
+          "username": "nannu_79",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-01T20:45:56.845Z",
+          "action": "removed",
+          "userId": "1575192084162285731",
+          "username": "ray.writes",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-02T09:47:09.011Z",
+          "action": "adopted",
+          "userId": "1570656758290972759",
+          "username": "moonlit._cursed.",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-02T13:27:19.059Z",
+          "action": "removed",
+          "userId": "1358970608414757217",
+          "username": "originalzackery",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-02T17:28:07.043Z",
+          "action": "removed",
+          "userId": "1570656758290972759",
+          "username": "moonlit._cursed.",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-02T17:42:57.918Z",
+          "action": "removed",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-05T03:27:06.846Z",
+          "action": "adopted",
+          "userId": "1008239210706239538",
+          "username": "shivagamerz283",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-05T03:54:09.220Z",
+          "action": "removed",
+          "userId": "1008239210706239538",
+          "username": "shivagamerz283",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-05T09:20:00.182Z",
+          "action": "adopted",
+          "userId": "1242404484131328040",
+          "username": "lovehy7883",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-05T10:28:00.409Z",
+          "action": "removed",
+          "userId": "998961264669773934",
+          "username": "lilithvane_1981",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-05T10:46:19.922Z",
+          "action": "adopted",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-05T10:50:08.640Z",
+          "action": "removed",
+          "userId": "895355348926492693",
+          "username": "_shotolikez2rizz",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-05T11:00:51.092Z",
+          "action": "adopted",
+          "userId": "895355348926492693",
+          "username": "_shotolikez2rizz",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-06T08:37:40.172Z",
+          "action": "adopted",
+          "userId": "1517753442494320652",
+          "username": "gxrxxn",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-06T13:45:57.372Z",
+          "action": "adopted",
+          "userId": "1564641979277639745",
+          "username": "_nao.idk_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-07T10:49:37.417Z",
+          "action": "removed",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-07T10:55:41.850Z",
+          "action": "adopted",
+          "userId": "1140262411824267345",
+          "username": "baba__tilu_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-07T13:27:51.270Z",
+          "action": "removed",
+          "userId": "1140262411824267345",
+          "username": "baba__tilu_",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "join-sync"
+        },
+        {
+          "at": "2026-12-07T20:09:02.336Z",
+          "action": "adopted",
+          "userId": "785759937128824843",
+          "username": "balde_lord",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-08T10:35:33.138Z",
+          "action": "adopted",
+          "userId": "1039992706182676552",
+          "username": "diana12345678d",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-09T21:44:06.158Z",
+          "action": "adopted",
+          "userId": "1574881618118709251",
+          "username": "zetapetadelta_",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-10T04:12:44.339Z",
+          "action": "removed",
+          "userId": "1536996525161586688",
+          "username": "avelia_07",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-10T09:48:47.409Z",
+          "action": "adopted",
+          "userId": "1496802854541725807",
+          "username": "fluxify_1",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-10T09:49:02.505Z",
+          "action": "removed",
+          "userId": "1496802854541725807",
+          "username": "fluxify_1",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-10T11:22:25.131Z",
+          "action": "removed",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-10T16:37:39.175Z",
+          "action": "adopted",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-10T20:42:22.312Z",
+          "action": "removed",
+          "userId": "1574881618118709251",
+          "username": "zetapetadelta_",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-11T09:38:14.941Z",
+          "action": "removed",
+          "userId": "1517753442494320652",
+          "username": "gxrxxn",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-11T09:39:37.372Z",
+          "action": "adopted",
+          "userId": "1517753442494320652",
+          "username": "gxrxxn",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-11T09:40:12.611Z",
+          "action": "removed",
+          "userId": "1517753442494320652",
+          "username": "gxrxxn",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        }
+      ]
+    },
+    "1543149587940909078": {
+      "name": "BLΛCKØUT⸸…⚠",
+      "botJoinedAt": "2026-09-13T05:11:54.191Z",
+      "invitedBy": {
+        "id": "1478116155972653240",
+        "username": "hinata070995",
+        "at": "2026-09-13T05:15:56.749Z",
+        "source": "audit-log"
+      },
+      "initialized": true,
+      "lastSyncAt": "2026-12-11T13:03:18.015Z",
+      "config": {
+        "roleIds": [],
+        "channelId": null,
+        "removeRolesOnRemove": true
+      },
+      "members": {},
+      "history": []
+    },
+    "1567162461910474822": {
+      "name": "Im the motarl budha plan",
+      "botJoinedAt": "2026-11-03T13:04:45.924Z",
+      "invitedBy": {
+        "id": "644230438746980355",
+        "username": "battamizdill",
+        "at": "2026-11-03T13:04:45.887Z",
+        "source": "audit-log"
+      },
+      "initialized": true,
+      "lastSyncAt": "2026-12-11T13:03:18.015Z",
+      "config": {
+        "roleIds": [],
+        "channelId": null,
+        "removeRolesOnRemove": true
+      },
+      "members": {},
+      "history": []
+    },
+    "1575143187968819250": {
+      "name": "Family Server",
+      "botJoinedAt": "2026-11-25T13:45:55.736Z",
+      "invitedBy": {
+        "id": "644230438746980355",
+        "username": "battamizdill",
+        "at": "2026-11-25T13:45:55.776Z",
+        "source": "audit-log"
+      },
+      "initialized": true,
+      "lastSyncAt": "2026-12-11T13:03:18.015Z",
+      "config": {
+        "roleIds": [],
+        "channelId": null,
+        "removeRolesOnRemove": true
+      },
+      "members": {},
+      "history": []
+    },
+    "1563925712220585994": {
+      "name": "ERO NAKA",
+      "botJoinedAt": "2026-11-30T05:52:46.066Z",
+      "invitedBy": {
+        "id": "1522614612837793924",
+        "username": "unharmed0078",
+        "at": "2026-11-30T05:52:46.021Z",
+        "source": "audit-log"
+      },
+      "initialized": true,
+      "lastSyncAt": "2026-12-02T15:38:09.292Z",
+      "config": {
+        "roleIds": [],
+        "channelId": null,
+        "removeRolesOnRemove": true
+      },
+      "members": {},
+      "history": []
+    }
+  }
+}

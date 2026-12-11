@@ -1,0 +1,19 @@
+{
+  "guildId": "1527635730044813462",
+  "enabled": true,
+  "masterChannelId": "1580496062227943484",
+  "channels": {},
+  "toggles": {
+    "messages": true,
+    "members": true,
+    "voice": true,
+    "channels": true,
+    "roles": true,
+    "bans": true,
+    "server": true,
+    "invites": true,
+    "commands": true
+  },
+  "ignoredChannels": [],
+  "updatedAt": "2026-12-10T08:07:25.702Z"
+}
