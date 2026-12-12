@@ -45,6 +45,8 @@ const { initBirthdayModule } = require("./modules/birthdays");
 const { initMcBridgeModule } = require("./modules/mcBridge");
 const { initPortfolioModule } = require("./modules/portfolioBot");
 const { initMovieNightModule } = require("./modules/movieNight");
+const { initDataExporterModule } = require("./modules/dataExporter");
+const { initPartnerPaymentsModule } = require("./modules/partnerPayments");
 const channelRouter = require("./modules/channelRouter");
 const perms = require("./modules/permissions");
 const botLock = require("./modules/botLock");
@@ -601,6 +603,8 @@ const bdayMod = initBirthdayModule(moduleContext);
 const mcBridgeMod = initMcBridgeModule(moduleContext);
 const portfolioMod = initPortfolioModule(moduleContext);
 const movieMod = initMovieNightModule(moduleContext);
+const dataExporterMod = initDataExporterModule(moduleContext);
+const partnerPayMod = initPartnerPaymentsModule(moduleContext);
 
 // ============================================================================
 // SLIDING-WINDOW RATE TRACKERS
@@ -2917,6 +2921,7 @@ function shutdownGracefully(signal) {
   try { mcBridgeMod.shutdown(); } catch { }
   try { portfolioMod.shutdown(); } catch { }
   try { movieMod.shutdown(); } catch { }
+  try { partnerPayMod.shutdown(); } catch { }
   try {
     const cleared = botLock.releaseAllForCurrentProcess();
     if (cleared > 0) console.log(`🔓 Released ${cleared} active server lock(s) on ${signal}.`);

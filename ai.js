@@ -62,13 +62,17 @@ const OTHER_DM_COMMANDS = new Set([
   "nezukopic", "npic", "nezukopics", "nfavs", "nezukofavs", "autonezuko",
   "quote", "q", "miq", "makequote", "quotesetup", "qsetup", "randomquote", "rq", "quotelb", "quotes",
   "poem", "poems", "poetry", "poet", "shayari", "autopoem", "autopoetry", "poemsetup", "poetrysetup",
-  "help", "commands", "imagine", "img", "video", "vid", "animate",
+  "export", "exportdata", "gendata", "datareport", "serverdata",
+  "partner", "partnership", "partners", "collab", "collaborate", "paysetup", "pay", "invoice", "upi", "scanner", "qr", "txns", "txn",
+  "help", "commands", "imagine", "img", "genimg", "generate", "drawai", "video", "vid", "animate",
 ]);
 
 const THEME = {
   CRIMSON: 0xdc143c,
-  SAPPHIRE: 0x1d4ed8,
-  DIVIDER: "🔴━━━━━━━━━━━━━━━━━━━━🔵",
+  SAPPHIRE: 0xa855f7,
+  ICE: 0x38bdf8,
+  MIDNIGHT: 0x1d4ed8,
+  DIVIDER: "❄️💜━━━━━━━━🔴━━━━━━━━🔵❄️",
 };
 
 const PERSONAS = {

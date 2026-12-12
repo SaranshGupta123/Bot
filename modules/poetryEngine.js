@@ -32,13 +32,13 @@ const GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini
 // ============================================================================
 const POETRY_CATEGORIES = {
   midnight: {
-    label: "Midnight & Moon",
-    emoji: "🌙",
-    bg1: "#050712",
-    bg2: "#0e1535",
-    accent1: "#dc143c",
-    accent2: "#2563eb",
-    glow: "rgba(37,99,235,0.22)",
+    label: "Midnight × Ino × Hinata × Elsa",
+    emoji: "❄️",
+    bg1: "#040816",
+    bg2: "#160d34",
+    accent1: "#7dd3fc",
+    accent2: "#a855f7",
+    glow: "rgba(168,85,247,0.28)",
     poems: [
       { lines: "The moon does not beg the dark to fade,\nIt simply shines until the shadows learn to listen.", author: "Midnight Verse" },
       { lines: "At 2 AM, even silence has a heartbeat,\nAnd every unspoken thought finally learns how to breathe.", author: "Nocturne Ink" },

@@ -84,11 +84,11 @@ const gemini = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : nu
 const GEMINI_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.5-flash"];
 
 const THEME = {
-  NEZUKO_PINK: 0xff4d8d,
+  NEZUKO_PINK: 0xa855f7,
   BLOOD_CRIMSON: 0xdc143c,
-  BAMBOO_GREEN: 0x22c55e,
+  BAMBOO_GREEN: 0x38bdf8,
   MIDNIGHT_BLUE: 0x1d4ed8,
-  DIVIDER: "🌸━━━━━━━━🩸━━━━━━━━🌸",
+  DIVIDER: "❄️💜━━━━━━━━🔴━━━━━━━━🔵❄️",
   THUMB_NAME: "hinata-midnight-thumb.jpg",
   THUMB_PATH: path.join(__dirname, "assets", "hinata-midnight-thumb.jpg"),
 };

@@ -126,7 +126,7 @@ function getGuildSettings(guildId) {
   if (!serverConfigs[guildId]) {
     serverConfigs[guildId] = {
       enabled: true,
-      mode: "admin",
+      mode: "public",
     };
   }
   return serverConfigs[guildId];
@@ -389,6 +389,34 @@ async function generateOneImageViaGradioSpace(finalPrompt, aspectRatio) {
   throw lastErr || new Error("Public Gradio image spaces are currently busy");
 }
 
+async function generateOneImageViaPollinationsFree(finalPrompt, aspectRatio) {
+  const { w, h } = ASPECT_DIMS[aspectRatio] || ASPECT_DIMS["1:1"];
+  const models = ["flux", "turbo"];
+  let lastErr = null;
+  for (const model of models) {
+    try {
+      const seed = Math.floor(Math.random() * 1_000_000_000);
+      const url =
+        `https://image.pollinations.ai/prompt/${encodeURIComponent(finalPrompt)}` +
+        `?model=${model}&width=${w}&height=${h}&seed=${seed}&nologo=true`;
+      const res = await fetch(url, {
+        headers: { "User-Agent": "BattamizAIGenBot/2.0" },
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!res.ok) throw new Error(`Pollinations(${model}) HTTP ${res.status}`);
+      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      if (!ct.startsWith("image/")) throw new Error(`Pollinations(${model}) non-image response`);
+      const ext = ct.includes("png") ? "png" : ct.includes("webp") ? "webp" : "jpg";
+      const buffer = Buffer.from(await res.arrayBuffer());
+      if (buffer.length < 4000) throw new Error(`Pollinations(${model}) empty image`);
+      return { buffer, ext, provider: `Pollinations AI (${model})` };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("Free Pollinations image generation failed");
+}
+
 async function generateSingleImageBestProvider(finalPrompt, aspectRatio) {
   const attempts = [];
 
@@ -399,12 +427,14 @@ async function generateSingleImageBestProvider(finalPrompt, aspectRatio) {
   if (POLLINATIONS_API_KEY) {
     attempts.push(() => generateOneImageViaPollinations(finalPrompt, aspectRatio));
   }
-  // 2. Zero-key free public SD 3.5 Large Turbo (works immediately with NO API key!)
-  attempts.push(() => generateOneImageViaGradioSpace(finalPrompt, aspectRatio));
+  // 2. Fast Zero-Key Pollinations Flux/Turbo (verified live, 2–5s generation!)
+  attempts.push(() => generateOneImageViaPollinationsFree(finalPrompt, aspectRatio));
   // 3. Gemini Native Image fallback (works if GEMINI_API_KEY has image quota)
   if (ai) {
     attempts.push(() => generateOneImageViaGemini(finalPrompt, aspectRatio));
   }
+  // 4. Public Gradio SD 3.5 fallback
+  attempts.push(() => generateOneImageViaGradioSpace(finalPrompt, aspectRatio));
 
   const errors = [];
   for (const fn of attempts) {
@@ -736,8 +766,7 @@ const client = new Client({
 client.once(Events.ClientReady, async (c) => {
   const providers = [
     HF_TOKEN ? `HuggingFace (${HF_IMAGE_MODEL})` : null,
-    POLLINATIONS_API_KEY ? "Pollinations (Flux)" : null,
-    "SD 3.5 Large Turbo (Free Zero-Key)",
+    "Pollinations AI (Flux / Turbo — Free Zero-Key)",
     ai ? `Gemini (${GEMINI_IMAGE_MODELS[0]})` : null,
   ].filter(Boolean);
 
@@ -805,9 +834,9 @@ async function runImageGeneration({
     );
 
     const embed = new EmbedBuilder()
-      .setColor(0xff1e4b)
-      .setTitle("🎨 AI Image Generated")
-      .setDescription(`**Prompt:** ${prompt.slice(0, 1000)}`)
+      .setColor(0xa855f7)
+      .setTitle("🎨 Midnight × Ino × Hinata × Elsa · AI Image")
+      .setDescription(`❄️💜━━━━━━━━🔴━━━━━━━━🔵❄️\n**Prompt:** ${prompt.slice(0, 1000)}`)
       .addFields(
         { name: "📐 Aspect", value: `\`${aspect}\``, inline: true },
         { name: "✨ Style", value: `\`${style}\``, inline: true },
@@ -815,7 +844,7 @@ async function runImageGeneration({
       )
       .setImage(`attachment://${images[0].name}`)
       .setFooter({
-        text: `Requested by ${user.tag}`,
+        text: `Requested by ${user.tag} · Midnight × Ino × Hinata × Elsa`,
         iconURL: user.displayAvatarURL({ size: 64 }),
       })
       .setTimestamp();
@@ -888,9 +917,9 @@ async function runVideoGeneration({
     });
 
     const embed = new EmbedBuilder()
-      .setColor(0x00e5ff)
-      .setTitle("🎬 AI Video Generated")
-      .setDescription(`**Prompt:** ${prompt.slice(0, 1000)}`)
+      .setColor(0x38bdf8)
+      .setTitle("🎬 Midnight × Ino × Hinata × Elsa · AI Video")
+      .setDescription(`❄️💜━━━━━━━━🔴━━━━━━━━🔵❄️\n**Prompt:** ${prompt.slice(0, 1000)}`)
       .addFields(
         { name: "📐 Aspect", value: `\`${aspect}\``, inline: true },
         {
@@ -901,7 +930,7 @@ async function runVideoGeneration({
         { name: "🤖 Engine", value: `\`${result.model}\``, inline: true },
       )
       .setFooter({
-        text: `Requested by ${user.tag}`,
+        text: `Requested by ${user.tag} · Midnight × Ino × Hinata × Elsa`,
         iconURL: user.displayAvatarURL({ size: 64 }),
       })
       .setTimestamp();
@@ -1107,21 +1136,41 @@ async function handleAigenMessage(message) {
     );
   }
 
-  if (cmd === "imagine" || cmd === "img") {
+  if (cmd === "imagine" || cmd === "img" || cmd === "genimg" || cmd === "generate" || cmd === "drawai") {
     const access = canUseGenerator(guildId, message.member, message.author.id);
     if (!access.ok) {
       if (access.reason === "disabled") return;
-      return message.reply("❌ You need **Administrator** permission to use `%imagine`.");
+      return message.reply("❌ You need **Administrator** permission to use `%imagine` (`%aigen mode public` opens it to everyone).");
     }
     if (!isDM) {
       message = await channelRouter.prepareFeatureMessage(message, "aiimage");
       if (!message) return;
     }
 
-    const prompt = args.join(" ").trim();
+    // Parse optional inline flags: --anime, --cinematic, --cyberpunk, --digital, --pixel, --logo, --16:9, --9:16, --4:3, --3:4
+    let style = "none";
+    let aspect = "1:1";
+    const promptParts = [];
+    for (const tok of args) {
+      const low = tok.toLowerCase();
+      if (low.startsWith("--")) {
+        const flag = low.slice(2);
+        if (STYLE_PRESETS[flag] !== undefined) {
+          style = flag;
+          continue;
+        }
+        if (ASPECT_DIMS[flag]) {
+          aspect = flag;
+          continue;
+        }
+      }
+      promptParts.push(tok);
+    }
+
+    const prompt = promptParts.join(" ").trim();
     if (!prompt) {
       return message.reply(
-        "⚠️ Usage: `%imagine <description>`\n**Example:** `%imagine Cyberpunk neon Tokyo rain street at midnight`",
+        "⚠️ Usage: `%imagine [--anime|--cinematic|--cyberpunk|--pixel|--logo] [--16:9|--9:16] <description>`\n**Example:** `%imagine --anime --16:9 Hinata under a glowing crimson midnight moon`",
       );
     }
 
@@ -1129,8 +1178,8 @@ async function handleAigenMessage(message) {
     await runImageGeneration({
       user: message.author,
       prompt,
-      aspect: "1:1",
-      style: "none",
+      aspect,
+      style,
       count: 1,
       replyFn: (payload) => statusMsg.edit({ content: null, ...payload }),
     });
@@ -1175,46 +1224,53 @@ client.on(Events.MessageCreate, handleAigenMessage);
 require("./modules/botLock").attachClientLockGuard(client, "aigen.js", { scope: "ai" });
 client.login(BOT_TOKEN);
 
-// Secondary DM-only worker on Bot 2 so %imagine / %video also work in Bot 2 DMs!
+// Secondary Dual-Bot worker on Bot 2 so %imagine / %img / %video work in Bot 2 DMs AND Bot 2-only servers (zero dupes!)
 const BOT2_TOKEN = process.env.DISCORD_TOKEN1;
 if (BOT2_TOKEN && BOT2_TOKEN !== BOT_TOKEN) {
   const dmClient2 = new Client({
     intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildMessages,
       GatewayIntentBits.DirectMessages,
       GatewayIntentBits.MessageContent,
     ],
     partials: [Partials.Channel, Partials.Message],
   });
   dmClient2.once(Events.ClientReady, (c) => {
-    console.log(`🎨 [AI Gen Bot #2 DM] Online as ${c.user.tag} (DMs ENABLED)`);
+    console.log(`🎨 [AI Gen Bot #2] Online as ${c.user.tag} (${c.guilds.cache.size} servers | DMs ENABLED)`);
   });
   dmClient2.on(Events.MessageCreate, (msg) => {
-    if (msg.guild) return;
-    handleAigenMessage(msg).catch((err) => console.error("[AIGen DM2]", err.message));
+    if (msg.guild && client.isReady() && client.guilds.cache.has(msg.guild.id)) return;
+    handleAigenMessage(msg).catch((err) => console.error("[AIGen Bot2]", err.message));
   });
   dmClient2.on(Events.InteractionCreate, async (interaction) => {
-    if (interaction.guildId) return;
-    if (interaction.isButton() && interaction.customId.startsWith("aigen_reroll_")) {
-      const cacheId = interaction.customId.replace("aigen_reroll_", "");
-      const saved = promptCache.get(cacheId);
-      if (!saved) {
-        return interaction.reply({
-          content: "⚠️ That prompt expired from cache — run `%imagine` again.",
-          flags: MessageFlags.Ephemeral,
+    if (interaction.guildId && client.isReady() && client.guilds.cache.has(interaction.guildId)) return;
+    try {
+      if (interaction.isButton() && interaction.customId.startsWith("aigen_reroll_")) {
+        const cacheId = interaction.customId.replace("aigen_reroll_", "");
+        const saved = promptCache.get(cacheId);
+        if (!saved) {
+          return interaction.reply({
+            content: "⚠️ That prompt expired from cache — run `%imagine` again.",
+            flags: MessageFlags.Ephemeral,
+          });
+        }
+        await interaction.deferReply();
+        await runImageGeneration({
+          user: interaction.user,
+          prompt: saved.prompt,
+          aspect: saved.aspect,
+          style: saved.style,
+          count: saved.count,
+          replyFn: (payload) => interaction.editReply(payload),
         });
       }
-      await interaction.deferReply();
-      await runImageGeneration({
-        user: interaction.user,
-        prompt: saved.prompt,
-        aspect: saved.aspect,
-        style: saved.style,
-        count: saved.count,
-        replyFn: (payload) => interaction.editReply(payload),
-      });
+    } catch (err) {
+      if (err?.code === 10062 || err?.code === 40060) return;
+      console.error("[AIGen Bot2 Interaction]", err.message);
     }
   });
   dmClient2.login(BOT2_TOKEN).catch((err) => {
-    console.error("❌ [AI Gen Bot #2 DM] Login failed:", err.message);
+    console.error("❌ [AI Gen Bot #2] Login failed:", err.message);
   });
 }

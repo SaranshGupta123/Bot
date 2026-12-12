@@ -29,6 +29,7 @@ const { openSafeDatabase } = require("./modules/safeSqlite");
 const botLock = require("./modules/botLock");
 const { initMemeModule } = require("./modules/memes");
 const { initTruthOrDareModule } = require("./modules/truthOrDare");
+const { initPartnerPaymentsModule } = require("./modules/partnerPayments");
 
 const PREFIX = process.env.PREFIX || "%";
 const BOT_TOKENS = Array.from(
@@ -48,10 +49,11 @@ if (!BOT_TOKENS.length) {
 
 const THEME = {
   CRIMSON: 0xdc143c,
-  SAPPHIRE: 0x1d4ed8,
-  ELECTRIC: 0x2563eb,
+  SAPPHIRE: 0xa855f7,
+  ELECTRIC: 0x38bdf8,
+  MIDNIGHT: 0x1d4ed8,
   SUCCESS: 0x16a34a,
-  DIVIDER: "🔴━━━━━━━━━━━━━━━━━━━━🔵",
+  DIVIDER: "❄️💜━━━━━━━━🔴━━━━━━━━🔵❄️",
   THUMB_NAME: "hinata-midnight-thumb.jpg",
   THUMB_PATH: path.join(__dirname, "assets", "hinata-midnight-thumb.jpg"),
 };
@@ -1299,11 +1301,18 @@ function createLearnWorker(token, idx) {
   });
 
   // On Bot 2 (DISCORD_TOKEN1, idx === 0 when distinct from Bot 1), attach DM-only bridges for Memes & ToD
-  // so BOTH bots support the full fun/DM suite with zero duplicate server replies!
+  // plus Partner/UPI Payments for Bot 2 DMs & Bot 2-only servers (zero duplicate server replies!)
   if (idx === 0 && process.env.DISCORD_TOKEN1 && token === process.env.DISCORD_TOKEN1 && process.env.DISCORD_TOKEN1 !== process.env.DISCORD_TOKEN) {
     dmBridgeModules.push(
       initMemeModule({ client, prefix: PREFIX, dmOnly: true }),
       initTruthOrDareModule({ client, prefix: PREFIX, dmOnly: true }),
+      initPartnerPaymentsModule({
+        client,
+        prefix: PREFIX,
+        skipSuiteLock: true,
+        shouldSkipGuild: (gid) =>
+          learnWorkers.some((w) => w.idx > 0 && w.ready && w.client.guilds.cache.has(gid)),
+      }),
     );
   }
 

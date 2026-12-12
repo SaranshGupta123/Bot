@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-11T19:03:18.041Z",
+      "lastSyncAt": "2026-12-12T05:18:18.088Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-11T19:03:18.046Z",
+      "lastSyncAt": "2026-12-12T05:18:18.092Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -1879,7 +1879,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-11T19:03:18.047Z",
+      "lastSyncAt": "2026-12-12T05:18:18.093Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -1898,7 +1898,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-11T19:03:18.047Z",
+      "lastSyncAt": "2026-12-12T05:18:18.093Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -1917,7 +1917,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-11T19:03:18.047Z",
+      "lastSyncAt": "2026-12-12T05:18:18.093Z",
       "config": {
         "roleIds": [],
         "channelId": null,

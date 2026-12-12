@@ -241,16 +241,16 @@ const AUDIO_FILTERS = {
 };
 
 // ============================================================
-// MIDNIGHT RED-BLUE THEME — HINATA EDITION
+// MIDNIGHT × INO × HINATA × ELSA — BLUE · ICE · PURPLE · CRIMSON THEME
 // ============================================================
 const HINATA_THEME = {
-  BRAND: "Hinata Midnight Audio",
-  CRIMSON: 0xdc143c,      // Midnight Crimson Red (Now Playing / Active)
-  SAPPHIRE: 0x1d4ed8,     // Midnight Sapphire Blue (Queue / Search / Paused)
-  ROYAL_BLUE: 0x1e3a8a,   // Deep Midnight Indigo-Blue (Queued / Info)
-  ELECTRIC_BLUE: 0x2563eb,// Midnight Electric Blue (24/7 / 8D / Filters)
-  BLOOD_RED: 0x9f1239,    // Midnight Blood Red (Errors / Stopped)
-  DIVIDER: "🔴━━━━━━━━━━━━━━━━━━━━🔵",
+  BRAND: "Midnight × Ino × Hinata × Elsa • Audio",
+  CRIMSON: 0xdc143c,      // Crimson Red (Now Playing / Active)
+  SAPPHIRE: 0xa855f7,     // Royal Purple (Queue / Search / Paused)
+  ROYAL_BLUE: 0x1d4ed8,   // Deep Midnight Blue (Queued / Info)
+  ELECTRIC_BLUE: 0x38bdf8,// Elsa Frost Ice Cyan (24/7 / 8D / Filters)
+  BLOOD_RED: 0xbe123c,    // Deep Crimson (Errors / Stopped)
+  DIVIDER: "❄️💜━━━━━━━━🔴━━━━━━━━🔵❄️",
   THUMB_NAME: "hinata-midnight-thumb.jpg",
   THUMB_PATH: path.join(__dirname, "assets", "hinata-midnight-thumb.jpg"),
 };

@@ -19,8 +19,8 @@ const botLock = require("./botLock");
 const perms = require("./permissions");
 
 const UA = "HinataMidnightBot/2.0 (Discord Bot)";
-const MIDNIGHT_COLORS = [0xdc143c, 0x1d4ed8, 0x2563eb, 0xbe123c];
-const DIVIDER = "🔴━━━━━━━━━━━━━━━━━━━━🔵";
+const MIDNIGHT_COLORS = [0x38bdf8, 0xa855f7, 0xdc143c, 0x1d4ed8];
+const DIVIDER = "❄️💜━━━━━━━━🔴━━━━━━━━🔵❄️";
 
 const FALLBACK_HINATA_PICS = [
   {
