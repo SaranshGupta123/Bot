@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-12T05:18:18.088Z",
+      "lastSyncAt": "2026-12-13T07:11:51.083Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-12T05:18:18.092Z",
+      "lastSyncAt": "2026-12-13T07:11:51.087Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -69,10 +69,10 @@
         },
         "1414661443269431437": {
           "username": "dxd___gaming",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": "2026-11-23T05:58:03.379Z",
-          "removedAt": null
+          "removedAt": "2026-12-12T11:11:31.372Z"
         },
         "1295990470551273496": {
           "username": "subham_70283",
@@ -633,6 +633,13 @@
           "tag": "rain",
           "adoptedAt": "2026-12-10T09:48:47.409Z",
           "removedAt": "2026-12-10T09:49:02.505Z"
+        },
+        "989621364518436895": {
+          "username": "pandabearcat777",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-12T14:56:47.119Z",
+          "removedAt": null
         }
       },
       "history": [
@@ -1866,6 +1873,23 @@
           "tag": "rain",
           "reason": "tag-removed",
           "source": "live"
+        },
+        {
+          "at": "2026-12-12T11:11:31.372Z",
+          "action": "removed",
+          "userId": "1414661443269431437",
+          "username": "dxd___gaming",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "sweep"
+        },
+        {
+          "at": "2026-12-12T14:56:47.119Z",
+          "action": "adopted",
+          "userId": "989621364518436895",
+          "username": "pandabearcat777",
+          "tag": "rain",
+          "source": "live"
         }
       ]
     },
@@ -1879,7 +1903,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-12T05:18:18.093Z",
+      "lastSyncAt": "2026-12-13T07:11:51.088Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -1898,7 +1922,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-12T05:18:18.093Z",
+      "lastSyncAt": "2026-12-13T07:11:51.088Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -1917,7 +1941,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-12T05:18:18.093Z",
+      "lastSyncAt": "2026-12-13T07:11:51.088Z",
       "config": {
         "roleIds": [],
         "channelId": null,

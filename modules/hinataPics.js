@@ -602,7 +602,7 @@ module.exports = {
 // • Runs BOTH Rainfall#6277 + HinataCore#8076 simultaneously
 // • Works in ALL servers (zero duplicate replies!) + DMs on BOTH bots
 // ============================================================================
-if (require.main === module) {
+function startStandalone() {
   require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
   const { Client, GatewayIntentBits, Partials } = require("discord.js");
 
@@ -619,7 +619,7 @@ if (require.main === module) {
 
   if (!tokens.length) {
     console.error("❌ Missing DISCORD_TOKEN / DISCORD_TOKEN1 in .env for hinataPics.js");
-    process.exit(1);
+    return;
   }
 
   const workers = [];
@@ -679,9 +679,15 @@ if (require.main === module) {
     for (const w of workers) {
       try { w.client.destroy(); } catch { }
     }
-    process.exit(0);
+    if (require.main === module) process.exit(0);
   }
 
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
+}
+
+module.exports.startStandalone = startStandalone;
+
+if (require.main === module) {
+  startStandalone();
 }

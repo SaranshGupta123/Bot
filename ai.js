@@ -276,6 +276,8 @@ async function fetchImageInlinePart(imageUrl) {
   }
 }
 
+const modelCooldownUntil = new Map();
+
 async function callGemini({ systemPrompt, history, userPrompt, authorName, imageUrl }) {
   if (!geminiClient) return null;
   const models = [
@@ -299,7 +301,9 @@ async function callGemini({ systemPrompt, history, userPrompt, authorName, image
   }
   contents.push({ role: "user", parts: userParts });
 
+  const now = Date.now();
   for (const model of models) {
+    if ((modelCooldownUntil.get(model) || 0) > now) continue;
     try {
       const res = await Promise.race([
         geminiClient.models.generateContent({
@@ -312,7 +316,11 @@ async function callGemini({ systemPrompt, history, userPrompt, authorName, image
       const text = (res?.text || "").trim();
       if (text) return { text, provider: `Gemini (${model})` };
     } catch (err) {
-      console.warn(`⚠️ [AIChat] Gemini ${model} error: ${err.message}`);
+      const msg = String(err?.message || "");
+      if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("404") || msg.includes("NOT_FOUND")) {
+        modelCooldownUntil.set(model, Date.now() + 5 * 60_000);
+      }
+      console.warn(`⚠️ [AIChat] Gemini ${model} error: ${msg}`);
     }
   }
   return null;
@@ -545,7 +553,13 @@ async function respondWithAi({ worker, message, prompt, personaKey, providerPref
     for (let i = 0; i < chunks.length; i++) {
       const isLast = i === chunks.length - 1;
       const payload = { content: chunks[i], ...(isLast ? { components: [controls] } : {}) };
-      lastSent = i === 0 ? await message.reply(payload) : await targetCh.send(payload);
+      if (i === 0) {
+        lastSent = await message
+          .reply({ ...payload, failIfNotExists: false })
+          .catch(() => targetCh.send(payload));
+      } else {
+        lastSent = await targetCh.send(payload);
+      }
     }
 
     if (lastSent) {
@@ -733,7 +747,13 @@ for (const worker of workers) {
     }
 
     // ── NATURAL CONVERSATION TRIGGERS ───────────────────────────────────────
-    const isMentioned = !isDM && message.mentions.has(wc.user);
+    const botRoleIds = !isDM
+      ? message.mentions.roles
+          .filter((r) => r.tags?.botId === wc.user.id || message.guild?.members?.me?.roles?.cache?.has(r.id))
+          .map((r) => r.id)
+      : [];
+    const isDirectUserMention = !isDM && message.mentions.users.has(wc.user.id);
+    const isMentioned = !isDM && (isDirectUserMention || botRoleIds.length > 0 || message.mentions.has(wc.user, { ignoreEveryone: true }));
     const isAutoChannel = !isDM && !primaryInGuild && Boolean(cfg.enabled && cfg.channel_id && message.channel.id === cfg.channel_id);
     let isReplyToMe = false;
     if (!isDM && message.reference?.messageId) {
@@ -745,11 +765,15 @@ for (const worker of workers) {
 
     if (!isDM && !isAutoChannel && !isMentioned && !isReplyToMe) return;
 
-    const cleanPrompt = trimmed.replace(new RegExp(`<@!?${wc.user.id}>`, "g"), "").trim();
+    let cleanPrompt = trimmed.replace(new RegExp(`<@!?${wc.user.id}>`, "g"), "");
+    for (const rid of botRoleIds) {
+      cleanPrompt = cleanPrompt.replace(new RegExp(`<@&${rid}>`, "g"), "");
+    }
+    cleanPrompt = cleanPrompt.trim();
     const imgAtt = message.attachments.find((a) => (a.contentType || "").startsWith("image/"));
     if (!cleanPrompt && !imgAtt) return;
 
-    const wait = checkCooldown(message.author.id);
+    const wait = checkCooldown(`${worker.idx}:${message.author.id}`);
     if (wait) return;
 
     if (!isDM && !isAutoChannel && worker.idx === 0) {

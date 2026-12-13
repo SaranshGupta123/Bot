@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JobMemory AutoFill — Windows Smart Form Brain</title>
+  <style>
+    :root {
+      --bg: #070b16;
+      --card: rgba(16, 23, 42, 0.92);
+      --border: rgba(96, 165, 250, 0.22);
+      --accent: #38bdf8;
+      --accent2: #a855f7;
+      --danger: #f43f5e;
+      --ok: #34d399;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #1e1b4b, #070b16 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 22px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.2px; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .toggles { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .pill-btn.on { border-color: rgba(52, 211, 153, 0.6); color: var(--ok); }
+    .pill-btn.off { border-color: rgba(244, 63, 94, 0.55); color: #fda4af; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.02rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .stats { display: flex; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .stat {
+      flex: 1 1 110px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .stat b { font-size: 1.3rem; color: var(--accent); display: block; }
+    .stat span { font-size: 0.78rem; color: var(--muted); }
+    textarea, input, select {
+      width: 100%;
+      background: #0b1222;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--text);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      border: none;
+      color: #fff;
+      padding: 9px 15px;
+      border-radius: 9px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td {
+      text-align: left;
+      padding: 9px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+    }
+    .btn-sm {
+      background: transparent;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: var(--text);
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      margin-right: 4px;
+    }
+    .btn-sm.del { border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
+    .row-form { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 720px) { .row-form { grid-template-columns: 1fr; } }
+    .toast { font-size: 0.84rem; color: var(--ok); margin-top: 6px; min-height: 18px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>⚡ JobMemory AutoFill — Local Windows Form Brain</h1>
+      <div class="sub">Watches your job forms locally, learns answers automatically, and fills matching or related fields without asking.</div>
+    </div>
+    <div class="toggles">
+      <button id="toggleAutoFill" class="pill-btn on">Auto-Fill: ON</button>
+      <button id="toggleAutoLearn" class="pill-btn on">Auto-Learn: ON</button>
+      <button id="toggleDesktop" class="pill-btn on">Windows Desktop Watcher: ON</button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><b id="statConcepts">0</b><span>Job Profile Concepts</span></div>
+    <div class="stat"><b id="statCustom">0</b><span>Learned Q&amp;A Fields</span></div>
+    <div class="stat"><b id="statEvents">0</b><span>Recent Activity Events</span></div>
+    <div class="stat"><b id="statUia" style="font-size:0.95rem">...</b><span>Windows UIA Engine</span></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>📄 Quick Resume Import (Optional Seed)</h2>
+      <textarea id="resumeText" rows="5" placeholder="Paste your resume text here to instantly populate Name, Email, Phone, LinkedIn, GitHub, and Experience..."></textarea>
+      <button class="primary" onclick="importResume()">Extract &amp; Learn Resume Fields</button>
+      <div id="resumeMsg" class="toast"></div>
+    </div>
+
+    <div class="card">
+      <h2>➕ Add or Update Any Job Field</h2>
+      <div class="row-form">
+        <input id="manualLabel" placeholder="Field / Question (e.g. Expected CTC)" />
+        <input id="manualValue" placeholder="Your Answer (e.g. 18 LPA)" />
+        <button class="primary" style="margin-top:0" onclick="addManualField()">Save</button>
+      </div>
+      <div class="sub">Tip: Whenever you fill any job form in Chrome, Edge, or Windows desktop apps, answers are learned here automatically (passwords &amp; OTPs are never recorded).</div>
+      <div id="manualMsg" class="toast"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:20px">
+    <h2>🧠 Learned Job Profile &amp; Related Answers <input id="searchMem" placeholder="Filter learned fields..." style="max-width:260px" oninput="renderTables()" /></h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Concept / Label</th><th>Stored Value</th><th>Sources</th><th>Actions</th></tr></thead>
+        <tbody id="memBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🕒 Recent Auto-Learn &amp; Auto-Fill Activity</h2>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Action</th><th>Field Label</th><th>Value Preview</th><th>App / Site</th></tr></thead>
+        <tbody id="eventsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+let memState = null;
+
+async function fetchMemory() {
+  const [memRes, healthRes] = await Promise.all([
+    fetch('/api/memory'),
+    fetch('/api/health')
+  ]);
+  memState = await memRes.json();
+  const health = await healthRes.json();
+  document.getElementById('statUia').textContent = health.uiaStatus || 'Active';
+  renderAll();
+}
+
+function setToggleBtn(id, label, on) {
+  const el = document.getElementById(id);
+  el.textContent = `${label}: ${on ? 'ON' : 'OFF'}`;
+  el.className = `pill-btn ${on ? 'on' : 'off'}`;
+}
+
+function renderAll() {
+  if (!memState) return;
+  const s = memState.settings || {};
+  setToggleBtn('toggleAutoFill', 'Auto-Fill', s.autoFillEnabled !== false);
+  setToggleBtn('toggleAutoLearn', 'Auto-Learn', s.autoLearnEnabled !== false);
+  setToggleBtn('toggleDesktop', 'Windows Desktop Watcher', s.fillDesktopWindows !== false);
+
+  const concepts = Object.entries(memState.concepts || {});
+  const custom = Object.entries(memState.customFields || {});
+  const events = memState.recentEvents || [];
+  document.getElementById('statConcepts').textContent = concepts.length;
+  document.getElementById('statCustom').textContent = custom.length;
+  document.getElementById('statEvents').textContent = events.length;
+  renderTables();
+}
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderTables() {
+  const q = (document.getElementById('searchMem').value || '').toLowerCase();
+  const rows = [];
+  for (const [k, v] of Object.entries(memState.concepts || {})) {
+    rows.push({ kind: 'concept', key: k, label: k.replace(/_/g, ' '), value: v.value, sources: (v.sources || []).join(', ') });
+  }
+  for (const [k, v] of Object.entries(memState.customFields || {})) {
+    rows.push({ kind: 'custom', key: k, label: v.label || k, value: v.value, sources: (v.domains || []).join(', ') });
+  }
+  const filtered = rows.filter(r => !q || r.label.toLowerCase().includes(q) || String(r.value).toLowerCase().includes(q));
+  document.getElementById('memBody').innerHTML = filtered.map(r => `
+    <tr>
+      <td><span class="badge">${esc(r.kind)}</span> <b>${esc(r.label)}</b></td>
+      <td>${esc(r.value)}</td>
+      <td style="color:var(--muted);font-size:0.8rem">${esc(r.sources)}</td>
+      <td>
+        <button class="btn-sm" onclick="editEntry('${esc(r.kind)}','${esc(r.key)}','${esc(r.label)}')">Edit</button>
+        <button class="btn-sm del" onclick="delEntry('${esc(r.kind)}','${esc(r.key)}')">Delete</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" style="color:var(--muted)">No learned fields yet. Fill any job form or paste your resume above!</td></tr>';
+
+  document.getElementById('eventsBody').innerHTML = (memState.recentEvents || []).map(ev => `
+    <tr>
+      <td><span class="badge">${esc(ev.kind)}</span></td>
+      <td>${esc(ev.label)}</td>
+      <td>${esc(ev.preview)}</td>
+      <td style="color:var(--muted)">${esc(ev.source)}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" style="color:var(--muted)">No recent events yet.</td></tr>';
+}
+
+async function toggleSetting(key) {
+  const cur = memState.settings[key] !== false;
+  await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ [key]: !cur })
+  });
+  await fetchMemory();
+}
+
+document.getElementById('toggleAutoFill').onclick = () => toggleSetting('autoFillEnabled');
+document.getElementById('toggleAutoLearn').onclick = () => toggleSetting('autoLearnEnabled');
+document.getElementById('toggleDesktop').onclick = () => toggleSetting('fillDesktopWindows');
+
+async function importResume() {
+  const text = document.getElementById('resumeText').value;
+  const res = await fetch('/api/profile/import-text', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text })
+  });
+  const data = await res.json();
+  document.getElementById('resumeMsg').textContent = `Imported ${data.imported || 0} fields cleanly!`;
+  await fetchMemory();
+}
+
+async function addManualField() {
+  const label = document.getElementById('manualLabel').value.trim();
+  const value = document.getElementById('manualValue').value.trim();
+  if (!label || !value) return;
+  await fetch('/api/learn', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label, value, pageUrl: 'local-dashboard' })
+  });
+  document.getElementById('manualLabel').value = '';
+  document.getElementById('manualValue').value = '';
+  document.getElementById('manualMsg').textContent = 'Saved and indexed for automatic future autofill!';
+  await fetchMemory();
+}
+
+async function editEntry(kind, key, label) {
+  const cur = kind === 'concept' ? memState.concepts[key]?.value : memState.customFields[key]?.value;
+  const next = prompt(`Update value for "${label}":`, cur || '');
+  if (next === null) return;
+  await fetch('/api/memory/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, key, value: next })
+  });
+  await fetchMemory();
+}
+
+async function delEntry(kind, key) {
+  await fetch('/api/memory/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, key })
+  });
+  await fetchMemory();
+}
+
+fetchMemory();
+setInterval(fetchMemory, 6000);
+</script>
+</body>
+</html>

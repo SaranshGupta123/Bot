@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body {
+      width: 290px;
+      margin: 0;
+      padding: 14px;
+      background: #070b16;
+      color: #e2e8f0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    h2 { margin: 0 0 6px; font-size: 14.5px; color: #38bdf8; }
+    .sub { font-size: 11.5px; color: #94a3b8; margin-bottom: 12px; }
+    .box {
+      background: #0f172a;
+      border: 1px solid rgba(96, 165, 250, 0.25);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+    .row { display: flex; justify-content: space-between; align-items: center; margin: 6px 0; }
+    button {
+      width: 100%;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+      font-size: 12.5px;
+    }
+    .primary { background: linear-gradient(135deg, #2563eb, #7c3aed); color: #fff; }
+    .secondary { background: #1e293b; color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.25); }
+    .ok { color: #34d399; }
+    .warn { color: #fbbf24; }
+  </style>
+</head>
+<body>
+  <h2>⚡ JobMemory AutoFill</h2>
+  <div class="sub">Automatic local form learning &amp; related job autofill</div>
+
+  <div class="box">
+    <div class="row"><span>Windows Brain:</span><b id="brainStatus">Checking...</b></div>
+    <div class="row"><span>Learned Concepts:</span><b id="conceptCount">0</b></div>
+    <div class="row"><span>Custom Q&amp;As:</span><b id="customCount">0</b></div>
+    <div class="row"><span>Auto-Fill:</span><b id="fillStatus">ON</b></div>
+  </div>
+
+  <button id="btnFillNow" class="primary">Fill Page Now</button>
+  <button id="btnToggleFill" class="secondary">Pause / Resume Auto-Fill</button>
+  <button id="btnOpenDash" class="secondary">Open Windows Dashboard</button>
+
+  <script src="popup.js"></script>
+</body>
+</html>

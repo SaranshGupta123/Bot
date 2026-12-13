@@ -559,8 +559,8 @@ function initPoetryEngine({ db, workers, prefix = "%" }) {
     }
   }
 
-  setTimeout(runAutoPoetryTick, 15 * 1000).unref?.();
-  const timer = setInterval(runAutoPoetryTick, 30 * 1000);
+  setTimeout(runAutoPoetryTick, 20 * 1000).unref?.();
+  const timer = setInterval(runAutoPoetryTick, 60 * 1000);
   if (typeof timer.unref === "function") timer.unref();
 
   // ── Attach Command & Button Handlers to Each Bot Worker ──────────────────
