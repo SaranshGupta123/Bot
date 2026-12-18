@@ -38,6 +38,10 @@ SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
 SWP_FRAMECHANGED = 0x0020
+GA_ROOT = 2
+MOD_ALT = 0x0001
+MOD_CONTROL = 0x0002
+WM_HOTKEY = 0x0312
 
 
 def load_env(path: str) -> dict:
@@ -57,7 +61,11 @@ ENV = load_env(ENV_PATH)
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY") or ENV.get("OPENAI_API_KEY", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or ENV.get("GEMINI_API_KEY", "")
 AI_MODEL = os.environ.get("SOLVER_MODEL") or ENV.get("SOLVER_MODEL", "gpt-4o-mini")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or ENV.get("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or ENV.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
+
+WDA_NONE = 0x00000000
+WDA_MONITOR = 0x00000001
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
 
 
 def capture_screen_jpeg_b64() -> tuple[str, str]:
@@ -85,11 +93,11 @@ def capture_screen_jpeg_b64() -> tuple[str, str]:
 
 SYSTEM_PROMPT = (
     "You are an expert competitive programmer and senior software engineer. "
-    "Look at the screenshot. If there is a coding/programming/DSA/SQL/MCQ question on screen:\n"
-    "1. Briefly state the detected problem title or question summary.\n"
-    "2. Give the optimal, clean, ready-to-paste solution code (in the language shown on screen, or Python/C++ if unspecified).\n"
+    "Read the coding/programming/DSA/SQL/MCQ question visible in this screenshot and solve it completely:\n"
+    "1. Briefly state the detected problem title or question.\n"
+    "2. Provide the optimal, clean, ready-to-paste solution code (in the language shown on screen, or Python if unspecified).\n"
     "3. Briefly state Time & Space complexity and key edge cases.\n"
-    "If no coding question is visible on screen, reply strictly with: NO_QUESTION_DETECTED"
+    "If no coding question is visible yet, briefly say what is on screen and remind the user to open the question and press Ctrl+Alt+S."
 )
 
 
@@ -121,7 +129,7 @@ def solve_with_openai(b64_jpeg: str) -> str:
 
 def solve_with_gemini(b64_jpeg: str) -> str:
     models = []
-    for m in [GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"]:
+    for m in [GEMINI_MODEL, "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-flash-lite-latest"]:
         if m and m not in models:
             models.append(m)
 
@@ -134,19 +142,23 @@ def solve_with_gemini(b64_jpeg: str) -> str:
                 ]
             }
         ],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1600},
+        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 2048},
     }
     last_err = None
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
         try:
-            r = requests.post(url, json=payload, timeout=60)
-            if r.status_code == 404:
-                last_err = f"{model}: 404 {r.text[:160]}"
+            r = requests.post(url, json=payload, timeout=25)
+            if r.status_code in (404, 503):
+                last_err = f"{model}: {r.status_code} {r.text[:160]}"
                 continue
             r.raise_for_status()
             data = r.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+            parts = data["candidates"][0]["content"]["parts"]
+            text_parts = [p["text"] for p in parts if "text" in p and not p.get("thought")]
+            if not text_parts:
+                text_parts = [p["text"] for p in parts if "text" in p]
+            return "\n".join(text_parts).strip()
         except Exception as e:
             last_err = e
     raise RuntimeError(f"All Gemini models failed: {last_err}")
@@ -183,15 +195,15 @@ class SolverOverlayApp:
         self.root.geometry("540x430+40+40")
         self.root.configure(bg="#0b1226")
         self.root.attributes("-topmost", True)
-        self.root.attributes("-alpha", 0.94)
 
-        # Frameless floating window (visible on screen share, hidden from taskbar)
+        # Frameless floating window (hidden from taskbar & hidden from screen share)
         self.root.overrideredirect(True)
         # Prevent Alt+F4 or WM_DELETE_WINDOW from closing; only Tray Exit or Task Manager closes
         self.root.protocol("WM_DELETE_WINDOW", lambda: None)
 
         self.is_visible = True
         self.is_collapsed = False
+        self.hide_from_capture = True
         self.auto_watch = False
         self.is_scanning = False
         self.last_hash = None
@@ -207,21 +219,36 @@ class SolverOverlayApp:
         threading.Thread(target=self._auto_watch_loop, daemon=True).start()
 
     def _hide_from_taskbar(self):
-        """Force Windows WS_EX_TOOLWINDOW so it never appears on Taskbar or Alt+Tab."""
+        """Force Windows WS_EX_TOOLWINDOW (hide from Taskbar) + WDA_EXCLUDEFROMCAPTURE (hide from screen share)."""
         if sys.platform != "win32":
             return
         try:
-            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id())
+            self.root.update_idletasks()
+            user32 = ctypes.windll.user32
+            hwnd = user32.GetAncestor(self.root.winfo_id(), GA_ROOT)
             if not hwnd:
-                hwnd = self.root.winfo_id()
-            style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+                hwnd = user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+            style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
             style = (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW
-            ctypes.windll.user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
-            ctypes.windll.user32.SetWindowPos(
+            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
+            user32.SetWindowPos(
                 hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
             )
+            if self.hide_from_capture:
+                ok = user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+                if not ok:
+                    ok = user32.SetWindowDisplayAffinity(hwnd, WDA_MONITOR)
+                self.set_status("Share: HIDDEN ✓" if ok else "Share: WARN")
+            else:
+                user32.SetWindowDisplayAffinity(hwnd, WDA_NONE)
+                self.set_status("Share: VISIBLE")
         except Exception:
             pass
+
+    def toggle_capture_stealth(self):
+        self.hide_from_capture = not self.hide_from_capture
+        self.root.after(0, self._hide_from_taskbar)
+        self.set_status("Hidden on Share ✓" if self.hide_from_capture else "Visible on Share")
 
     def _build_ui(self):
         # Top draggable bar
@@ -412,25 +439,34 @@ class SolverOverlayApp:
 
     def _scan_worker(self, only_if_changed: bool):
         self.is_scanning = True
+        was_visible = self.is_visible
         try:
+            # Briefly hide overlay while grabbing screen so it never blocks the question
+            if not only_if_changed and was_visible:
+                self.root.after(0, self.root.withdraw)
+                time.sleep(0.18)
             b64, img_hash = capture_screen_jpeg_b64()
+            if not only_if_changed and was_visible:
+                self.root.after(0, self._restore_overlay)
             if only_if_changed and img_hash == self.last_hash:
                 return
             self.last_hash = img_hash
             self.set_status("Solving...")
             ans = solve_screenshot(b64)
-            if ans == "NO_QUESTION_DETECTED":
-                self.set_status("No coding question on screen")
-                if not only_if_changed:
-                    self.set_answer("No coding question detected on screen right now.\nOpen a coding question and press Ctrl+Alt+S or click 'Scan Screen'.")
-            else:
-                self.set_answer(ans)
-                self.set_status("Solved ✓")
+            self.set_answer(ans)
+            self.set_status("Solved ✓ (Share: HIDDEN)")
         except Exception as e:
+            if not only_if_changed and was_visible:
+                self.root.after(0, self._restore_overlay)
             self.set_status("Error")
             self.set_answer(f"Error reading/solving screen:\n{e}")
         finally:
             self.is_scanning = False
+
+    def _restore_overlay(self):
+        self.root.deiconify()
+        self.root.attributes("-topmost", True)
+        self._hide_from_taskbar()
 
     def _auto_watch_loop(self):
         while self.running:
@@ -439,11 +475,31 @@ class SolverOverlayApp:
                 self._scan_worker(only_if_changed=True)
 
     def _register_hotkeys(self):
-        if keyboard is None:
-            return
+        if sys.platform == "win32":
+            threading.Thread(target=self._win32_hotkey_loop, daemon=True).start()
+        if keyboard is not None:
+            try:
+                keyboard.add_hotkey("ctrl+alt+s", lambda: self.scan_screen_async(False))
+                keyboard.add_hotkey("ctrl+alt+h", self.toggle_visibility)
+            except Exception:
+                pass
+
+    def _win32_hotkey_loop(self):
+        """Native Win32 RegisterHotKey loop (works without admin rights)."""
         try:
-            keyboard.add_hotkey("ctrl+alt+s", lambda: self.scan_screen_async(False))
-            keyboard.add_hotkey("ctrl+alt+h", self.toggle_visibility)
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            user32.RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT, ord("S"))
+            user32.RegisterHotKey(None, 2, MOD_CONTROL | MOD_ALT, ord("H"))
+            msg = wintypes.MSG()
+            while self.running and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+                if msg.message == WM_HOTKEY:
+                    if msg.wParam == 1:
+                        self.scan_screen_async(False)
+                    elif msg.wParam == 2:
+                        self.toggle_visibility()
+            user32.UnregisterHotKey(None, 1)
+            user32.UnregisterHotKey(None, 2)
         except Exception:
             pass
 
@@ -452,6 +508,7 @@ class SolverOverlayApp:
             pystray.MenuItem("Scan Screen Now (Ctrl+Alt+S)", lambda: self.scan_screen_async(False)),
             pystray.MenuItem("Toggle Auto-Watch", lambda: self.toggle_auto_watch()),
             pystray.MenuItem("Show / Hide Overlay (Ctrl+Alt+H)", lambda: self.toggle_visibility()),
+            pystray.MenuItem("Toggle Screen-Share Stealth", lambda: self.toggle_capture_stealth()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Exit (Close Permanently)", lambda: self.quit_app()),
         )
