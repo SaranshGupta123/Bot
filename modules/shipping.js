@@ -12,8 +12,16 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  AttachmentBuilder,
   Events,
 } = require("discord.js");
+let createCanvas = null;
+let loadImage = null;
+try {
+  ({ createCanvas, loadImage } = require("@napi-rs/canvas"));
+} catch {
+  // Optional fallback to embed-only mode if canvas binary is unavailable
+}
 
 const { openSafeDatabase } = require("./safeSqlite");
 const botLock = require("./botLock");
@@ -334,7 +342,132 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
     return row ? row.count : 1;
   }
 
-  function buildShipEmbed(rec, displayA, displayB, married = false) {
+  async function fetchAvatarImage(url) {
+    if (!url || !loadImage) return null;
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
+      if (!res.ok) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      return await loadImage(buf);
+    } catch {
+      return null;
+    }
+  }
+
+  function drawAvatarCircle(ctx, img, cx, cy, r, ringColor, fallbackName) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+    ctx.fillStyle = ringColor;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (img) {
+      ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+    } else {
+      const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+      grad.addColorStop(0, "#1e3a8a");
+      grad.addColorStop(1, "#9f1239");
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 46px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(fallbackName || "?").slice(0, 1).toUpperCase(), cx, cy + 2);
+    }
+    ctx.restore();
+  }
+
+  async function renderShipCardPng({ nameA, nameB, avatarUrlA, avatarUrlB, score, shipName, married }) {
+    if (!createCanvas) return null;
+    try {
+      const w = 760;
+      const h = 280;
+      const canvas = createCanvas(w, h);
+      const ctx = canvas.getContext("2d");
+
+      // Midnight Blue x Royal Purple x Crimson background
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, "#050a1f");
+      bg.addColorStop(0.5, "#170b33");
+      bg.addColorStop(1, "#2a081d");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle glowing orbs
+      const g1 = ctx.createRadialGradient(165, 130, 10, 165, 130, 150);
+      g1.addColorStop(0, "rgba(56, 189, 248, 0.28)");
+      g1.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = g1;
+      ctx.fillRect(0, 0, 340, h);
+
+      const g2 = ctx.createRadialGradient(595, 130, 10, 595, 130, 150);
+      g2.addColorStop(0, "rgba(244, 63, 94, 0.30)");
+      g2.addColorStop(1, "rgba(244, 63, 94, 0)");
+      ctx.fillStyle = g2;
+      ctx.fillRect(420, 0, 340, h);
+
+      const [imgA, imgB] = await Promise.all([
+        fetchAvatarImage(avatarUrlA),
+        fetchAvatarImage(avatarUrlB),
+      ]);
+
+      drawAvatarCircle(ctx, imgA, 155, 122, 68, "#38bdf8", nameA);
+      drawAvatarCircle(ctx, imgB, 605, 122, 68, "#f43f5e", nameB);
+
+      // Center compatibility badge
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(285, 62, 190, 96, 22);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(244, 114, 182, 0.7)";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f472b6";
+      ctx.font = "bold 42px sans-serif";
+      ctx.fillText(`${score}%`, 380, 112);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 16px sans-serif";
+      ctx.fillText(married ? `💍 ${shipName}` : `💘 ${shipName}`, 380, 142);
+
+      // Compatibility bar under badge
+      const barW = 210;
+      const barX = 275;
+      const barY = 176;
+      ctx.fillStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, 14, 7);
+      ctx.fill();
+
+      const fillGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+      fillGrad.addColorStop(0, "#38bdf8");
+      fillGrad.addColorStop(0.5, "#a855f7");
+      fillGrad.addColorStop(1, "#f43f5e");
+      ctx.fillStyle = fillGrad;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, Math.max(14, Math.round((score / 100) * barW)), 14, 7);
+      ctx.fill();
+
+      // Usernames under PFPs
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText(String(nameA || "User 1").slice(0, 18), 155, 226);
+      ctx.fillText(String(nameB || "User 2").slice(0, 18), 605, 226);
+
+      return canvas.toBuffer("image/png");
+    } catch {
+      return null;
+    }
+  }
+
+  function buildShipEmbed(rec, displayA, displayB, married = false, { nameA = "", nameB = "", avatarUrlA = null, avatarUrlB = null, hasCard = false } = {}) {
     const score = rec.total_score;
     const tier = getTierInfo(score);
     const vibes = computeVibeStats(rec.pair_key, score);
@@ -357,7 +490,44 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
       )
       .setFooter({ text: `Boost this ship daily (+2%) or check ${prefix}shiplb!` })
       .setTimestamp();
+
+    if (nameA && nameB) {
+      embed.setAuthor({
+        name: `${nameA} 💞 ${nameB}`,
+        ...(avatarUrlA ? { iconURL: avatarUrlA } : {}),
+      });
+    }
+    if (avatarUrlB || avatarUrlA) {
+      embed.setThumbnail(avatarUrlB || avatarUrlA);
+    }
+    if (hasCard) {
+      embed.setImage("attachment://ship-card.png");
+    }
     return embed;
+  }
+
+  async function buildShipPayload({ rec, displayA, displayB, nameA, nameB, avatarUrlA, avatarUrlB, married, isUserPair, isSelf }) {
+    const cardBuf = await renderShipCardPng({
+      nameA,
+      nameB,
+      avatarUrlA,
+      avatarUrlB,
+      score: rec.total_score,
+      shipName: rec.ship_name,
+      married,
+    });
+    const embed = buildShipEmbed(rec, displayA, displayB, married, {
+      nameA,
+      nameB,
+      avatarUrlA,
+      avatarUrlB,
+      hasCard: Boolean(cardBuf),
+    });
+    return {
+      embeds: [embed],
+      components: [buildShipButtons(isUserPair, isSelf, married)],
+      ...(cardBuf ? { files: [new AttachmentBuilder(cardBuf, { name: "ship-card.png" })] } : {}),
+    };
   }
 
   function buildShipButtons(isUserPair, isSelf, married) {
@@ -438,7 +608,7 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
       const mentions = Array.from(message.mentions.users.values());
       const rest = raw.slice(args[0].length).trim();
 
-      let idA, idB, nameA, nameB, displayA, displayB, isUserPair = true;
+      let idA, idB, nameA, nameB, displayA, displayB, avatarUrlA = null, avatarUrlB = null, isUserPair = true;
 
       if (mentions.length >= 2) {
         idA = mentions[0].id;
@@ -447,6 +617,8 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
         nameB = mentions[1].username;
         displayA = `${mentions[0]}`;
         displayB = `${mentions[1]}`;
+        avatarUrlA = mentions[0].displayAvatarURL({ extension: "png", size: 256 });
+        avatarUrlB = mentions[1].displayAvatarURL({ extension: "png", size: 256 });
       } else if (mentions.length === 1) {
         idA = message.author.id;
         idB = mentions[0].id;
@@ -454,6 +626,8 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
         nameB = mentions[0].username;
         displayA = `${message.author}`;
         displayB = `${mentions[0]}`;
+        avatarUrlA = message.author.displayAvatarURL({ extension: "png", size: 256 });
+        avatarUrlB = mentions[0].displayAvatarURL({ extension: "png", size: 256 });
       } else if (rest.includes("|")) {
         const [p1, p2] = rest.split("|").map((s) => s.trim()).filter(Boolean);
         if (!p1 || !p2) {
@@ -476,15 +650,26 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
         nameB = pick.username;
         displayA = `${message.author}`;
         displayB = `${pick}`;
+        avatarUrlA = message.author.displayAvatarURL({ extension: "png", size: 256 });
+        avatarUrlB = pick.displayAvatarURL({ extension: "png", size: 256 });
       }
 
       const rec = upsertShipRecord(message.guild.id, idA, idB, nameA, nameB);
       const married = isUserPair && Boolean(sdb.prepare("SELECT 1 FROM marriages WHERE guild_id = ? AND pair_key = ?").get(message.guild.id, rec.pair_key));
 
-      const sent = await message.reply({
-        embeds: [buildShipEmbed(rec, displayA, displayB, married)],
-        components: [buildShipButtons(isUserPair, idA === idB, married)],
+      const shipPayload = await buildShipPayload({
+        rec,
+        displayA,
+        displayB,
+        nameA,
+        nameB,
+        avatarUrlA,
+        avatarUrlB,
+        married,
+        isUserPair,
+        isSelf: idA === idB,
       });
+      const sent = await message.reply(shipPayload);
       activeShipMsgs.set(sent.id, {
         guildId: message.guild.id,
         pairKey: rec.pair_key,
@@ -494,6 +679,8 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
         nameB,
         displayA,
         displayB,
+        avatarUrlA,
+        avatarUrlB,
         isUserPair,
       });
       if (activeShipMsgs.size > 400) activeShipMsgs.delete(activeShipMsgs.keys().next().value);
@@ -511,12 +698,23 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
       if (idx2 >= idx1) idx2 += 1;
       const u1 = humans[idx1].user;
       const u2 = humans[idx2].user;
+      const avatarUrlA = u1.displayAvatarURL({ extension: "png", size: 256 });
+      const avatarUrlB = u2.displayAvatarURL({ extension: "png", size: 256 });
       const rec = upsertShipRecord(message.guild.id, u1.id, u2.id, u1.username, u2.username);
       const married = Boolean(sdb.prepare("SELECT 1 FROM marriages WHERE guild_id = ? AND pair_key = ?").get(message.guild.id, rec.pair_key));
-      const sent = await message.reply({
-        embeds: [buildShipEmbed(rec, `${u1}`, `${u2}`, married)],
-        components: [buildShipButtons(true, false, married)],
+      const shipPayload = await buildShipPayload({
+        rec,
+        displayA: `${u1}`,
+        displayB: `${u2}`,
+        nameA: u1.username,
+        nameB: u2.username,
+        avatarUrlA,
+        avatarUrlB,
+        married,
+        isUserPair: true,
+        isSelf: false,
       });
+      const sent = await message.reply(shipPayload);
       activeShipMsgs.set(sent.id, {
         guildId: message.guild.id,
         pairKey: rec.pair_key,
@@ -526,6 +724,8 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
         nameB: u2.username,
         displayA: `${u1}`,
         displayB: `${u2}`,
+        avatarUrlA,
+        avatarUrlB,
         isUserPair: true,
       });
       return;
@@ -561,6 +761,10 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
 
       const embed = new EmbedBuilder()
         .setColor(0xec4899)
+        .setAuthor({
+          name: `${target.username} 💞 ${best.user.username}`,
+          iconURL: target.displayAvatarURL({ extension: "png", size: 128 }),
+        })
         .setTitle(`✨ ${target.username}'s Server Soulmate Match!`)
         .setThumbnail(best.user.displayAvatarURL({ dynamic: true }))
         .setDescription(
@@ -779,10 +983,19 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
           return interaction.reply({ content: `⏳ You already boosted this ship today! Try again in **${res.waitHours}h**.`, ephemeral: true });
         }
         const married = meta.isUserPair && Boolean(sdb.prepare("SELECT 1 FROM marriages WHERE guild_id = ? AND pair_key = ?").get(meta.guildId, meta.pairKey));
-        await interaction.update({
-          embeds: [buildShipEmbed(res.record, meta.displayA, meta.displayB, married)],
-          components: [buildShipButtons(meta.isUserPair, meta.idA === meta.idB, married)],
+        const shipPayload = await buildShipPayload({
+          rec: res.record,
+          displayA: meta.displayA,
+          displayB: meta.displayB,
+          nameA: meta.nameA,
+          nameB: meta.nameB,
+          avatarUrlA: meta.avatarUrlA,
+          avatarUrlB: meta.avatarUrlB,
+          married,
+          isUserPair: meta.isUserPair,
+          isSelf: meta.idA === meta.idB,
         });
+        await interaction.update(shipPayload);
         return interaction.followUp({ content: `💖 ${interaction.user} boosted **${res.record.ship_name}** to **${res.record.total_score}%**!`, ephemeral: true });
       }
 
@@ -797,13 +1010,23 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
         if (i2 >= i1) i2 += 1;
         const u1 = humans[i1].user;
         const u2 = humans[i2].user;
+        const avatarUrlA = u1.displayAvatarURL({ extension: "png", size: 256 });
+        const avatarUrlB = u2.displayAvatarURL({ extension: "png", size: 256 });
         const rec = upsertShipRecord(interaction.guildId, u1.id, u2.id, u1.username, u2.username);
         const married = Boolean(sdb.prepare("SELECT 1 FROM marriages WHERE guild_id = ? AND pair_key = ?").get(interaction.guildId, rec.pair_key));
-        const sent = await interaction.reply({
-          embeds: [buildShipEmbed(rec, `${u1}`, `${u2}`, married)],
-          components: [buildShipButtons(true, false, married)],
-          fetchReply: true,
+        const shipPayload = await buildShipPayload({
+          rec,
+          displayA: `${u1}`,
+          displayB: `${u2}`,
+          nameA: u1.username,
+          nameB: u2.username,
+          avatarUrlA,
+          avatarUrlB,
+          married,
+          isUserPair: true,
+          isSelf: false,
         });
+        const sent = await interaction.reply({ ...shipPayload, fetchReply: true });
         activeShipMsgs.set(sent.id, {
           guildId: interaction.guildId,
           pairKey: rec.pair_key,
@@ -813,6 +1036,8 @@ function initShippingModule({ client, dataDir = path.join(__dirname, "..", "data
           nameB: u2.username,
           displayA: `${u1}`,
           displayB: `${u2}`,
+          avatarUrlA,
+          avatarUrlB,
           isUserPair: true,
         });
         return;

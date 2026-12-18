@@ -1,0 +1,58 @@
+[
+  {
+    "toEmail": "contact@wurkbook.com",
+    "company": "WurkBook Technologies",
+    "website": "https://wurkbook.com/",
+    "subject": "Application for Full-Stack / Frontend Engineer — Saransh Gupta (4+ Yrs | React, Next.js, Node.js, AI)",
+    "messageId": "<9b27e68c-4844-be7f-3d72-ff55c38ee980@gmail.com>",
+    "sentAt": "2026-12-16T07:08:20.363Z"
+  },
+  {
+    "toEmail": "support@samtechnos.com",
+    "company": "Sammed Technosol",
+    "website": "https://samtechnos.com/",
+    "subject": "Application for Full-Stack / Frontend Engineer — Saransh Gupta (4+ Yrs | React, Next.js, Node.js, AI)",
+    "messageId": "<6be1b4c2-ea0d-a63e-2e4b-3ef166b83d2a@gmail.com>",
+    "sentAt": "2026-12-16T07:01:12.903Z"
+  },
+  {
+    "toEmail": "info@extralogics.com",
+    "company": "Extralogics",
+    "website": "https://extralogics.com/",
+    "subject": "Application for Full-Stack / Frontend Engineer — Saransh Gupta (4+ Yrs | React, Next.js, Node.js, AI)",
+    "messageId": "<5ce91891-95ca-c1cb-1e67-7feb0182c058@gmail.com>",
+    "sentAt": "2026-12-16T07:00:41.393Z"
+  },
+  {
+    "toEmail": "support@rigisoft.com",
+    "company": "Rigisoft Technologies",
+    "website": "https://rigisoft.com/",
+    "subject": "Application for Full-Stack / Frontend Engineer — Saransh Gupta (4+ Yrs | React, Next.js, Node.js, AI)",
+    "messageId": "<74016c17-3221-0853-952c-1073ff2d4192@gmail.com>",
+    "sentAt": "2026-12-16T07:00:29.974Z"
+  },
+  {
+    "toEmail": "info@kriscent.in",
+    "company": "Kriscent",
+    "website": "https://kriscent.in/",
+    "subject": "Application for Full-Stack / Frontend Engineer — Saransh Gupta (4+ Yrs | React, Next.js, Node.js, AI)",
+    "messageId": "<c5df5eff-b1a6-559e-5ed7-7db20d32cf3f@gmail.com>",
+    "sentAt": "2026-12-16T07:00:17.468Z"
+  },
+  {
+    "toEmail": "hr@sunshiene.com",
+    "company": "Software Development & IT Services",
+    "website": "https://sunshiene.com/",
+    "subject": "Application for Full-Stack / Frontend Engineer — Saransh Gupta (4+ Yrs | React, Next.js, Node.js, AI)",
+    "messageId": "<8c86203b-1872-1c0b-900c-362227940b56@gmail.com>",
+    "sentAt": "2026-12-16T07:00:05.146Z"
+  },
+  {
+    "toEmail": "info@rightviewdigitech.com",
+    "company": "RightView Digitech",
+    "website": "https://rightviewdigitech.com/",
+    "subject": "Application for Full-Stack / Frontend Engineer — Saransh Gupta (4+ Yrs | React, Next.js, Node.js, AI)",
+    "messageId": "<275f5e7c-4729-097c-c90c-38118b83b4d2@gmail.com>",
+    "sentAt": "2026-12-16T06:57:59.207Z"
+  }
+]

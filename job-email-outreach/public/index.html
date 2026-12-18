@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Saransh Gupta — Company Email Finder &amp; Job Mailer</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 24px;
+      background: radial-gradient(circle at top right, #1e1b4b, #050a18 60%);
+      color: #e2e8f0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .card {
+      background: rgba(13, 21, 44, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    h1, h2 { margin: 0 0 8px; }
+    .sub { color: #94a3b8; font-size: 0.9rem; margin: 0; }
+    textarea, input, select {
+      width: 100%;
+      box-sizing: border-box;
+      background: #070e24;
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      color: #f8fafc;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #2563eb, #a855f7);
+    }
+    button.ghost { background: #1e293b; border: 1px solid rgba(148, 163, 184, 0.3); }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+    }
+    .draft-card { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+    .status { font-size: 0.88rem; color: #34d399; margin-top: 8px; }
+    .err { color: #fda4af; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>✉️ Company Email Fetcher &amp; Job Mailer</h1>
+      <p class="sub" id="profileInfo">Loading Saransh Gupta's profile &amp; Resume PDF...</p>
+    </div>
+
+    <div class="card">
+      <h2>1. Enter Company Website URLs</h2>
+      <p class="sub" style="margin-bottom:10px">Paste 1 or more company websites (1 per line). Automatically scans homepage, /careers, /jobs &amp; /contact for hiring emails and drafts tailored applications.</p>
+      <textarea id="urlsInput" rows="4" placeholder="https://example.com&#10;https://anothercompany.io"></textarea>
+      <div class="row">
+        <input id="roleHint" value="Full-Stack / Frontend Engineer" placeholder="Target Role" style="flex:1;min-width:220px" />
+        <button id="scanBtn" onclick="scanCompanies()">🔍 Fetch Company Emails &amp; Draft Mails</button>
+      </div>
+      <div id="scanStatus" class="status"></div>
+    </div>
+
+    <div id="draftsContainer"></div>
+  </div>
+
+<script>
+let drafts = [];
+
+async function loadProfile() {
+  const res = await fetch('/api/profile');
+  const d = await res.json();
+  document.getElementById('profileInfo').innerHTML =
+    `Sending from <b>${d.profile.email}</b> · Resume: <span class="badge">${d.resumeExists ? 'Resume_Saransh-Gupta.pdf Ready' : 'Missing PDF'}</span> · Sent History: <b>${d.sentCount}</b> · Links included: GitHub, LinkedIn, Portfolio`;
+}
+
+async function scanCompanies() {
+  const raw = document.getElementById('urlsInput').value;
+  const urls = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const roleHint = document.getElementById('roleHint').value.trim();
+  if (!urls.length) return;
+  const st = document.getElementById('scanStatus');
+  st.textContent = `Scanning ${urls.length} company website(s)...`;
+  st.className = 'status';
+  const res = await fetch('/api/scan-and-draft', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ urls, roleHint })
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    st.textContent = data.error;
+    st.className = 'status err';
+    return;
+  }
+  drafts = data.results || [];
+  st.textContent = `Scanned ${drafts.length} company site(s)! Review drafts below and click Send.`;
+  renderDrafts();
+}
+
+function renderDrafts() {
+  const box = document.getElementById('draftsContainer');
+  box.innerHTML = drafts.map((d, i) => {
+    if (!d.ok || !d.emails.length) {
+      return `<div class="card draft-card"><b>${d.website}</b><span class="err">${d.error || 'No email found on this website.'}</span></div>`;
+    }
+    const opts = d.emails.map(e => `<option value="${e.email}">${e.email} (${e.tag})</option>`).join('');
+    return `
+      <div class="card draft-card">
+        <div class="row" style="justify-content:space-between;margin-top:0">
+          <div><b>${d.companyName}</b> <span class="badge">${d.pagesChecked} pages</span> ${d.alreadySent ? '<span class="badge" style="color:#fda4af">Already Sent</span>' : ''}</div>
+          <button onclick="sendOne(${i})">📨 Send from saranshgupta14.sg@gmail.com + Resume</button>
+        </div>
+        <div class="row">
+          <select id="to_${i}" style="flex:1">${opts}</select>
+          <input id="subj_${i}" value="${(d.draft?.subject || '').replace(/"/g, '&quot;')}" style="flex:2" />
+        </div>
+        <textarea id="body_${i}" rows="10">${d.draft?.text || ''}</textarea>
+        <div id="res_${i}" class="status"></div>
+      </div>`;
+  }).join('');
+}
+
+async function sendOne(i) {
+  const toEmail = document.getElementById(`to_${i}`).value;
+  const subject = document.getElementById(`subj_${i}`).value;
+  const text = document.getElementById(`body_${i}`).value;
+  const el = document.getElementById(`res_${i}`);
+  el.textContent = 'Sending via Gmail SMTP with Resume_Saransh-Gupta.pdf...';
+  const res = await fetch('/api/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items: [{ toEmail, subject, text, companyInfo: drafts[i] }] })
+  });
+  const data = await res.json();
+  const r = data.results?.[0];
+  el.textContent = r?.ok ? `✅ Sent to ${toEmail}!` : `⚠️ ${r?.reason || r?.error || 'Failed'}`;
+  if (!r?.ok) el.className = 'status err';
+  loadProfile();
+}
+
+loadProfile();
+</script>
+</body>
+</html>

@@ -51,3 +51,13 @@ try {
 } catch (err) {
   console.error("  ❌ Failed loading ./modules/afk.js:", err?.message || err);
 }
+
+try {
+  const resumeMod = require("./modules/resumeBot.js");
+  if (typeof resumeMod.startStandalone === "function") {
+    resumeMod.startStandalone();
+    console.log("  ✅ Loaded ./modules/resumeBot.js (standalone dual-bot)");
+  }
+} catch (err) {
+  console.error("  ❌ Failed loading ./modules/resumeBot.js:", err?.message || err);
+}

@@ -14,6 +14,59 @@
       "ping_whitelist",
       "member_update"
     ],
+    "1126241170587132076": [
+      "ban",
+      "kick",
+      "channel_create",
+      "channel_delete",
+      "channel_update",
+      "role_update",
+      "webhook",
+      "emoji_sticker",
+      "mention_everyone",
+      "ping_whitelist",
+      "member_update"
+    ],
+    "1509218295482679487": [
+      "ban",
+      "kick",
+      "timeout",
+      "nickname",
+      "prune",
+      "bot_add",
+      "server_update",
+      "channel_create",
+      "channel_delete",
+      "channel_update",
+      "role_create",
+      "role_delete",
+      "role_update",
+      "webhook",
+      "emoji_sticker",
+      "mention_everyone",
+      "ping_whitelist",
+      "member_update"
+    ],
+    "861115606253043712": [
+      "ban",
+      "kick",
+      "timeout",
+      "nickname",
+      "prune",
+      "bot_add",
+      "server_update",
+      "channel_create",
+      "channel_delete",
+      "channel_update",
+      "role_create",
+      "role_delete",
+      "role_update",
+      "webhook",
+      "emoji_sticker",
+      "mention_everyone",
+      "ping_whitelist",
+      "member_update"
+    ],
     "895355348926492693": [
       "timeout",
       "nickname",
@@ -28,5 +81,5 @@
       "mention_everyone"
     ]
   },
-  "updatedAt": "2026-12-09T20:31:35.503Z"
+  "updatedAt": "2026-12-14T05:08:19.610Z"
 }

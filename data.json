@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-13T07:11:51.083Z",
+      "lastSyncAt": "2026-12-18T10:56:55.841Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -21,15 +21,15 @@
     },
     "1527635730044813462": {
       "name": "𐙚 𝑅𝒶𝒾𝓃𝐹𝒶𝓁𝓁™ | Escape • Relax • Repeat..!! 𓂃♡",
-      "botJoinedAt": "2026-12-07T13:27:39.708Z",
+      "botJoinedAt": "2026-12-14T05:07:51.070Z",
       "invitedBy": {
         "id": "693808757112569877",
         "username": "immortal.exe__",
-        "at": "2026-12-07T13:27:39.773Z",
+        "at": "2026-12-14T05:07:51.038Z",
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-13T07:11:51.087Z",
+      "lastSyncAt": "2026-12-18T10:56:55.847Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -174,10 +174,10 @@
         },
         "1405915075050602618": {
           "username": "ethic.mik",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": null,
-          "removedAt": null
+          "removedAt": "2026-12-15T17:46:43.817Z"
         },
         "1244296909150093422": {
           "username": "finestley",
@@ -208,10 +208,10 @@
           "removedAt": "2026-12-10T04:12:44.339Z"
         },
         "1421548329682342007": {
-          "username": "maomao91229",
+          "username": "cursedmio.29",
           "hasTag": true,
           "tag": "rain",
-          "adoptedAt": null,
+          "adoptedAt": "2026-12-14T07:02:44.922Z",
           "removedAt": null
         },
         "1503016858331119626": {
@@ -594,10 +594,10 @@
         },
         "1242404484131328040": {
           "username": "lovehy7883",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": "2026-12-05T09:20:00.182Z",
-          "removedAt": null
+          "removedAt": "2026-12-16T09:35:17.681Z"
         },
         "1517753442494320652": {
           "username": "gxrxxn",
@@ -636,10 +636,24 @@
         },
         "989621364518436895": {
           "username": "pandabearcat777",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": "2026-12-12T14:56:47.119Z",
+          "removedAt": "2026-12-15T23:31:51.826Z"
+        },
+        "880153412182896661": {
+          "username": "ur.griffith",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-16T16:27:48.460Z",
           "removedAt": null
+        },
+        "800344217914179604": {
+          "username": "isliar",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-16T19:13:07.897Z",
+          "removedAt": "2026-12-16T19:13:14.963Z"
         }
       },
       "history": [
@@ -1890,6 +1904,75 @@
           "username": "pandabearcat777",
           "tag": "rain",
           "source": "live"
+        },
+        {
+          "at": "2026-12-14T07:02:07.554Z",
+          "action": "removed",
+          "userId": "1421548329682342007",
+          "username": "cursedmio.29",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-14T07:02:44.922Z",
+          "action": "adopted",
+          "userId": "1421548329682342007",
+          "username": "cursedmio.29",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-15T17:46:43.817Z",
+          "action": "removed",
+          "userId": "1405915075050602618",
+          "username": "ethic.mik",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-15T23:31:51.826Z",
+          "action": "removed",
+          "userId": "989621364518436895",
+          "username": "pandabearcat777",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "sweep"
+        },
+        {
+          "at": "2026-12-16T09:35:17.681Z",
+          "action": "removed",
+          "userId": "1242404484131328040",
+          "username": "lovehy7883",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-16T16:27:48.460Z",
+          "action": "adopted",
+          "userId": "880153412182896661",
+          "username": "ur.griffith",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-16T19:13:07.897Z",
+          "action": "adopted",
+          "userId": "800344217914179604",
+          "username": "isliar",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-16T19:13:14.963Z",
+          "action": "removed",
+          "userId": "800344217914179604",
+          "username": "isliar",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
         }
       ]
     },
@@ -1903,7 +1986,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-13T07:11:51.088Z",
+      "lastSyncAt": "2026-12-18T10:56:55.842Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -1922,7 +2005,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-13T07:11:51.088Z",
+      "lastSyncAt": "2026-12-18T10:56:55.842Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -1941,7 +2024,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-13T07:11:51.088Z",
+      "lastSyncAt": "2026-12-18T10:56:55.842Z",
       "config": {
         "roleIds": [],
         "channelId": null,
