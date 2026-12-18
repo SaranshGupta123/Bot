@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """
-Screen Coding Question Solver Overlay (Windows)
-- Captures screen on launch, via hotkey (Ctrl+Alt+S), tray menu, or Auto-Watch mode
-- Uses OpenAI Vision (or Gemini Vision) to read and solve coding questions on screen
-- Displays a persistent always-on-top overlay (visible on screen share, hidden from Taskbar)
-- Runs until exited from the System Tray icon or Task Manager (pythonw.exe)
+Screen Question Solver Overlay (Windows)
+- Captures screen on launch, via hotkey (Ctrl+Alt+S), or Auto-Watch mode
+- Uses OpenAI Vision or Gemini Vision to read & answer the exact question on screen
+- Persistent always-on-top, translucent overlay (hidden from Taskbar, System Tray & screen share)
+- Global Hotkeys:
+    Ctrl + Alt + S / Ctrl + Alt + R : Scan / Refresh Answer from Screen
+    Ctrl + Alt + A : Start / Stop Audio Question (Listen & Answer)
+    Ctrl + Alt + H : Hide / Show Overlay
+    Ctrl + Alt + L : Lock / Unlock Typing & Click-Through (pass clicks/keys to window behind)
+    Ctrl + Alt + F : Toggle Fullscreen
+    Ctrl + Alt + Q : Permanently Quit (or use Task Manager -> pythonw.exe)
 """
 import base64
 import ctypes
@@ -17,11 +23,18 @@ import threading
 import time
 import tkinter as tk
 from tkinter import scrolledtext
+import wave
 
 import mss
-import pystray
 import requests
-from PIL import Image, ImageDraw
+from PIL import Image
+
+try:
+    import numpy as np
+    import sounddevice as sd
+except Exception:
+    np = None
+    sd = None
 
 try:
     import keyboard
@@ -32,8 +45,10 @@ APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(APP_DIR, ".env")
 
 GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_APPWINDOW = 0x00040000
+WS_EX_LAYERED = 0x00080000
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
@@ -61,7 +76,7 @@ ENV = load_env(ENV_PATH)
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY") or ENV.get("OPENAI_API_KEY", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or ENV.get("GEMINI_API_KEY", "")
 AI_MODEL = os.environ.get("SOLVER_MODEL") or ENV.get("SOLVER_MODEL", "gpt-4o-mini")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or ENV.get("GEMINI_MODEL", "gemini-3.1-flash-lite")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or ENV.get("GEMINI_MODEL", "gemini-3-flash-preview")
 
 WDA_NONE = 0x00000000
 WDA_MONITOR = 0x00000001
@@ -75,7 +90,7 @@ def capture_screen_jpeg_b64() -> tuple[str, str]:
         raw = sct.grab(mon)
         img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
 
-    max_dim = 1600
+    max_dim = 2560
     w, h = img.size
     if w > max_dim or h > max_dim:
         scale = min(max_dim / w, max_dim / h)
@@ -86,18 +101,19 @@ def capture_screen_jpeg_b64() -> tuple[str, str]:
     img_hash = hashlib.md5(thumb.tobytes()).hexdigest()
 
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=85, optimize=True)
+    img.save(buf, format="JPEG", quality=95)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     return b64, img_hash
 
 
 SYSTEM_PROMPT = (
-    "Look carefully at everything visible on the screen and answer ONLY the exact question(s) shown on screen.\n"
+    "Look carefully at everything visible on the screen and solve ONLY the exact question(s) shown on screen with 100% accuracy.\n"
     "Rules:\n"
-    "1. Detect the question type from the screen (coding, MCQ, aptitude, math, SQL, theory, debugging, etc.) and answer strictly what is asked — do NOT assume everything is coding.\n"
-    "2. If it IS a coding question, detect the exact programming language shown/selected in the editor or prompt (e.g. Java, C++, Python, JavaScript, C, C#, SQL, Go) and provide the solution ONLY in that exact language. Never switch to another language unless none is shown.\n"
-    "3. If it is an MCQ or short-answer question, give the exact correct option/answer first, followed by a brief 1-2 line reason.\n"
-    "4. Keep the answer clean, direct, and strictly based on what is on the screen — no extra unrelated languages or filler."
+    "1. Read every line, constraint, sample input/output, and option carefully before answering. Dry-run your logic on the sample cases to verify correctness.\n"
+    "2. Detect the question type from the screen (coding, MCQ, aptitude, math, SQL, theory, debugging, etc.) and answer strictly what is asked.\n"
+    "3. If it IS a coding question, detect the exact programming language shown/selected in the editor or prompt (e.g. Java, C++, Python, JavaScript, C, C#, SQL, Go) and provide the complete, bug-free, optimal solution ONLY in that exact language, matching any starter function signature shown on screen.\n"
+    "4. If it is an MCQ or short-answer question, verify the calculation/logic step-by-step internally, then state the exact correct option/answer first followed by a brief 1-2 line proof.\n"
+    "5. Keep the output clean, direct, and strictly based on what is on the screen."
 )
 
 
@@ -129,7 +145,7 @@ def solve_with_openai(b64_jpeg: str) -> str:
 
 def solve_with_gemini(b64_jpeg: str) -> str:
     models = []
-    for m in [GEMINI_MODEL, "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-flash-lite-latest"]:
+    for m in [GEMINI_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]:
         if m and m not in models:
             models.append(m)
 
@@ -142,7 +158,7 @@ def solve_with_gemini(b64_jpeg: str) -> str:
                 ]
             }
         ],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": 2048},
+        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 4096},
     }
     last_err = None
     for model in models:
@@ -180,6 +196,85 @@ def solve_screenshot(b64_jpeg: str) -> str:
     )
 
 
+AUDIO_PROMPT = (
+    "Listen carefully to the spoken question/problem in this audio.\n"
+    "1. Briefly state the question you heard.\n"
+    "2. Give a clear, direct, accurate answer (if it's a coding/technical question, provide clean code in the requested language and brief explanation; if it's an interview/theory/general question, give a concise, ready-to-speak answer)."
+)
+
+
+def solve_audio_wav(wav_bytes: bytes) -> str:
+    b64_wav = base64.b64encode(wav_bytes).decode("ascii")
+    if GEMINI_API_KEY:
+        models = []
+        for m in [GEMINI_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]:
+            if m and m not in models:
+                models.append(m)
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {"text": AUDIO_PROMPT},
+                        {"inline_data": {"mime_type": "audio/wav", "data": b64_wav}},
+                    ]
+                }
+            ],
+            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 3072},
+        }
+        last_err = None
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+            try:
+                r = requests.post(url, json=payload, timeout=35)
+                if r.status_code in (404, 503):
+                    last_err = f"{model}: {r.status_code}"
+                    continue
+                r.raise_for_status()
+                parts = r.json()["candidates"][0]["content"]["parts"]
+                text_parts = [p["text"] for p in parts if "text" in p and not p.get("thought")]
+                if not text_parts:
+                    text_parts = [p["text"] for p in parts if "text" in p]
+                return "\n".join(text_parts).strip()
+            except Exception as e:
+                last_err = e
+        if not OPENAI_API_KEY:
+            raise RuntimeError(f"Audio solve failed: {last_err}")
+
+    if OPENAI_API_KEY:
+        headers = {"Authorization": f"Bearer {OPENAI_API_KEY}"}
+        files = {"file": ("question.wav", wav_bytes, "audio/wav")}
+        tr = requests.post(
+            "https://api.openai.com/v1/audio/transcriptions",
+            headers=headers,
+            files=files,
+            data={"model": "whisper-1"},
+            timeout=35,
+        )
+        tr.raise_for_status()
+        transcript = tr.json().get("text", "").strip()
+        if not transcript:
+            return "Could not hear any clear speech in the audio."
+        chat = requests.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={**headers, "Content-Type": "application/json"},
+            json={
+                "model": AI_MODEL,
+                "temperature": 0.2,
+                "max_tokens": 1400,
+                "messages": [
+                    {"role": "system", "content": AUDIO_PROMPT},
+                    {"role": "user", "content": f"Spoken question transcript:\n{transcript}"},
+                ],
+            },
+            timeout=35,
+        )
+        chat.raise_for_status()
+        ans = chat.json()["choices"][0]["message"]["content"].strip()
+        return f"Heard: \"{transcript}\"\n\n{ans}"
+
+    return "No API key configured in .env."
+
+
 def create_tray_image() -> Image.Image:
     img = Image.new("RGBA", (64, 64), (11, 18, 38, 255))
     d = ImageDraw.Draw(img)
@@ -207,23 +302,26 @@ class SolverOverlayApp:
         self.is_visible = True
         self.is_collapsed = False
         self.is_fullscreen = False
+        self.is_locked = False
         self.hide_from_capture = True
         self.auto_watch = False
         self.is_scanning = False
+        self.has_answer = False
+        self.is_recording = False
+        self._audio_frames = []
+        self._audio_stream = None
         self.last_hash = None
         self.running = True
-        self.tray_icon = None
 
         self._build_ui()
         self.root.after(150, self._hide_from_taskbar)
         self.root.after(400, self.scan_screen_async)
 
         self._register_hotkeys()
-        threading.Thread(target=self._run_tray, daemon=True).start()
         threading.Thread(target=self._auto_watch_loop, daemon=True).start()
 
     def _hide_from_taskbar(self):
-        """Force Windows WS_EX_TOOLWINDOW (hide from Taskbar) + WDA_EXCLUDEFROMCAPTURE (hide from screen share)."""
+        """Force Windows WS_EX_TOOLWINDOW (hide from Taskbar) + WDA_EXCLUDEFROMCAPTURE (hide from screen share) + optional WS_EX_TRANSPARENT (click-through)."""
         if sys.platform != "win32":
             return
         try:
@@ -233,7 +331,11 @@ class SolverOverlayApp:
             if not hwnd:
                 hwnd = user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
             style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-            style = (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW
+            style = (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW | WS_EX_LAYERED
+            if self.is_locked:
+                style |= WS_EX_TRANSPARENT
+            else:
+                style &= ~WS_EX_TRANSPARENT
             user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
             user32.SetWindowPos(
                 hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
@@ -242,10 +344,10 @@ class SolverOverlayApp:
                 ok = user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
                 if not ok:
                     ok = user32.SetWindowDisplayAffinity(hwnd, WDA_MONITOR)
-                self.set_status("Share: HIDDEN ✓" if ok else "Share: WARN")
+                self.set_status(("🔒 Locked | " if self.is_locked else "") + ("Share: HIDDEN ✓" if ok else "Share: WARN"))
             else:
                 user32.SetWindowDisplayAffinity(hwnd, WDA_NONE)
-                self.set_status("Share: VISIBLE")
+                self.set_status(("🔒 Locked | " if self.is_locked else "") + "Share: VISIBLE")
         except Exception:
             pass
 
@@ -264,10 +366,10 @@ class SolverOverlayApp:
 
         title = tk.Label(
             self.header,
-            text="  ⚡ AI Screen Solver (Ctrl+Alt+S: Scan | Tray/TaskMgr to Quit)",
+            text="  ⚡ AI Solver | +R/+S: Refresh | +A: Audio | +H: Hide | +L: Lock | +F: Full | +Q: Quit",
             bg="#2c3a54",
             fg="#e0f2fe",
-            font=("Segoe UI", 9, "bold"),
+            font=("Segoe UI", 8, "bold"),
         )
         title.pack(side="left", pady=6)
         title.bind("<Button-1>", self._start_drag)
@@ -318,7 +420,7 @@ class SolverOverlayApp:
 
         self.scan_btn = tk.Button(
             self.toolbar,
-            text="🔍 Scan Screen",
+            text="🔄 Refresh (Ctrl+Alt+R)",
             command=self.scan_screen_async,
             bg="#2563eb",
             fg="#ffffff",
@@ -329,6 +431,20 @@ class SolverOverlayApp:
             cursor="hand2",
         )
         self.scan_btn.pack(side="left", padx=(0, 6))
+
+        self.audio_btn = tk.Button(
+            self.toolbar,
+            text="🎤 Listen Audio",
+            command=self.toggle_audio_recording,
+            bg="#7c3aed",
+            fg="#ffffff",
+            font=("Segoe UI", 9, "bold"),
+            bd=0,
+            padx=10,
+            pady=4,
+            cursor="hand2",
+        )
+        self.audio_btn.pack(side="left", padx=(0, 6))
 
         self.copy_btn = tk.Button(
             self.toolbar,
@@ -416,24 +532,33 @@ class SolverOverlayApp:
         self.opac_btn.config(text=f"Opacity {int(val * 100)}%")
         self._hide_from_taskbar()
 
+    def toggle_lock(self):
+        def _do():
+            self.is_locked = not self.is_locked
+            self.text_area.config(state="disabled" if self.is_locked else "normal")
+            self._hide_from_taskbar()
+        self.root.after(0, _do)
+
     def toggle_fullscreen(self):
-        if self.is_collapsed:
-            self.toggle_collapse()
-        if not self.is_fullscreen:
-            self._pre_fs_geo = self.root.geometry()
-            sw = self.root.winfo_screenwidth()
-            sh = self.root.winfo_screenheight()
-            self.root.geometry(f"{sw}x{sh}+0+0")
-            self.fs_btn.config(text="🗗 Restore")
-            self.is_fullscreen = True
-        else:
-            if hasattr(self, "_pre_fs_geo"):
-                self.root.geometry(self._pre_fs_geo)
+        def _do():
+            if self.is_collapsed:
+                self.toggle_collapse()
+            if not self.is_fullscreen:
+                self._pre_fs_geo = self.root.geometry()
+                sw = self.root.winfo_screenwidth()
+                sh = self.root.winfo_screenheight()
+                self.root.geometry(f"{sw}x{sh}+0+0")
+                self.fs_btn.config(text="🗗 Restore")
+                self.is_fullscreen = True
             else:
-                self.root.geometry("560x440+40+40")
-            self.fs_btn.config(text="⛶ Full")
-            self.is_fullscreen = False
-        self._hide_from_taskbar()
+                if hasattr(self, "_pre_fs_geo"):
+                    self.root.geometry(self._pre_fs_geo)
+                else:
+                    self.root.geometry("560x440+40+40")
+                self.fs_btn.config(text="⛶ Full")
+                self.is_fullscreen = False
+            self._hide_from_taskbar()
+        self.root.after(0, _do)
 
     def toggle_collapse(self):
         if not self.is_collapsed:
@@ -472,8 +597,15 @@ class SolverOverlayApp:
 
     def set_answer(self, text: str):
         def _update():
+            was_disabled = self.is_locked
+            if was_disabled:
+                self.text_area.config(state="normal")
             self.text_area.delete("1.0", "end")
             self.text_area.insert("1.0", text)
+            self.text_area.see("1.0")
+            self.has_answer = True
+            if was_disabled:
+                self.text_area.config(state="disabled")
             if not self.is_visible:
                 self.root.deiconify()
                 self.is_visible = True
@@ -526,10 +658,58 @@ class SolverOverlayApp:
         self.root.attributes("-topmost", True)
         self._hide_from_taskbar()
 
+    def toggle_audio_recording(self):
+        if sd is None or np is None:
+            self.set_answer("Audio packages (sounddevice, numpy) are not installed.\nRun: python -m pip install sounddevice numpy")
+            return
+        if not self.is_recording:
+            self.is_recording = True
+            self._audio_frames = []
+            self.root.after(0, lambda: self.audio_btn.config(text="⏹ Stop & Solve", bg="#dc2626"))
+            self.set_status("🔴 Listening... (Ctrl+Alt+A to stop)")
+            threading.Thread(target=self._record_audio_worker, daemon=True).start()
+        else:
+            self.is_recording = False
+
+    def _record_audio_worker(self):
+        samplerate = 16000
+        try:
+            def callback(indata, frames, time_info, status):
+                if self.is_recording:
+                    self._audio_frames.append(indata.copy())
+
+            with sd.InputStream(samplerate=samplerate, channels=1, dtype="int16", callback=callback):
+                t0 = time.time()
+                while self.is_recording and self.running and (time.time() - t0 < 45):
+                    time.sleep(0.1)
+            self.is_recording = False
+            self.root.after(0, lambda: self.audio_btn.config(text="🎤 Listen Audio", bg="#7c3aed"))
+
+            if not self._audio_frames:
+                self.set_status("No audio captured")
+                return
+            audio_np = np.concatenate(self._audio_frames, axis=0)
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(samplerate)
+                wf.writeframes(audio_np.tobytes())
+            self.set_status("Solving audio...")
+            ans = solve_audio_wav(buf.getvalue())
+            self.set_answer(ans)
+            self.set_status("Audio Solved ✓")
+        except Exception as e:
+            self.is_recording = False
+            self.root.after(0, lambda: self.audio_btn.config(text="🎤 Listen Audio", bg="#7c3aed"))
+            self.set_status("Audio Error")
+            self.set_answer(f"Audio error:\n{e}")
+
     def _auto_watch_loop(self):
         while self.running:
             time.sleep(5)
-            if self.auto_watch and not self.is_scanning:
+            # Never overwrite an existing answer automatically; only Auto-Watch if no answer is pinned yet
+            if self.auto_watch and not self.has_answer and not self.is_scanning:
                 self._scan_worker(only_if_changed=True)
 
     def _register_hotkeys(self):
@@ -538,7 +718,12 @@ class SolverOverlayApp:
         if keyboard is not None:
             try:
                 keyboard.add_hotkey("ctrl+alt+s", lambda: self.scan_screen_async(False))
+                keyboard.add_hotkey("ctrl+alt+r", lambda: self.scan_screen_async(False))
+                keyboard.add_hotkey("ctrl+alt+a", self.toggle_audio_recording)
                 keyboard.add_hotkey("ctrl+alt+h", self.toggle_visibility)
+                keyboard.add_hotkey("ctrl+alt+l", self.toggle_lock)
+                keyboard.add_hotkey("ctrl+alt+f", self.toggle_fullscreen)
+                keyboard.add_hotkey("ctrl+alt+q", self.quit_app)
             except Exception:
                 pass
 
@@ -549,37 +734,34 @@ class SolverOverlayApp:
             user32 = ctypes.windll.user32
             user32.RegisterHotKey(None, 1, MOD_CONTROL | MOD_ALT, ord("S"))
             user32.RegisterHotKey(None, 2, MOD_CONTROL | MOD_ALT, ord("H"))
+            user32.RegisterHotKey(None, 3, MOD_CONTROL | MOD_ALT, ord("L"))
+            user32.RegisterHotKey(None, 4, MOD_CONTROL | MOD_ALT, ord("F"))
+            user32.RegisterHotKey(None, 5, MOD_CONTROL | MOD_ALT, ord("Q"))
+            user32.RegisterHotKey(None, 6, MOD_CONTROL | MOD_ALT, ord("A"))
+            user32.RegisterHotKey(None, 7, MOD_CONTROL | MOD_ALT, ord("R"))
             msg = wintypes.MSG()
             while self.running and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
                 if msg.message == WM_HOTKEY:
-                    if msg.wParam == 1:
+                    if msg.wParam in (1, 7):
                         self.scan_screen_async(False)
                     elif msg.wParam == 2:
                         self.toggle_visibility()
-            user32.UnregisterHotKey(None, 1)
-            user32.UnregisterHotKey(None, 2)
+                    elif msg.wParam == 3:
+                        self.toggle_lock()
+                    elif msg.wParam == 4:
+                        self.toggle_fullscreen()
+                    elif msg.wParam == 5:
+                        self.quit_app()
+                        break
+                    elif msg.wParam == 6:
+                        self.toggle_audio_recording()
+            for hid in (1, 2, 3, 4, 5, 6, 7):
+                user32.UnregisterHotKey(None, hid)
         except Exception:
             pass
-
-    def _run_tray(self):
-        menu = pystray.Menu(
-            pystray.MenuItem("Scan Screen Now (Ctrl+Alt+S)", lambda: self.scan_screen_async(False)),
-            pystray.MenuItem("Toggle Auto-Watch", lambda: self.toggle_auto_watch()),
-            pystray.MenuItem("Show / Hide Overlay (Ctrl+Alt+H)", lambda: self.toggle_visibility()),
-            pystray.MenuItem("Toggle Screen-Share Stealth", lambda: self.toggle_capture_stealth()),
-            pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Exit (Close Permanently)", lambda: self.quit_app()),
-        )
-        self.tray_icon = pystray.Icon("CodeSolverOverlay", create_tray_image(), "AI Code Solver", menu)
-        self.tray_icon.run()
 
     def quit_app(self):
         self.running = False
-        try:
-            if self.tray_icon:
-                self.tray_icon.stop()
-        except Exception:
-            pass
         self.root.after(0, self.root.destroy)
 
     def run(self):

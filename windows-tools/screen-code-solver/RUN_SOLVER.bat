@@ -6,7 +6,7 @@ if not exist ".env" (
     notepad ".env"
     exit /b
 )
-python -c "import mss, pystray, PIL, requests, keyboard" 2>nul
+python -c "import mss, PIL, requests, keyboard, sounddevice, numpy" 2>nul
 if errorlevel 1 (
     echo Installing required packages...
     python -m pip install -r requirements.txt
