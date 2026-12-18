@@ -92,12 +92,12 @@ def capture_screen_jpeg_b64() -> tuple[str, str]:
 
 
 SYSTEM_PROMPT = (
-    "You are an expert competitive programmer and senior software engineer. "
-    "Read the coding/programming/DSA/SQL/MCQ question visible in this screenshot and solve it completely:\n"
-    "1. Briefly state the detected problem title or question.\n"
-    "2. Provide the optimal, clean, ready-to-paste solution code (in the language shown on screen, or Python if unspecified).\n"
-    "3. Briefly state Time & Space complexity and key edge cases.\n"
-    "If no coding question is visible yet, briefly say what is on screen and remind the user to open the question and press Ctrl+Alt+S."
+    "Look carefully at everything visible on the screen and answer ONLY the exact question(s) shown on screen.\n"
+    "Rules:\n"
+    "1. Detect the question type from the screen (coding, MCQ, aptitude, math, SQL, theory, debugging, etc.) and answer strictly what is asked — do NOT assume everything is coding.\n"
+    "2. If it IS a coding question, detect the exact programming language shown/selected in the editor or prompt (e.g. Java, C++, Python, JavaScript, C, C#, SQL, Go) and provide the solution ONLY in that exact language. Never switch to another language unless none is shown.\n"
+    "3. If it is an MCQ or short-answer question, give the exact correct option/answer first, followed by a brief 1-2 line reason.\n"
+    "4. Keep the answer clean, direct, and strictly based on what is on the screen — no extra unrelated languages or filler."
 )
 
 
@@ -116,7 +116,7 @@ def solve_with_openai(b64_jpeg: str) -> str:
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": "Read and solve the coding question shown on this screen."},
+                    {"type": "text", "text": "Read and answer ONLY the exact question shown on this screen."},
                     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}"}},
                 ],
             },
@@ -137,7 +137,7 @@ def solve_with_gemini(b64_jpeg: str) -> str:
         "contents": [
             {
                 "parts": [
-                    {"text": SYSTEM_PROMPT + "\n\nRead and solve the coding question shown on this screen."},
+                    {"text": SYSTEM_PROMPT + "\n\nRead and answer ONLY the exact question shown on this screen."},
                     {"inline_data": {"mime_type": "image/jpeg", "data": b64_jpeg}},
                 ]
             }
@@ -192,9 +192,12 @@ class SolverOverlayApp:
     def __init__(self):
         self.root = tk.Tk()
         self.root.title("Code Solver Overlay")
-        self.root.geometry("540x430+40+40")
-        self.root.configure(bg="#0b1226")
+        self.root.geometry("560x440+40+40")
+        self.root.configure(bg="#243047")
         self.root.attributes("-topmost", True)
+        self.opacity_levels = [0.76, 0.58, 0.90, 1.0]
+        self.opacity_idx = 0
+        self.root.attributes("-alpha", self.opacity_levels[self.opacity_idx])
 
         # Frameless floating window (hidden from taskbar & hidden from screen share)
         self.root.overrideredirect(True)
@@ -203,6 +206,7 @@ class SolverOverlayApp:
 
         self.is_visible = True
         self.is_collapsed = False
+        self.is_fullscreen = False
         self.hide_from_capture = True
         self.auto_watch = False
         self.is_scanning = False
@@ -251,37 +255,65 @@ class SolverOverlayApp:
         self.set_status("Hidden on Share ✓" if self.hide_from_capture else "Visible on Share")
 
     def _build_ui(self):
-        # Top draggable bar
-        self.header = tk.Frame(self.root, bg="#111c3a", height=36, cursor="fleur")
+        # Top draggable bar (lighter slate-glass so screen behind stays readable)
+        self.header = tk.Frame(self.root, bg="#2c3a54", height=36, cursor="fleur")
         self.header.pack(fill="x", side="top")
         self.header.bind("<Button-1>", self._start_drag)
         self.header.bind("<B1-Motion>", self._on_drag)
+        self.header.bind("<Double-Button-1>", lambda _e: self.toggle_fullscreen())
 
         title = tk.Label(
             self.header,
-            text="  ⚡ AI Code Solver (Ctrl+Alt+S: Scan | Tray/TaskMgr to Quit)",
-            bg="#111c3a",
-            fg="#7dd3fc",
+            text="  ⚡ AI Screen Solver (Ctrl+Alt+S: Scan | Tray/TaskMgr to Quit)",
+            bg="#2c3a54",
+            fg="#e0f2fe",
             font=("Segoe UI", 9, "bold"),
         )
         title.pack(side="left", pady=6)
         title.bind("<Button-1>", self._start_drag)
         title.bind("<B1-Motion>", self._on_drag)
+        title.bind("<Double-Button-1>", lambda _e: self.toggle_fullscreen())
 
         btn_collapse = tk.Button(
             self.header,
             text="—",
             command=self.toggle_collapse,
-            bg="#1e293b",
-            fg="#e2e8f0",
+            bg="#3b4c6b",
+            fg="#f8fafc",
             bd=0,
             padx=8,
             cursor="hand2",
         )
-        btn_collapse.pack(side="right", padx=4, pady=4)
+        btn_collapse.pack(side="right", padx=3, pady=4)
+
+        self.fs_btn = tk.Button(
+            self.header,
+            text="⛶ Full",
+            command=self.toggle_fullscreen,
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            font=("Segoe UI", 8, "bold"),
+            bd=0,
+            padx=8,
+            cursor="hand2",
+        )
+        self.fs_btn.pack(side="right", padx=3, pady=4)
+
+        self.opac_btn = tk.Button(
+            self.header,
+            text="Opacity 76%",
+            command=self.cycle_opacity,
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            font=("Segoe UI", 8),
+            bd=0,
+            padx=8,
+            cursor="hand2",
+        )
+        self.opac_btn.pack(side="right", padx=3, pady=4)
 
         # Action toolbar
-        self.toolbar = tk.Frame(self.root, bg="#0f172a", pady=6, padx=8)
+        self.toolbar = tk.Frame(self.root, bg="#243047", pady=6, padx=8)
         self.toolbar.pack(fill="x", side="top")
 
         self.scan_btn = tk.Button(
@@ -302,8 +334,8 @@ class SolverOverlayApp:
             self.toolbar,
             text="📋 Copy Answer",
             command=self.copy_answer,
-            bg="#1e293b",
-            fg="#e2e8f0",
+            bg="#3b4c6b",
+            fg="#f8fafc",
             font=("Segoe UI", 9),
             bd=0,
             padx=10,
@@ -318,10 +350,10 @@ class SolverOverlayApp:
             text="Auto-Watch",
             variable=self.watch_var,
             command=self._toggle_watch_from_ui,
-            bg="#0f172a",
-            fg="#cbd5e1",
-            selectcolor="#1e293b",
-            activebackground="#0f172a",
+            bg="#243047",
+            fg="#f1f5f9",
+            selectcolor="#3b4c6b",
+            activebackground="#243047",
             activeforeground="#ffffff",
             font=("Segoe UI", 9),
         )
@@ -330,18 +362,18 @@ class SolverOverlayApp:
         self.status_lbl = tk.Label(
             self.toolbar,
             text="Ready",
-            bg="#0f172a",
-            fg="#94a3b8",
+            bg="#243047",
+            fg="#cbd5e1",
             font=("Segoe UI", 8),
         )
         self.status_lbl.pack(side="right")
 
-        # Answer text box
+        # Answer text box (lighter slate background so behind-screen content shows through cleanly)
         self.text_area = scrolledtext.ScrolledText(
             self.root,
             wrap="word",
-            bg="#080f26",
-            fg="#e2e8f0",
+            bg="#1e293b",
+            fg="#f8fafc",
             insertbackground="#38bdf8",
             font=("Consolas", 10),
             bd=0,
@@ -349,10 +381,10 @@ class SolverOverlayApp:
             pady=10,
         )
         self.text_area.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self.text_area.insert("1.0", "Scanning screen for coding questions...")
+        self.text_area.insert("1.0", "Scanning screen for question...")
 
         # Bottom-right resize grip
-        grip = tk.Label(self.root, text="◢", bg="#0b1226", fg="#475569", cursor="size_nw_se")
+        grip = tk.Label(self.root, text="◢", bg="#243047", fg="#94a3b8", cursor="size_nw_se")
         grip.place(relx=1.0, rely=1.0, anchor="se")
         grip.bind("<Button-1>", self._start_resize)
         grip.bind("<B1-Motion>", self._on_resize)
@@ -376,6 +408,32 @@ class SolverOverlayApp:
         nw = max(340, self._res_w + (event.x_root - self._res_x))
         nh = max(200, self._res_h + (event.y_root - self._res_y))
         self.root.geometry(f"{nw}x{nh}")
+
+    def cycle_opacity(self):
+        self.opacity_idx = (self.opacity_idx + 1) % len(self.opacity_levels)
+        val = self.opacity_levels[self.opacity_idx]
+        self.root.attributes("-alpha", val)
+        self.opac_btn.config(text=f"Opacity {int(val * 100)}%")
+        self._hide_from_taskbar()
+
+    def toggle_fullscreen(self):
+        if self.is_collapsed:
+            self.toggle_collapse()
+        if not self.is_fullscreen:
+            self._pre_fs_geo = self.root.geometry()
+            sw = self.root.winfo_screenwidth()
+            sh = self.root.winfo_screenheight()
+            self.root.geometry(f"{sw}x{sh}+0+0")
+            self.fs_btn.config(text="🗗 Restore")
+            self.is_fullscreen = True
+        else:
+            if hasattr(self, "_pre_fs_geo"):
+                self.root.geometry(self._pre_fs_geo)
+            else:
+                self.root.geometry("560x440+40+40")
+            self.fs_btn.config(text="⛶ Full")
+            self.is_fullscreen = False
+        self._hide_from_taskbar()
 
     def toggle_collapse(self):
         if not self.is_collapsed:
