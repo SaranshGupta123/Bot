@@ -57,6 +57,7 @@ ENV = load_env(ENV_PATH)
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY") or ENV.get("OPENAI_API_KEY", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or ENV.get("GEMINI_API_KEY", "")
 AI_MODEL = os.environ.get("SOLVER_MODEL") or ENV.get("SOLVER_MODEL", "gpt-4o-mini")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or ENV.get("GEMINI_MODEL", "gemini-3.8-flash")
 
 
 def capture_screen_jpeg_b64() -> tuple[str, str]:
@@ -119,8 +120,11 @@ def solve_with_openai(b64_jpeg: str) -> str:
 
 
 def solve_with_gemini(b64_jpeg: str) -> str:
-    model = "gemini-2.5-flash"
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+    models = []
+    for m in [GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"]:
+        if m and m not in models:
+            models.append(m)
+
     payload = {
         "contents": [
             {
@@ -132,10 +136,20 @@ def solve_with_gemini(b64_jpeg: str) -> str:
         ],
         "generationConfig": {"temperature": 0.1, "maxOutputTokens": 1600},
     }
-    r = requests.post(url, json=payload, timeout=45)
-    r.raise_for_status()
-    data = r.json()
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    last_err = None
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+        try:
+            r = requests.post(url, json=payload, timeout=60)
+            if r.status_code == 404:
+                last_err = f"{model}: 404 {r.text[:160]}"
+                continue
+            r.raise_for_status()
+            data = r.json()
+            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except Exception as e:
+            last_err = e
+    raise RuntimeError(f"All Gemini models failed: {last_err}")
 
 
 def solve_screenshot(b64_jpeg: str) -> str:
