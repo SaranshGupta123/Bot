@@ -49,9 +49,13 @@ WS_EX_TRANSPARENT = 0x00000020
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_APPWINDOW = 0x00040000
 WS_EX_LAYERED = 0x00080000
+WS_EX_NOACTIVATE = 0x08000000
+HWND_TOPMOST = -1
+GW_HWNDNEXT = 2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
+SWP_NOACTIVATE = 0x0010
 SWP_FRAMECHANGED = 0x0020
 GA_ROOT = 2
 MOD_ALT = 0x0001
@@ -311,6 +315,7 @@ class SolverOverlayApp:
         self._audio_frames = []
         self._audio_stream = None
         self.last_hash = None
+        self._last_hotkey_ts = {}
         self.running = True
 
         self._build_ui()
@@ -333,13 +338,15 @@ class SolverOverlayApp:
             style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
             style = (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW | WS_EX_LAYERED
             if self.is_locked:
-                style |= WS_EX_TRANSPARENT
+                style |= (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
             else:
-                style &= ~WS_EX_TRANSPARENT
+                style &= ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
             user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
             user32.SetWindowPos(
-                hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
+                hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED
             )
+            if self.is_locked:
+                self._focus_window_behind(user32, hwnd)
             if self.hide_from_capture:
                 ok = user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
                 if not ok:
@@ -413,6 +420,19 @@ class SolverOverlayApp:
             cursor="hand2",
         )
         self.opac_btn.pack(side="right", padx=3, pady=4)
+
+        self.lock_btn = tk.Button(
+            self.header,
+            text="🔓 Lock (+L)",
+            command=self.toggle_lock,
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            font=("Segoe UI", 8, "bold"),
+            bd=0,
+            padx=8,
+            cursor="hand2",
+        )
+        self.lock_btn.pack(side="right", padx=3, pady=4)
 
         # Action toolbar
         self.toolbar = tk.Frame(self.root, bg="#243047", pady=6, padx=8)
@@ -532,10 +552,29 @@ class SolverOverlayApp:
         self.opac_btn.config(text=f"Opacity {int(val * 100)}%")
         self._hide_from_taskbar()
 
+    def _focus_window_behind(self, user32, own_hwnd):
+        """Pass keyboard focus to the first visible window behind the overlay."""
+        try:
+            fg = user32.GetForegroundWindow()
+            if fg and fg != own_hwnd:
+                return
+            nxt = user32.GetWindow(own_hwnd, GW_HWNDNEXT)
+            while nxt:
+                if user32.IsWindowVisible(nxt) and user32.GetWindowTextLengthW(nxt) > 0:
+                    user32.SetForegroundWindow(nxt)
+                    return
+                nxt = user32.GetWindow(nxt, GW_HWNDNEXT)
+        except Exception:
+            pass
+
     def toggle_lock(self):
         def _do():
             self.is_locked = not self.is_locked
             self.text_area.config(state="disabled" if self.is_locked else "normal")
+            self.lock_btn.config(
+                text="🔒 Locked (+L)" if self.is_locked else "🔓 Lock (+L)",
+                bg="#dc2626" if self.is_locked else "#3b4c6b",
+            )
             self._hide_from_taskbar()
         self.root.after(0, _do)
 
@@ -712,9 +751,17 @@ class SolverOverlayApp:
             if self.auto_watch and not self.has_answer and not self.is_scanning:
                 self._scan_worker(only_if_changed=True)
 
+    def _debounced(self, name: str, cooldown: float = 0.28) -> bool:
+        now = time.monotonic()
+        if now - self._last_hotkey_ts.get(name, 0.0) < cooldown:
+            return False
+        self._last_hotkey_ts[name] = now
+        return True
+
     def _register_hotkeys(self):
         if sys.platform == "win32":
             threading.Thread(target=self._win32_hotkey_loop, daemon=True).start()
+            return
         if keyboard is not None:
             try:
                 keyboard.add_hotkey("ctrl+alt+s", lambda: self.scan_screen_async(False))
@@ -742,18 +789,18 @@ class SolverOverlayApp:
             msg = wintypes.MSG()
             while self.running and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
                 if msg.message == WM_HOTKEY:
-                    if msg.wParam in (1, 7):
+                    if msg.wParam in (1, 7) and self._debounced("scan"):
                         self.scan_screen_async(False)
-                    elif msg.wParam == 2:
+                    elif msg.wParam == 2 and self._debounced("hide"):
                         self.toggle_visibility()
-                    elif msg.wParam == 3:
+                    elif msg.wParam == 3 and self._debounced("lock"):
                         self.toggle_lock()
-                    elif msg.wParam == 4:
+                    elif msg.wParam == 4 and self._debounced("full"):
                         self.toggle_fullscreen()
                     elif msg.wParam == 5:
                         self.quit_app()
                         break
-                    elif msg.wParam == 6:
+                    elif msg.wParam == 6 and self._debounced("audio"):
                         self.toggle_audio_recording()
             for hid in (1, 2, 3, 4, 5, 6, 7):
                 user32.UnregisterHotKey(None, hid)
