@@ -50,8 +50,11 @@ WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_APPWINDOW = 0x00040000
 WS_EX_LAYERED = 0x00080000
 WS_EX_NOACTIVATE = 0x08000000
+LWA_ALPHA = 0x00000002
 HWND_TOPMOST = -1
 GW_HWNDNEXT = 2
+SW_HIDE = 0
+SW_SHOWNOACTIVATE = 4
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOZORDER = 0x0004
@@ -326,35 +329,52 @@ class SolverOverlayApp:
         threading.Thread(target=self._auto_watch_loop, daemon=True).start()
 
     def _hide_from_taskbar(self):
-        """Force Windows WS_EX_TOOLWINDOW (hide from Taskbar) + WDA_EXCLUDEFROMCAPTURE (hide from screen share) + optional WS_EX_TRANSPARENT (click-through)."""
+        """Force Windows WS_EX_TOOLWINDOW (hide from Taskbar) + WDA_EXCLUDEFROMCAPTURE (hide from screen share) + true click-through when locked."""
         if sys.platform != "win32":
             return
         try:
             self.root.update_idletasks()
             user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
             hwnd = user32.GetAncestor(self.root.winfo_id(), GA_ROOT)
             if not hwnd:
                 hwnd = user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
-            style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+
+            get_style = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
+            set_style = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
+
+            style = get_style(hwnd, GWL_EXSTYLE)
             style = (style & ~WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW | WS_EX_LAYERED
             if self.is_locked:
                 style |= (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
             else:
                 style &= ~(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
-            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
-            user32.SetWindowPos(
-                hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED
-            )
+
+            if self.is_visible:
+                user32.ShowWindow(hwnd, SW_HIDE)
+            set_style(hwnd, GWL_EXSTYLE, style)
+
+            # Apply alpha via SetLayeredWindowAttributes so DWM hit-testing updates cleanly
+            alpha_byte = int(self.opacity_levels[self.opacity_idx] * 255)
+            user32.SetLayeredWindowAttributes(hwnd, 0, alpha_byte, LWA_ALPHA)
+
+            if self.is_visible:
+                user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE if self.is_locked else 5)
+                user32.SetWindowPos(
+                    hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED
+                )
+
             if self.is_locked:
-                self._focus_window_behind(user32, hwnd)
+                self._focus_window_behind(user32, kernel32, hwnd)
+
             if self.hide_from_capture:
                 ok = user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
                 if not ok:
                     ok = user32.SetWindowDisplayAffinity(hwnd, WDA_MONITOR)
-                self.set_status(("🔒 Locked | " if self.is_locked else "") + ("Share: HIDDEN ✓" if ok else "Share: WARN"))
+                self.set_status(("🔒 LOCKED (Click-Through) | " if self.is_locked else "") + ("Share: HIDDEN ✓" if ok else "Share: WARN"))
             else:
                 user32.SetWindowDisplayAffinity(hwnd, WDA_NONE)
-                self.set_status(("🔒 Locked | " if self.is_locked else "") + "Share: VISIBLE")
+                self.set_status(("🔒 LOCKED (Click-Through) | " if self.is_locked else "") + "Share: VISIBLE")
         except Exception:
             pass
 
@@ -552,16 +572,20 @@ class SolverOverlayApp:
         self.opac_btn.config(text=f"Opacity {int(val * 100)}%")
         self._hide_from_taskbar()
 
-    def _focus_window_behind(self, user32, own_hwnd):
+    def _focus_window_behind(self, user32, kernel32, own_hwnd):
         """Pass keyboard focus to the first visible window behind the overlay."""
         try:
             fg = user32.GetForegroundWindow()
-            if fg and fg != own_hwnd:
-                return
             nxt = user32.GetWindow(own_hwnd, GW_HWNDNEXT)
             while nxt:
-                if user32.IsWindowVisible(nxt) and user32.GetWindowTextLengthW(nxt) > 0:
+                if nxt != own_hwnd and user32.IsWindowVisible(nxt) and user32.GetWindowTextLengthW(nxt) > 0:
+                    cur_tid = kernel32.GetCurrentThreadId()
+                    fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+                    if fg_tid and fg_tid != cur_tid:
+                        user32.AttachThreadInput(cur_tid, fg_tid, True)
                     user32.SetForegroundWindow(nxt)
+                    if fg_tid and fg_tid != cur_tid:
+                        user32.AttachThreadInput(cur_tid, fg_tid, False)
                     return
                 nxt = user32.GetWindow(nxt, GW_HWNDNEXT)
         except Exception:
@@ -571,6 +595,7 @@ class SolverOverlayApp:
         def _do():
             self.is_locked = not self.is_locked
             self.text_area.config(state="disabled" if self.is_locked else "normal")
+            self.root.attributes("-disabled", self.is_locked)
             self.lock_btn.config(
                 text="🔒 Locked (+L)" if self.is_locked else "🔓 Lock (+L)",
                 bg="#dc2626" if self.is_locked else "#3b4c6b",

@@ -2,7 +2,7 @@
   "version": 2,
   "label": "Auto-Backup (12h)",
   "createdBy": "auto-scheduler",
-  "createdAt": "2026-12-13T06:01:11.967Z",
+  "createdAt": "2026-12-21T01:17:42.040Z",
   "guild": {
     "id": "1527635730044813462",
     "name": "𐙚 𝑅𝒶𝒾𝓃𝐹𝒶𝓁𝓁™ | Escape • Relax • Repeat..!! 𓂃♡",
@@ -10,7 +10,7 @@
     "explicitContentFilter": 2,
     "defaultMessageNotifications": 1,
     "afkTimeout": 300,
-    "memberCount": 781
+    "memberCount": 819
   },
   "roles": [
     {
@@ -118,7 +118,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "8797368616065",
-      "position": 183,
+      "position": 182,
       "unicodeEmoji": null
     },
     {
@@ -127,7 +127,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "8797368616065",
-      "position": 182,
+      "position": 181,
       "unicodeEmoji": null
     },
     {
@@ -136,7 +136,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "1721807559585737",
-      "position": 181,
+      "position": 180,
       "unicodeEmoji": null
     },
     {
@@ -145,7 +145,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "0",
-      "position": 180,
+      "position": 179,
       "unicodeEmoji": null
     },
     {
@@ -154,7 +154,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "633456204025920",
-      "position": 179,
+      "position": 178,
       "unicodeEmoji": null
     },
     {
@@ -163,7 +163,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "0",
-      "position": 178,
+      "position": 177,
       "unicodeEmoji": null
     },
     {
@@ -172,7 +172,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "0",
-      "position": 177,
+      "position": 176,
       "unicodeEmoji": null
     },
     {
@@ -181,7 +181,7 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "0",
-      "position": 176,
+      "position": 175,
       "unicodeEmoji": null
     },
     {
@@ -190,7 +190,7 @@
       "hoist": false,
       "mentionable": false,
       "permissions": "0",
-      "position": 175,
+      "position": 174,
       "unicodeEmoji": null
     },
     {
@@ -199,25 +199,25 @@
       "hoist": false,
       "mentionable": false,
       "permissions": "8797368616065",
-      "position": 174,
-      "unicodeEmoji": null
-    },
-    {
-      "name": "H 3 A D  A D M 1 N",
-      "color": 16775416,
-      "hoist": true,
-      "mentionable": false,
-      "permissions": "7738353441038291",
       "position": 173,
       "unicodeEmoji": null
     },
     {
+      "name": "H 3 A D  A D M 1 N",
+      "color": 16580608,
+      "hoist": true,
+      "mentionable": false,
+      "permissions": "7738353441038291",
+      "position": 172,
+      "unicodeEmoji": null
+    },
+    {
       "name": "A D M 1 N",
-      "color": 1835088,
+      "color": 9823231,
       "hoist": true,
       "mentionable": false,
       "permissions": "7174299680366529",
-      "position": 172,
+      "position": 171,
       "unicodeEmoji": null
     },
     {
@@ -226,15 +226,6 @@
       "hoist": true,
       "mentionable": false,
       "permissions": "7737253929279425",
-      "position": 171,
-      "unicodeEmoji": null
-    },
-    {
-      "name": "Head Mod",
-      "color": 15401144,
-      "hoist": true,
-      "mentionable": false,
-      "permissions": "7738353239711681",
       "position": 170,
       "unicodeEmoji": null
     },
@@ -1497,6 +1488,15 @@
       "permissions": "0",
       "position": 5,
       "unicodeEmoji": null
+    },
+    {
+      "name": "Minecraft Whitelist",
+      "color": 0,
+      "hoist": false,
+      "mentionable": false,
+      "permissions": "0",
+      "position": 1,
+      "unicodeEmoji": null
     }
   ],
   "categories": [
@@ -1515,7 +1515,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
+          "roleName": "E X 3 C U T 1 V E",
           "allow": "70368745296896",
           "deny": "0"
         },
@@ -1529,7 +1529,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "E X 3 C U T 1 V E",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "70368745296896",
           "deny": "0"
         },
@@ -1627,14 +1627,14 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
+          "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "A D M 1 N",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -1669,13 +1669,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "⠀⠀⠀staff group⠀⠀⠀",
           "allow": "1024",
           "deny": "0"
@@ -1683,7 +1676,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "1049600",
           "deny": "0"
         }
@@ -1694,6 +1687,20 @@
       "name": ".                            SYS CHECK?  𖹭.ᐟ",
       "position": 3,
       "overwrites": [
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "H 3 A D  A D M 1 N",
+          "allow": "1049600",
+          "deny": "0"
+        },
         {
           "type": "role",
           "isEveryone": false,
@@ -1710,27 +1717,6 @@
         },
         {
           "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "1049600"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
           "isEveryone": false,
           "roleName": "A D M 1 N",
           "allow": "1049600",
@@ -1738,10 +1724,10 @@
         },
         {
           "type": "role",
-          "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "1049600"
         }
       ]
     },
@@ -1872,16 +1858,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
+          "roleName": "M O D",
           "allow": "0",
-          "deny": "377957125121"
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "M O D",
+          "roleName": "Quarantine",
           "allow": "0",
-          "deny": "0"
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -1950,13 +1936,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "0",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
           "allow": "0",
           "deny": "0"
         }
@@ -2314,13 +2293,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "Special Mod",
           "allow": "1049600",
           "deny": "0"
@@ -2328,7 +2300,14 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -2336,13 +2315,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "H 3 A D  A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         }
@@ -2514,16 +2486,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Unverified",
-          "allow": "0",
-          "deny": "1049600"
+          "roleName": "⠀⠀⠀Karaoke Staff⠀⠀⠀",
+          "allow": "1049600",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Karaoke Staff⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
+          "roleName": "Unverified",
+          "allow": "0",
+          "deny": "1049600"
         },
         {
           "type": "role",
@@ -2585,13 +2557,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
           "allow": "1049600",
           "deny": "0"
         }
@@ -2794,13 +2759,6 @@
           "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "1049600",
           "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         }
       ]
     },
@@ -2901,16 +2859,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "muted mfs",
-          "allow": "0",
-          "deny": "2099200"
+          "roleName": "⠀⠀⠀Activity Staff⠀⠀⠀",
+          "allow": "1049600",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Activity Staff⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
+          "roleName": "muted mfs",
+          "allow": "0",
+          "deny": "2099200"
         },
         {
           "type": "role",
@@ -2957,13 +2915,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "⠀⠀⠀staff group⠀⠀⠀",
           "allow": "1024",
           "deny": "0"
@@ -2971,7 +2922,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "1049600",
           "deny": "0"
         }
@@ -3004,10 +2955,10 @@
         },
         {
           "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "1024"
+          "isEveryone": false,
+          "roleName": "C O  O W N Z",
+          "allow": "3072",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -3018,8 +2969,15 @@
         },
         {
           "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
           "isEveryone": false,
-          "roleName": "C O  O W N Z",
+          "roleName": "E X 3 C U T 1 V E",
           "allow": "3072",
           "deny": "0"
         },
@@ -3029,13 +2987,6 @@
           "roleName": "H 3 A D  A D M 1 N",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "E X 3 C U T 1 V E",
-          "allow": "3072",
-          "deny": "0"
         }
       ]
     },
@@ -3115,7 +3066,7 @@
       ]
     },
     {
-      "name": "・agent-channel",
+      "name": "|၊      agent channel   .ᐟ",
       "type": 2,
       "parentName": ".                            HELP DESK?  ಇ.",
       "position": 5,
@@ -3210,16 +3161,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "M O D",
-          "allow": "1049600",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "M O D",
+          "allow": "1049600",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -3252,14 +3203,14 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
+          "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "A D M 1 N",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -3294,13 +3245,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "⠀⠀⠀staff group⠀⠀⠀",
           "allow": "1024",
           "deny": "0"
@@ -3308,7 +3252,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "1049600",
           "deny": "0"
         }
@@ -3342,9 +3286,9 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "M O D",
-          "allow": "1049600",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -3356,9 +3300,9 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "M O D",
+          "allow": "1049600",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -3443,13 +3387,6 @@
           "roleName": "⠀⠀⠀staff group⠀⠀⠀",
           "allow": "1024",
           "deny": "2048"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         }
       ]
     },
@@ -3656,13 +3593,6 @@
           "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "1049600",
           "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         }
       ]
     },
@@ -3729,14 +3659,14 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "A D M 1 N",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
+          "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -3779,13 +3709,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
           "allow": "1049600",
           "deny": "0"
         }
@@ -3899,16 +3822,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "M O D",
+          "allow": "1049600",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "M O D",
-          "allow": "1049600",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -3991,13 +3914,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
           "allow": "1049600",
           "deny": "0"
         }
@@ -4108,13 +4024,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "⠀⠀⠀staff group⠀⠀⠀",
           "allow": "1024",
           "deny": "0"
@@ -4122,7 +4031,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "1049600",
           "deny": "0"
         }
@@ -4311,13 +4220,6 @@
           "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "1049600",
           "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         }
       ]
     },
@@ -4340,11 +4242,10 @@
           "deny": "1024"
         },
         {
-          "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "1024"
+          "type": "member",
+          "memberId": "1021732722479202304",
+          "allow": "3198464",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -4354,12 +4255,6 @@
           "deny": "377957125121"
         },
         {
-          "type": "member",
-          "memberId": "1405915075050602618",
-          "allow": "3198464",
-          "deny": "0"
-        },
-        {
           "type": "role",
           "isEveryone": false,
           "roleName": "muted mfs",
@@ -4367,9 +4262,10 @@
           "deny": "2099200"
         },
         {
-          "type": "member",
-          "memberId": "1021732722479202304",
-          "allow": "3198464",
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
           "deny": "0"
         }
       ]
@@ -4423,7 +4319,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -4431,13 +4327,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         }
@@ -4563,13 +4452,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -4704,7 +4586,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -4712,13 +4594,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         }
@@ -4769,13 +4644,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -4872,13 +4740,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -4993,7 +4854,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -5001,13 +4862,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         }
@@ -5034,16 +4888,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
-          "allow": "3146768",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
+          "allow": "3146768",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -5075,16 +4929,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
-          "allow": "6292480",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
+          "allow": "6292480",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -5151,7 +5005,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -5159,13 +5013,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         }
@@ -5216,13 +5063,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -5293,11 +5133,10 @@
           "deny": "1024"
         },
         {
-          "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "2048"
+          "type": "member",
+          "memberId": "762217899355013120",
+          "allow": "556813328",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -5313,10 +5152,11 @@
           "deny": "1024"
         },
         {
-          "type": "member",
-          "memberId": "762217899355013120",
-          "allow": "556813328",
-          "deny": "0"
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "2048"
         }
       ]
     },
@@ -5369,7 +5209,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -5377,13 +5217,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         }
@@ -5434,13 +5267,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -5503,13 +5329,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -5606,13 +5425,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -5720,13 +5532,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
@@ -5816,7 +5621,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         },
@@ -5824,13 +5629,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "H 3 A D  A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
         }
@@ -5857,16 +5655,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "M O D",
+          "allow": "1049600",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "M O D",
-          "allow": "1049600",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -5885,16 +5683,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
+          "roleName": "Special Mod",
+          "allow": "1049600",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Special Mod",
-          "allow": "1049600",
-          "deny": "0"
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
         },
         {
           "type": "role",
@@ -5907,13 +5705,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "⠀⠀⠀🤖 Bot⠀⠀⠀",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
           "allow": "1049600",
           "deny": "0"
         },
@@ -5989,13 +5780,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
@@ -6054,13 +5838,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -6127,13 +5904,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
@@ -6192,13 +5962,6 @@
           "roleName": "Unverified",
           "allow": "0",
           "deny": "3072"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
         },
         {
           "type": "role",
@@ -6265,13 +6028,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "A D M 1 N",
           "allow": "1049600",
           "deny": "0"
@@ -6299,6 +6055,20 @@
         {
           "type": "role",
           "isEveryone": false,
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "A D M 1 N",
+          "allow": "1049600",
+          "deny": "0"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
           "roleName": "Quarantine",
           "allow": "0",
           "deny": "377957125121"
@@ -6312,38 +6082,17 @@
         },
         {
           "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "1049600"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Head Mod",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "A D M 1 N",
-          "allow": "1049600",
-          "deny": "0"
-        },
-        {
-          "type": "role",
           "isEveryone": false,
           "roleName": "H 3 A D  A D M 1 N",
           "allow": "1049600",
           "deny": "0"
+        },
+        {
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "1049600"
         }
       ]
     },
@@ -7160,16 +6909,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "Reporter",
+          "allow": "2251799813835776",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Reporter",
-          "allow": "2251799813835776",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -7617,16 +7366,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
+          "allow": "4503599627568128",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
-          "allow": "4503599627568128",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -7754,16 +7503,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
-          "allow": "3072",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
+          "allow": "3072",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -7795,9 +7544,9 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
+          "roleName": "Tickets Support",
+          "allow": "117760",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -7816,9 +7565,9 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Tickets Support",
-          "allow": "117760",
-          "deny": "0"
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
         },
         {
           "type": "role",
@@ -7864,16 +7613,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
-          "allow": "1024",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "⠀⠀⠀staff group⠀⠀⠀",
+          "allow": "1024",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -7912,16 +7661,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "M O D",
+          "roleName": "Quarantine",
           "allow": "0",
-          "deny": "0"
+          "deny": "377957125121"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
+          "roleName": "M O D",
           "allow": "0",
-          "deny": "377957125121"
+          "deny": "0"
         },
         {
           "type": "role",
@@ -7940,16 +7689,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "muted mfs",
+          "roleName": "⠀⠀⠀Activity Staff⠀⠀⠀",
           "allow": "0",
-          "deny": "377957124096"
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Activity Staff⠀⠀⠀",
+          "roleName": "muted mfs",
           "allow": "0",
-          "deny": "0"
+          "deny": "377957124096"
         },
         {
           "type": "role",
@@ -7996,13 +7745,6 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
-          "allow": "0",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
           "roleName": "⠀⠀⠀staff group⠀⠀⠀",
           "allow": "377957125120",
           "deny": "0"
@@ -8010,14 +7752,14 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "⠀⠀⠀Karaoke Lead⠀⠀⠀",
           "allow": "0",
           "deny": "0"
         }
       ]
     },
     {
-      "name": "・rain-talks﹒𓂃🪶",
+      "name": "🦋﹒whispers﹒𓂃",
       "type": 0,
       "parentName": ".                             THE GROVE?  ꨄ",
       "position": 73,
@@ -8051,7 +7793,7 @@
       ]
     },
     {
-      "name": "・media﹒𑁤",
+      "name": "🫧﹒clips﹒𓂃",
       "type": 0,
       "parentName": ".                             THE GROVE?  ꨄ",
       "position": 74,
@@ -8085,7 +7827,7 @@
       ]
     },
     {
-      "name": "・nature-lens﹒𑁤",
+      "name": "🌿﹒flora﹒𓂃",
       "type": 0,
       "parentName": ".                             THE GROVE?  ꨄ",
       "position": 75,
@@ -8119,7 +7861,7 @@
       ]
     },
     {
-      "name": "・commands﹒𑁤",
+      "name": "⚙️﹒cmdz﹒𓂃",
       "type": 0,
       "parentName": ".                             THE GROVE?  ꨄ",
       "position": 76,
@@ -8153,7 +7895,7 @@
       ]
     },
     {
-      "name": "・caught-in-4k﹒𑁤",
+      "name": "🔍﹒sniped-in-4k﹒𓂃",
       "type": 0,
       "parentName": ".                             THE GROVE?  ꨄ",
       "position": 77,
@@ -8186,7 +7928,7 @@
       ]
     },
     {
-      "name": "・homies-chat﹒𓂃🦋",
+      "name": "☕﹒canopy﹒𓂃",
       "type": 0,
       "parentName": ".                             THE GROVE?  ꨄ",
       "position": 78,
@@ -8199,9 +7941,9 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "Crowned",
+          "allow": "248832",
+          "deny": "268435472"
         },
         {
           "type": "role",
@@ -8213,9 +7955,9 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Crowned",
-          "allow": "248832",
-          "deny": "268435472"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -8243,59 +7985,6 @@
           "memberId": "1546584833751384234",
           "allow": "0",
           "deny": "1024"
-        }
-      ]
-    },
-    {
-      "name": "・free-games﹒𑁤",
-      "type": 0,
-      "parentName": ".                             THE GROVE?  ꨄ",
-      "position": 79,
-      "topic": null,
-      "nsfw": false,
-      "rateLimitPerUser": 0,
-      "bitrate": null,
-      "userLimit": 0,
-      "overwrites": [
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
-        },
-        {
-          "type": "member",
-          "memberId": "1509218295482679487",
-          "allow": "8515703330569297",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "muted mfs",
-          "allow": "0",
-          "deny": "377957124096"
-        },
-        {
-          "type": "member",
-          "memberId": "1546584833751384234",
-          "allow": "0",
-          "deny": "1024"
-        },
-        {
-          "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "103079217152"
         }
       ]
     },
@@ -8379,11 +8068,10 @@
           "deny": "1024"
         },
         {
-          "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "2048"
+          "type": "member",
+          "memberId": "762217899355013120",
+          "allow": "556813328",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -8399,10 +8087,11 @@
           "deny": "1024"
         },
         {
-          "type": "member",
-          "memberId": "762217899355013120",
-          "allow": "556813328",
-          "deny": "0"
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "2048"
         }
       ]
     },
@@ -8649,6 +8338,13 @@
         },
         {
           "type": "role",
+          "isEveryone": false,
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
           "isEveryone": true,
           "roleName": "@everyone",
           "allow": "1024",
@@ -8657,9 +8353,64 @@
         {
           "type": "role",
           "isEveryone": false,
+          "roleName": "H 3 A D  A D M 1 N",
+          "allow": "275414920208",
+          "deny": "0"
+        }
+      ]
+    },
+    {
+      "name": "・feedbacks・",
+      "type": 0,
+      "parentName": ".                            EVNTZ?  ᡣ𐭩",
+      "position": 89,
+      "topic": null,
+      "nsfw": false,
+      "rateLimitPerUser": 0,
+      "bitrate": null,
+      "userLimit": 0,
+      "overwrites": [
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "O W N Z",
+          "allow": "274878090256",
+          "deny": "0"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "C O  O W N Z",
+          "allow": "275414928400",
+          "deny": "0"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
           "roleName": "J A I L E D",
           "allow": "0",
           "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "1024",
+          "deny": "274878040080"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "muted mfs",
+          "allow": "0",
+          "deny": "377957124096"
         },
         {
           "type": "role",
@@ -8674,7 +8425,7 @@
       "name": "・events・",
       "type": 0,
       "parentName": ".                            EVNTZ?  ᡣ𐭩",
-      "position": 89,
+      "position": 90,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -8715,7 +8466,7 @@
       "name": "・control-room・",
       "type": 0,
       "parentName": ".                            EVNTZ?  ᡣ𐭩",
-      "position": 90,
+      "position": 91,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -8730,11 +8481,10 @@
           "deny": "1024"
         },
         {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Unverified",
-          "allow": "0",
-          "deny": "3072"
+          "type": "member",
+          "memberId": "891255827703398431",
+          "allow": "1024",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -8744,10 +8494,11 @@
           "deny": "377957125121"
         },
         {
-          "type": "member",
-          "memberId": "891255827703398431",
-          "allow": "1024",
-          "deny": "0"
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Unverified",
+          "allow": "0",
+          "deny": "3072"
         },
         {
           "type": "role",
@@ -8762,7 +8513,7 @@
       "name": "・echoes﹒・",
       "type": 0,
       "parentName": ".                            RAIN ATLIER?  ⛈",
-      "position": 91,
+      "position": 92,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 30,
@@ -8796,7 +8547,7 @@
       "name": "・poetic-verses﹒・",
       "type": 0,
       "parentName": ".                            RAIN ATLIER?  ⛈",
-      "position": 92,
+      "position": 93,
       "topic": "A dedicated space for sharing poetry, original verses, and thoughtful pieces of writing. Let your words capture emotions, stories, and fleeting moments in a way that resonates with others.\n\nWrite. Share. Let your words flow like the monsoon wind.",
       "nsfw": false,
       "rateLimitPerUser": 30,
@@ -8830,7 +8581,7 @@
       "name": "・rain-canvas﹒・",
       "type": 0,
       "parentName": ".                            RAIN ATLIER?  ⛈",
-      "position": 93,
+      "position": 94,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -8871,7 +8622,7 @@
       "name": "・creation-lab﹒・",
       "type": 0,
       "parentName": ".                            RAIN ATLIER?  ⛈",
-      "position": 94,
+      "position": 95,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -8905,40 +8656,6 @@
       "name": "・mc-rules﹒・",
       "type": 5,
       "parentName": ".                            MINECRAFT?  ⚒",
-      "position": 95,
-      "topic": null,
-      "nsfw": false,
-      "rateLimitPerUser": 0,
-      "bitrate": null,
-      "userLimit": 0,
-      "overwrites": [
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
-        },
-        {
-          "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "3072"
-        }
-      ]
-    },
-    {
-      "name": "・mc-announce﹒・",
-      "type": 5,
-      "parentName": ".                            MINECRAFT?  ⚒",
       "position": 96,
       "topic": null,
       "nsfw": false,
@@ -8956,6 +8673,13 @@
         {
           "type": "role",
           "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "1024",
+          "deny": "0"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
           "roleName": "Quarantine",
           "allow": "0",
           "deny": "377957125121"
@@ -8965,13 +8689,13 @@
           "isEveryone": true,
           "roleName": "@everyone",
           "allow": "0",
-          "deny": "3072"
+          "deny": "0"
         }
       ]
     },
     {
-      "name": "・mc-guide﹒・",
-      "type": 15,
+      "name": "・mc-announce﹒・",
+      "type": 5,
       "parentName": ".                            MINECRAFT?  ⚒",
       "position": 97,
       "topic": null,
@@ -8996,45 +8720,25 @@
         },
         {
           "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "1024"
-        }
-      ]
-    },
-    {
-      "name": "・mc-updates﹒・",
-      "type": 5,
-      "parentName": ".                            MINECRAFT?  ⚒",
-      "position": 98,
-      "topic": null,
-      "nsfw": false,
-      "rateLimitPerUser": 0,
-      "bitrate": null,
-      "userLimit": 0,
-      "overwrites": [
-        {
-          "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "gg/rainfall",
+          "allow": "1024",
+          "deny": "2048"
         },
         {
           "type": "role",
           "isEveryone": true,
           "roleName": "@everyone",
-          "allow": "0",
-          "deny": "3072"
+          "allow": "1024",
+          "deny": "2048"
         }
       ]
     },
     {
-      "name": "・mc-whitelist﹒・",
-      "type": 0,
+      "name": "・mc-guide﹒・",
+      "type": 15,
       "parentName": ".                            MINECRAFT?  ⚒",
-      "position": 99,
+      "position": 98,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9051,6 +8755,13 @@
         {
           "type": "role",
           "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
           "roleName": "Quarantine",
           "allow": "0",
           "deny": "377957125121"
@@ -9059,13 +8770,47 @@
           "type": "role",
           "isEveryone": true,
           "roleName": "@everyone",
-          "allow": "2048",
-          "deny": "1024"
+          "allow": "0",
+          "deny": "0"
         }
       ]
     },
     {
-      "name": "・mc-ip﹒・",
+      "name": "・mc-updates﹒・",
+      "type": 5,
+      "parentName": ".                            MINECRAFT?  ⚒",
+      "position": 99,
+      "topic": null,
+      "nsfw": false,
+      "rateLimitPerUser": 0,
+      "bitrate": null,
+      "userLimit": 0,
+      "overwrites": [
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "1024",
+          "deny": "2048"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
+        },
+        {
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "0"
+        }
+      ]
+    },
+    {
+      "name": "・mc-whitelist﹒・",
       "type": 0,
       "parentName": ".                            MINECRAFT?  ⚒",
       "position": 100,
@@ -9091,15 +8836,22 @@
         },
         {
           "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "1024",
+          "deny": "1"
+        },
+        {
+          "type": "role",
           "isEveryone": true,
           "roleName": "@everyone",
           "allow": "0",
-          "deny": "3072"
+          "deny": "0"
         }
       ]
     },
     {
-      "name": "・mc-chat",
+      "name": "・mc-ip﹒・",
       "type": 0,
       "parentName": ".                            MINECRAFT?  ⚒",
       "position": 101,
@@ -9125,10 +8877,58 @@
         },
         {
           "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "1024",
+          "deny": "2048"
+        },
+        {
+          "type": "role",
           "isEveryone": true,
           "roleName": "@everyone",
           "allow": "0",
+          "deny": "0"
+        }
+      ]
+    },
+    {
+      "name": "・mc-chat",
+      "type": 0,
+      "parentName": ".                            MINECRAFT?  ⚒",
+      "position": 102,
+      "topic": "✿ Hinata × Rainfall SMP | 0/50 Online | 0 Total Players | TPS: 20.0 | /menu • /rankup • /shop",
+      "nsfw": false,
+      "rateLimitPerUser": 0,
+      "bitrate": null,
+      "userLimit": 0,
+      "overwrites": [
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "J A I L E D",
+          "allow": "0",
           "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "3072",
+          "deny": "0"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
+        },
+        {
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "0"
         }
       ]
     },
@@ -9136,7 +8936,7 @@
       "name": "・build-showcase",
       "type": 0,
       "parentName": ".                            MINECRAFT?  ⚒",
-      "position": 102,
+      "position": 103,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9149,6 +8949,13 @@
           "roleName": "J A I L E D",
           "allow": "0",
           "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "3072",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -9170,7 +8977,7 @@
       "name": "・mc-clips",
       "type": 0,
       "parentName": ".                            MINECRAFT?  ⚒",
-      "position": 103,
+      "position": 104,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9183,6 +8990,13 @@
           "roleName": "J A I L E D",
           "allow": "0",
           "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "3072",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -9202,40 +9016,6 @@
     },
     {
       "name": "﹒mc-ideas",
-      "type": 0,
-      "parentName": ".                            MINECRAFT?  ⚒",
-      "position": 104,
-      "topic": null,
-      "nsfw": false,
-      "rateLimitPerUser": 0,
-      "bitrate": null,
-      "userLimit": 0,
-      "overwrites": [
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "J A I L E D",
-          "allow": "0",
-          "deny": "1024"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
-        },
-        {
-          "type": "role",
-          "isEveryone": true,
-          "roleName": "@everyone",
-          "allow": "0",
-          "deny": "1024"
-        }
-      ]
-    },
-    {
-      "name": "﹒mc-feedback",
       "type": 0,
       "parentName": ".                            MINECRAFT?  ⚒",
       "position": 105,
@@ -9261,6 +9041,13 @@
         },
         {
           "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "3072",
+          "deny": "0"
+        },
+        {
+          "type": "role",
           "isEveryone": true,
           "roleName": "@everyone",
           "allow": "0",
@@ -9269,10 +9056,133 @@
       ]
     },
     {
+      "name": "﹒mc-feedback",
+      "type": 0,
+      "parentName": ".                            MINECRAFT?  ⚒",
+      "position": 106,
+      "topic": null,
+      "nsfw": false,
+      "rateLimitPerUser": 0,
+      "bitrate": null,
+      "userLimit": 0,
+      "overwrites": [
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "3072",
+          "deny": "0"
+        },
+        {
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "1024"
+        }
+      ]
+    },
+    {
+      "name": "mc-console",
+      "type": 0,
+      "parentName": ".                            MINECRAFT?  ⚒",
+      "position": 107,
+      "topic": "🟢 LIVE | TPS: 20.0 | RAM: 2.3GB/15.9GB | Players: 0/50 | Uptime: 25h | 26.3.build.277-stable",
+      "nsfw": false,
+      "rateLimitPerUser": 0,
+      "bitrate": null,
+      "userLimit": 0,
+      "overwrites": [
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
+        },
+        {
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "1024"
+        }
+      ]
+    },
+    {
+      "name": "mc-commands",
+      "type": 0,
+      "parentName": ".                            MINECRAFT?  ⚒",
+      "position": 108,
+      "topic": null,
+      "nsfw": false,
+      "rateLimitPerUser": 0,
+      "bitrate": null,
+      "userLimit": 0,
+      "overwrites": [
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "J A I L E D",
+          "allow": "0",
+          "deny": "1024"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "gg/rainfall",
+          "allow": "1024",
+          "deny": "2048"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
+        },
+        {
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "muted mfs",
+          "allow": "0",
+          "deny": "377957124096"
+        },
+        {
+          "type": "role",
+          "isEveryone": true,
+          "roleName": "@everyone",
+          "allow": "0",
+          "deny": "3072"
+        }
+      ]
+    },
+    {
       "name": "୨﹒gaming-chat",
       "type": 0,
       "parentName": ".                            GMG LOUNGE?  𖹭 ֶָ֢",
-      "position": 106,
+      "position": 109,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9299,7 +9209,7 @@
       "name": "・owo﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 107,
+      "position": 110,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9314,10 +9224,11 @@
           "deny": "1024"
         },
         {
-          "type": "member",
-          "memberId": "408785106942164992",
-          "allow": "137439333440",
-          "deny": "0"
+          "type": "role",
+          "isEveryone": false,
+          "roleName": "Unverified",
+          "allow": "0",
+          "deny": "3072"
         },
         {
           "type": "role",
@@ -9327,11 +9238,10 @@
           "deny": "377957125121"
         },
         {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "Unverified",
-          "allow": "0",
-          "deny": "3072"
+          "type": "member",
+          "memberId": "408785106942164992",
+          "allow": "137439333440",
+          "deny": "0"
         }
       ]
     },
@@ -9339,7 +9249,7 @@
       "name": "・poketwo-hunt﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 108,
+      "position": 111,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9379,7 +9289,7 @@
       "name": "・shinobi-hunt﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 109,
+      "position": 112,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9420,7 +9330,7 @@
       "name": "・akinator﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 110,
+      "position": 113,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9461,7 +9371,7 @@
       "name": "・would-you-rather﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 111,
+      "position": 114,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9495,7 +9405,7 @@
       "name": "・lyra-chatbot﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 112,
+      "position": 115,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9535,7 +9445,7 @@
       "name": "・find-ur-ship﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 113,
+      "position": 116,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9552,16 +9462,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "gg/rainfall",
-          "allow": "68608",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "gg/rainfall",
+          "allow": "68608",
+          "deny": "0"
         },
         {
           "type": "role",
@@ -9583,7 +9493,7 @@
       "name": "・truth-and-dare﹒・",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 114,
+      "position": 117,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 2,
@@ -9617,7 +9527,7 @@
       "name": "confess",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 115,
+      "position": 118,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9651,7 +9561,7 @@
       "name": "birthday",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 116,
+      "position": 119,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9685,7 +9595,7 @@
       "name": "meme",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 117,
+      "position": 120,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9719,7 +9629,7 @@
       "name": "hinata",
       "type": 0,
       "parentName": ".                            ˗ˋˏ⛀⛁ ⛁⛀ˎˊ˗",
-      "position": 118,
+      "position": 121,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9753,7 +9663,7 @@
       "name": "main-mc",
       "type": 0,
       "parentName": "MINECRAFT",
-      "position": 119,
+      "position": 122,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9794,7 +9704,7 @@
       "name": "console",
       "type": 0,
       "parentName": "MINECRAFT",
-      "position": 120,
+      "position": 123,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9835,7 +9745,7 @@
       "name": "minecraft-chat",
       "type": 0,
       "parentName": "MINECRAFT",
-      "position": 121,
+      "position": 124,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9876,7 +9786,7 @@
       "name": "automod",
       "type": 0,
       "parentName": "Control room",
-      "position": 122,
+      "position": 125,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9917,7 +9827,7 @@
       "name": "discard",
       "type": 0,
       "parentName": "Control room",
-      "position": 123,
+      "position": 126,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 0,
@@ -9958,7 +9868,7 @@
       "name": "ᴍᴇᴛᴇᴏʀ-sʜᴏᴡᴇʀ-ᴛᴇᴀᴍ",
       "type": 0,
       "parentName": "𝖒𝖊𝖒𝖇𝖊𝖗𝖘_𝖘𝖍𝖔𝖊𝖗",
-      "position": 124,
+      "position": 127,
       "topic": null,
       "nsfw": false,
       "rateLimitPerUser": 5,
@@ -9968,16 +9878,16 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Quarantine",
-          "allow": "0",
-          "deny": "377957125121"
+          "roleName": "M O D",
+          "allow": "1024",
+          "deny": "0"
         },
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "M O D",
-          "allow": "1024",
-          "deny": "0"
+          "roleName": "Quarantine",
+          "allow": "0",
+          "deny": "377957125121"
         },
         {
           "type": "role",
@@ -10017,7 +9927,7 @@
         {
           "type": "role",
           "isEveryone": false,
-          "roleName": "Head Mod",
+          "roleName": "A D M 1 N",
           "allow": "1024",
           "deny": "0"
         },
@@ -10025,13 +9935,6 @@
           "type": "role",
           "isEveryone": false,
           "roleName": "H 3 A D  A D M 1 N",
-          "allow": "1024",
-          "deny": "0"
-        },
-        {
-          "type": "role",
-          "isEveryone": false,
-          "roleName": "A D M 1 N",
           "allow": "1024",
           "deny": "0"
         }

@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-19T07:06:55.938Z",
+      "lastSyncAt": "2026-12-24T07:00:07.198Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-19T07:06:55.943Z",
+      "lastSyncAt": "2026-12-24T07:00:09.365Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -55,10 +55,10 @@
         },
         "870289113893449738": {
           "username": "rainundermyeyes",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": "2026-11-23T21:43:20.626Z",
-          "removedAt": null
+          "removedAt": "2026-12-24T07:00:08.182Z"
         },
         "1492553835976065215": {
           "username": "sage030741",
@@ -281,7 +281,7 @@
           "username": "draw_anime.with_me",
           "hasTag": true,
           "tag": "rain",
-          "adoptedAt": "2026-12-10T16:37:39.175Z",
+          "adoptedAt": "2026-12-20T16:28:22.224Z",
           "removedAt": null
         },
         "385416597097021440": {
@@ -594,10 +594,10 @@
         },
         "1242404484131328040": {
           "username": "lovehy7883",
-          "hasTag": false,
+          "hasTag": true,
           "tag": "rain",
-          "adoptedAt": "2026-12-05T09:20:00.182Z",
-          "removedAt": "2026-12-16T09:35:17.681Z"
+          "adoptedAt": "2026-12-19T15:16:55.975Z",
+          "removedAt": null
         },
         "1517753442494320652": {
           "username": "gxrxxn",
@@ -654,6 +654,20 @@
           "tag": "rain",
           "adoptedAt": "2026-12-16T19:13:07.897Z",
           "removedAt": "2026-12-16T19:13:14.963Z"
+        },
+        "1452316723460964564": {
+          "username": "cyoiblue",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-21T02:04:43.087Z",
+          "removedAt": "2026-12-21T02:16:56.562Z"
+        },
+        "1150906137189822474": {
+          "username": "dear.beloved.",
+          "hasTag": false,
+          "tag": "rain",
+          "adoptedAt": "2026-12-21T07:33:47.456Z",
+          "removedAt": "2026-12-21T07:34:06.742Z"
         }
       },
       "history": [
@@ -1973,6 +1987,74 @@
           "tag": "rain",
           "reason": "tag-removed",
           "source": "live"
+        },
+        {
+          "at": "2026-12-19T15:16:55.975Z",
+          "action": "adopted",
+          "userId": "1242404484131328040",
+          "username": "lovehy7883",
+          "tag": "rain",
+          "source": "sweep"
+        },
+        {
+          "at": "2026-12-20T16:26:56.560Z",
+          "action": "removed",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "sweep"
+        },
+        {
+          "at": "2026-12-20T16:28:22.224Z",
+          "action": "adopted",
+          "userId": "1505613197082890472",
+          "username": "draw_anime.with_me",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-21T02:04:43.087Z",
+          "action": "adopted",
+          "userId": "1452316723460964564",
+          "username": "cyoiblue",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-21T02:16:56.562Z",
+          "action": "removed",
+          "userId": "1452316723460964564",
+          "username": "cyoiblue",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "sweep"
+        },
+        {
+          "at": "2026-12-21T07:33:47.456Z",
+          "action": "adopted",
+          "userId": "1150906137189822474",
+          "username": "dear.beloved.",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-21T07:34:06.742Z",
+          "action": "removed",
+          "userId": "1150906137189822474",
+          "username": "dear.beloved.",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-24T07:00:08.182Z",
+          "action": "removed",
+          "userId": "870289113893449738",
+          "username": "rainundermyeyes",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "startup-sync"
         }
       ]
     },
@@ -1986,7 +2068,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-19T07:06:55.939Z",
+      "lastSyncAt": "2026-12-24T07:00:09.674Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2005,7 +2087,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-19T07:06:55.940Z",
+      "lastSyncAt": "2026-12-24T07:00:10.174Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2024,7 +2106,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-19T07:06:55.940Z",
+      "lastSyncAt": "2026-12-24T07:00:10.662Z",
       "config": {
         "roleIds": [],
         "channelId": null,
