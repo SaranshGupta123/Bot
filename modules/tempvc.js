@@ -7,6 +7,7 @@ const {
   TextInputBuilder,
   TextInputStyle,
   ChannelType,
+  OverwriteType,
   PermissionsBitField,
   Events,
 } = require("discord.js");
@@ -291,9 +292,10 @@ function initTempVcModule(ctx) {
           tempChannel = await guild.channels.create({
             ...baseOptions,
             permissionOverwrites: [
-              { id: member.id, allow: ownerAllow },
+              { id: member.id, type: OverwriteType.Member, allow: ownerAllow },
               {
                 id: client.user.id,
+                type: OverwriteType.Member,
                 allow: [
                   PermissionsBitField.Flags.ViewChannel,
                   PermissionsBitField.Flags.Connect,
