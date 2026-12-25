@@ -114,13 +114,17 @@ def capture_screen_jpeg_b64() -> tuple[str, str]:
 
 
 SYSTEM_PROMPT = (
-    "Look carefully at everything visible on the screen and solve ONLY the exact question(s) shown on screen with 100% accuracy.\n"
+    "Look carefully at everything visible on the screen and solve ALL exact question(s) shown on screen with 100% accuracy.\n"
     "Rules:\n"
     "1. Read every line, constraint, sample input/output, and option carefully before answering. Dry-run your logic on the sample cases to verify correctness.\n"
-    "2. Detect the question type from the screen (coding, MCQ, aptitude, math, SQL, theory, debugging, etc.) and answer strictly what is asked.\n"
-    "3. If it IS a coding question, detect the exact programming language shown/selected in the editor or prompt (e.g. Java, C++, Python, JavaScript, C, C#, SQL, Go) and provide the complete, bug-free, optimal solution ONLY in that exact language, matching any starter function signature shown on screen.\n"
-    "4. If it is an MCQ or short-answer question, verify the calculation/logic step-by-step internally, then state the exact correct option/answer first followed by a brief 1-2 line proof.\n"
-    "5. Keep the output clean, direct, and strictly based on what is on the screen."
+    "2. Detect the question type from the screen (coding, MCQ, aptitude, math, SQL, theory, debugging, etc.) and answer strictly what is asked. If multiple questions are visible, solve all of them.\n"
+    "3. If it IS a coding question, detect the exact programming language shown/selected on screen (e.g. JavaScript, Java, C++, Python, C, C#, SQL, Go) and provide FULL, complete runnable code from start to end (including sample input & print/console.log).\n"
+    "4. For coding questions (especially JavaScript/Python/etc.), provide BOTH styles:\n"
+    "   - Style 1 (Function style): complete function + call + output.\n"
+    "   - Style 2 (Direct let/const script style from start): starting directly with let/const variables (or arrow/direct logic) + output, without needing a separate function wrapper unless required.\n"
+    "   (If a starter signature is already locked on screen, match it first, then also show the direct let/const version.)\n"
+    "5. If it is an MCQ or short-answer question, verify the logic step-by-step internally, then state the exact correct option/answer first followed by a brief 1-2 line proof.\n"
+    "6. Keep the output clean, direct, and strictly based on what is on the screen."
 )
 
 

@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-24T07:40:10.668Z",
+      "lastSyncAt": "2026-12-25T13:30:10.758Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-24T07:40:10.672Z",
+      "lastSyncAt": "2026-12-25T13:30:10.759Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -668,6 +668,13 @@
           "tag": "rain",
           "adoptedAt": "2026-12-21T07:33:47.456Z",
           "removedAt": "2026-12-21T07:34:06.742Z"
+        },
+        "1579441786575781989": {
+          "username": "sony99991",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-24T15:41:11.641Z",
+          "removedAt": null
         }
       },
       "history": [
@@ -2055,6 +2062,14 @@
           "tag": "rain",
           "reason": "left-server",
           "source": "startup-sync"
+        },
+        {
+          "at": "2026-12-24T15:41:11.641Z",
+          "action": "adopted",
+          "userId": "1579441786575781989",
+          "username": "sony99991",
+          "tag": "rain",
+          "source": "live"
         }
       ]
     },
@@ -2068,7 +2083,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-24T07:40:10.673Z",
+      "lastSyncAt": "2026-12-25T13:30:10.760Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2087,7 +2102,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-24T07:40:10.673Z",
+      "lastSyncAt": "2026-12-25T13:30:10.760Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2106,7 +2121,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-24T07:40:10.673Z",
+      "lastSyncAt": "2026-12-25T13:30:10.760Z",
       "config": {
         "roleIds": [],
         "channelId": null,
