@@ -536,4 +536,14 @@ class MontageEditorApp:
 
 
 if __name__ == "__main__":
-    MontageEditorApp().run()
+    try:
+        MontageEditorApp().run()
+    except Exception as exc:
+        err_file = os.path.join(APP_DIR, "editor_error.log")
+        with open(err_file, "w", encoding="utf-8") as ef:
+            import traceback
+            ef.write(traceback.format_exc())
+        try:
+            messagebox.showerror("AI Montage Editor Error", f"{exc}\n\nDetails saved to: {err_file}")
+        except Exception:
+            pass
