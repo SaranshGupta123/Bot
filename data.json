@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-26T06:10:10.807Z",
+      "lastSyncAt": "2026-12-27T14:49:53.218Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-26T06:10:10.809Z",
+      "lastSyncAt": "2026-12-27T14:49:53.219Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -146,10 +146,10 @@
         },
         "1493853738031644803": {
           "username": "gagan198",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": null,
-          "removedAt": null
+          "removedAt": "2026-12-26T11:24:53.516Z"
         },
         "1222587905885868052": {
           "username": "raspberrypi_hehe",
@@ -2070,6 +2070,15 @@
           "username": "sony99991",
           "tag": "rain",
           "source": "live"
+        },
+        {
+          "at": "2026-12-26T11:24:53.516Z",
+          "action": "removed",
+          "userId": "1493853738031644803",
+          "username": "gagan198",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "sweep"
         }
       ]
     },
@@ -2083,7 +2092,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-26T06:10:10.809Z",
+      "lastSyncAt": "2026-12-27T14:49:53.219Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2102,7 +2111,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-26T06:10:10.809Z",
+      "lastSyncAt": "2026-12-27T14:49:53.219Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2121,7 +2130,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-26T06:10:10.809Z",
+      "lastSyncAt": "2026-12-27T14:49:53.219Z",
       "config": {
         "roleIds": [],
         "channelId": null,

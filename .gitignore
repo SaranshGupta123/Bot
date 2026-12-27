@@ -34,3 +34,14 @@ data/antinuke-data.json
 data/music_cache/
 data/legacy_root_dbs_backup/
 ban-disabled.json
+
+# FiveM MLOs & uploaded mod archives (do not upload to git)
+fivem-mlos/
+
+# Python environments, dependencies & bytecode cache
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.deps/

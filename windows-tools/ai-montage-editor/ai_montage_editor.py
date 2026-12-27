@@ -6,6 +6,7 @@ AI Reference Montage & Reels Editor (Windows + Filmora Integration)
 - Renders a finished beat-synced MP4 with transitions + exports Filmora-ready numbered clips & EDL timeline
 - Can launch Wondershare Filmora directly with your output & clips
 """
+from __future__ import annotations
 import base64
 import glob
 import json
@@ -19,9 +20,22 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
-import cv2
-import numpy as np
-import requests
+_IMPORT_ERRORS = []
+try:
+    import cv2
+except Exception as _e:
+    cv2 = None
+    _IMPORT_ERRORS.append(f"opencv-python (cv2): {_e}")
+try:
+    import numpy as np
+except Exception as _e:
+    np = None
+    _IMPORT_ERRORS.append(f"numpy: {_e}")
+try:
+    import requests
+except Exception as _e:
+    requests = None
+    _IMPORT_ERRORS.append(f"requests: {_e}")
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(APP_DIR, ".env")
@@ -339,6 +353,11 @@ class MontageEditorApp:
         )
         self.log_box.pack(fill="both", expand=True, padx=16, pady=(6, 16))
         self.log("Ready. Select your Reference Edit Video and your Raw Clips Folder.")
+        if _IMPORT_ERRORS:
+            self.log("\n⚠️ Some Python packages failed to load:")
+            for _err in _IMPORT_ERRORS:
+                self.log(f"  - {_err}")
+            self.log("Run: python -m pip install --upgrade --force-reinstall opencv-python numpy requests")
 
     def _path_row(self, parent, row, label, var, cmd):
         tk.Label(parent, text=label, bg="#182235", fg="#e2e8f0", font=("Segoe UI", 9, "bold"), width=20, anchor="w").grid(row=row, column=0, pady=4, sticky="w")
