@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-27T14:49:53.218Z",
+      "lastSyncAt": "2026-12-28T04:54:53.247Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-27T14:49:53.219Z",
+      "lastSyncAt": "2026-12-28T04:54:53.254Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -674,6 +674,13 @@
           "hasTag": true,
           "tag": "rain",
           "adoptedAt": "2026-12-24T15:41:11.641Z",
+          "removedAt": null
+        },
+        "1169519056349581366": {
+          "username": "kachimasu_",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-27T17:12:39.945Z",
           "removedAt": null
         }
       },
@@ -2079,6 +2086,14 @@
           "tag": "rain",
           "reason": "tag-removed",
           "source": "sweep"
+        },
+        {
+          "at": "2026-12-27T17:12:39.945Z",
+          "action": "adopted",
+          "userId": "1169519056349581366",
+          "username": "kachimasu_",
+          "tag": "rain",
+          "source": "live"
         }
       ]
     },
@@ -2092,7 +2107,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-27T14:49:53.219Z",
+      "lastSyncAt": "2026-12-28T04:54:53.255Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2111,7 +2126,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-27T14:49:53.219Z",
+      "lastSyncAt": "2026-12-28T04:54:53.255Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2130,7 +2145,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-27T14:49:53.219Z",
+      "lastSyncAt": "2026-12-28T04:54:53.255Z",
       "config": {
         "roleIds": [],
         "channelId": null,

@@ -492,20 +492,6 @@ class SolverOverlayApp:
         )
         self.audio_btn.pack(side="left", padx=(0, 6))
 
-        self.mic_toggle_btn = tk.Button(
-            self.toolbar,
-            text="🔊 Mic ON (+M)",
-            command=self.toggle_audio_listener,
-            bg="#0f766e",
-            fg="#ffffff",
-            font=("Segoe UI", 9, "bold"),
-            bd=0,
-            padx=10,
-            pady=4,
-            cursor="hand2",
-        )
-        self.mic_toggle_btn.pack(side="left", padx=(0, 6))
-
         self.copy_btn = tk.Button(
             self.toolbar,
             text="📋 Copy Answer",
@@ -742,36 +728,18 @@ class SolverOverlayApp:
         self.root.attributes("-topmost", True)
         self._hide_from_taskbar()
 
-    def toggle_audio_listener(self):
-        """Turn the Audio Listener feature ON or OFF via Ctrl+Alt+M or button."""
-        def _do():
-            self.audio_enabled = not self.audio_enabled
-            if not self.audio_enabled:
-                self._cancel_recording = True
-                self.is_recording = False
-                self.audio_btn.config(text="🔇 Audio OFF", bg="#475569", state="disabled")
-                self.mic_toggle_btn.config(text="🔇 Mic OFF (+M)", bg="#64748b")
-                self.set_status("🔇 Audio Listener OFF")
-            else:
-                self._cancel_recording = False
-                self.audio_btn.config(text="🎤 Listen (+A)", bg="#7c3aed", state="normal")
-                self.mic_toggle_btn.config(text="🔊 Mic ON (+M)", bg="#0f766e")
-                self.set_status("🔊 Audio Listener ON")
-        self.root.after(0, _do)
-
     def toggle_audio_recording(self):
-        if not self.audio_enabled:
-            self.set_status("Audio Listener is OFF (press Ctrl+Alt+M to turn ON)")
-            return
+        """Single merged audio toggle (Ctrl+Alt+A): starts listening, press again to stop & solve."""
         if sd is None or np is None:
             self.set_answer("Audio packages (sounddevice, numpy) are not installed.\nRun: python -m pip install sounddevice numpy")
             return
         if not self.is_recording:
+            self.audio_enabled = True
             self._cancel_recording = False
             self.is_recording = True
             self._audio_frames = []
             self.root.after(0, lambda: self.audio_btn.config(text="⏹ Stop & Solve", bg="#dc2626"))
-            self.set_status("🔴 Listening... (Ctrl+Alt+A to stop)")
+            self.set_status("🔴 Listening... (Ctrl+Alt+A to stop & solve)")
             threading.Thread(target=self._record_audio_worker, daemon=True).start()
         else:
             self.is_recording = False
@@ -789,11 +757,11 @@ class SolverOverlayApp:
                     time.sleep(0.1)
             self.is_recording = False
             self.root.after(0, lambda: self.audio_btn.config(
-                text="🎤 Listen (+A)" if self.audio_enabled else "🔇 Audio OFF",
-                bg="#7c3aed" if self.audio_enabled else "#475569",
+                text="🎤 Listen (+A)",
+                bg="#7c3aed",
             ))
 
-            if getattr(self, "_cancel_recording", False) or not self.audio_enabled:
+            if getattr(self, "_cancel_recording", False):
                 self._audio_frames = []
                 return
 
@@ -843,7 +811,6 @@ class SolverOverlayApp:
                 keyboard.add_hotkey("ctrl+alt+s", lambda: self.scan_screen_async(False))
                 keyboard.add_hotkey("ctrl+alt+r", lambda: self.scan_screen_async(False))
                 keyboard.add_hotkey("ctrl+alt+a", self.toggle_audio_recording)
-                keyboard.add_hotkey("ctrl+alt+m", self.toggle_audio_listener)
                 keyboard.add_hotkey("ctrl+alt+h", self.toggle_visibility)
                 keyboard.add_hotkey("ctrl+alt+l", self.toggle_lock)
                 keyboard.add_hotkey("ctrl+alt+f", self.toggle_fullscreen)
@@ -863,7 +830,6 @@ class SolverOverlayApp:
             user32.RegisterHotKey(None, 5, MOD_CONTROL | MOD_ALT, ord("Q"))
             user32.RegisterHotKey(None, 6, MOD_CONTROL | MOD_ALT, ord("A"))
             user32.RegisterHotKey(None, 7, MOD_CONTROL | MOD_ALT, ord("R"))
-            user32.RegisterHotKey(None, 8, MOD_CONTROL | MOD_ALT, ord("M"))
             msg = wintypes.MSG()
             while self.running and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
                 if msg.message == WM_HOTKEY:
@@ -880,9 +846,7 @@ class SolverOverlayApp:
                         break
                     elif msg.wParam == 6 and self._debounced("audio"):
                         self.toggle_audio_recording()
-                    elif msg.wParam == 8 and self._debounced("mic"):
-                        self.toggle_audio_listener()
-            for hid in (1, 2, 3, 4, 5, 6, 7, 8):
+            for hid in (1, 2, 3, 4, 5, 6, 7):
                 user32.UnregisterHotKey(None, hid)
         except Exception:
             pass

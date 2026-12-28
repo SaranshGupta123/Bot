@@ -9,8 +9,7 @@ Features:
 
 Keyboard Shortcuts (Global - work anywhere):
 - Ctrl + Alt + R (or Ctrl + Alt + S) : Refresh / Re-scan answer from screen
-- Ctrl + Alt + M : Audio Listener ON / OFF (turn mic listener completely ON or OFF)
-- Ctrl + Alt + A : Start / Stop listening to audio question (auto-stops at 45s)
+- Ctrl + Alt + A : Audio Start / Stop & Solve (turns mic ON and records; press again to stop & solve, auto-stops at 45s)
 - Ctrl + Alt + H : Hide / Show overlay
 - Ctrl + Alt + L : Lock / Unlock typing & click-through (when Locked, clicks and typing go straight to the app behind the overlay, even in Fullscreen!)
 - Ctrl + Alt + F : Toggle Fullscreen / Restore
