@@ -6,8 +6,7 @@ Screen Question Solver Overlay (Windows)
 - Persistent always-on-top, translucent overlay (hidden from Taskbar, System Tray & screen share)
 - Global Hotkeys:
     Ctrl + Alt + S / Ctrl + Alt + R : Scan / Refresh Answer from Screen
-    Ctrl + Alt + A : Start / Stop Audio Question (Listen & Answer)
-    Ctrl + Alt + M : Audio Listener ON / OFF (Enable / Disable Mic Listener)
+    Ctrl + Alt + A : Start / Stop Audio Question (never auto-stops; press again to solve)
     Ctrl + Alt + H : Hide / Show Overlay
     Ctrl + Alt + L : Lock / Unlock Typing & Click-Through (pass clicks/keys to window behind)
     Ctrl + Alt + F : Toggle Fullscreen
@@ -86,30 +85,34 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or ENV.get("GEMINI_API_KEY", "
 AI_MODEL = os.environ.get("SOLVER_MODEL") or ENV.get("SOLVER_MODEL", "gpt-4o-mini")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or ENV.get("GEMINI_MODEL", "gemini-3-flash-preview")
 
+# Persistent HTTP session keeps TLS connections warm for faster API responses
+HTTP_SESSION = requests.Session()
+_WORKING_GEMINI_MODEL = None
+
 WDA_NONE = 0x00000000
 WDA_MONITOR = 0x00000001
 WDA_EXCLUDEFROMCAPTURE = 0x00000011
 
 
 def capture_screen_jpeg_b64() -> tuple[str, str]:
-    """Capture primary monitor, downscale to max 1600px, return (base64_jpeg, md5_hash)."""
+    """Capture primary monitor, downscale to max 1600px JPEG q80 for fast vision response."""
     with mss.mss() as sct:
         mon = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
         raw = sct.grab(mon)
         img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
 
-    max_dim = 2560
+    max_dim = 1600
     w, h = img.size
     if w > max_dim or h > max_dim:
         scale = min(max_dim / w, max_dim / h)
-        img = img.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
+        img = img.resize((int(w * scale), int(h * scale)), Image.Resampling.BILINEAR)
 
     # Rough hash of downscaled thumbnail for auto-watch change detection
     thumb = img.resize((160, 90)).convert("L")
     img_hash = hashlib.md5(thumb.tobytes()).hexdigest()
 
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=95)
+    img.save(buf, format="JPEG", quality=80, optimize=False)
     b64 = base64.b64encode(buf.getvalue()).decode("ascii")
     return b64, img_hash
 
@@ -129,6 +132,49 @@ SYSTEM_PROMPT = (
 )
 
 
+def _gemini_generate(parts_list: list, max_tokens: int = 2048, timeout: int = 30) -> str:
+    """Fast Gemini call with persistent session, cached working model, and minimal thinking latency."""
+    global _WORKING_GEMINI_MODEL
+    candidates = []
+    for m in [_WORKING_GEMINI_MODEL, GEMINI_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]:
+        if m and m not in candidates:
+            candidates.append(m)
+
+    base_gen = {"temperature": 0.0, "maxOutputTokens": max_tokens}
+    payload_fast = {
+        "contents": [{"parts": parts_list}],
+        "generationConfig": {**base_gen, "thinkingConfig": {"thinkingBudget": 0}},
+    }
+    payload_plain = {
+        "contents": [{"parts": parts_list}],
+        "generationConfig": base_gen,
+    }
+
+    last_err = None
+    for model in candidates:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+        for payload in (payload_fast, payload_plain):
+            try:
+                r = HTTP_SESSION.post(url, json=payload, timeout=timeout)
+                if r.status_code == 400 and "thinking" in r.text.lower():
+                    continue
+                if r.status_code in (404, 503):
+                    last_err = f"{model}: {r.status_code} {r.text[:160]}"
+                    break
+                r.raise_for_status()
+                data = r.json()
+                parts = data["candidates"][0]["content"]["parts"]
+                text_parts = [p["text"] for p in parts if "text" in p and not p.get("thought")]
+                if not text_parts:
+                    text_parts = [p["text"] for p in parts if "text" in p]
+                _WORKING_GEMINI_MODEL = model
+                return "\n".join(text_parts).strip()
+            except Exception as e:
+                last_err = e
+                break
+    raise RuntimeError(f"All Gemini models failed: {last_err}")
+
+
 def solve_with_openai(b64_jpeg: str) -> str:
     url = "https://api.openai.com/v1/chat/completions"
     headers = {
@@ -137,59 +183,30 @@ def solve_with_openai(b64_jpeg: str) -> str:
     }
     payload = {
         "model": AI_MODEL,
-        "temperature": 0.1,
-        "max_tokens": 1600,
+        "temperature": 0.0,
+        "max_tokens": 1400,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
                 "content": [
                     {"type": "text", "text": "Read and answer ONLY the exact question shown on this screen."},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}"}},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}", "detail": "auto"}},
                 ],
             },
         ],
     }
-    r = requests.post(url, headers=headers, json=payload, timeout=45)
+    r = HTTP_SESSION.post(url, headers=headers, json=payload, timeout=30)
     r.raise_for_status()
     return r.json()["choices"][0]["message"]["content"].strip()
 
 
 def solve_with_gemini(b64_jpeg: str) -> str:
-    models = []
-    for m in [GEMINI_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-lite-latest"]:
-        if m and m not in models:
-            models.append(m)
-
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": SYSTEM_PROMPT + "\n\nRead and answer ONLY the exact question shown on this screen."},
-                    {"inline_data": {"mime_type": "image/jpeg", "data": b64_jpeg}},
-                ]
-            }
-        ],
-        "generationConfig": {"temperature": 0.0, "maxOutputTokens": 4096},
-    }
-    last_err = None
-    for model in models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
-        try:
-            r = requests.post(url, json=payload, timeout=25)
-            if r.status_code in (404, 503):
-                last_err = f"{model}: {r.status_code} {r.text[:160]}"
-                continue
-            r.raise_for_status()
-            data = r.json()
-            parts = data["candidates"][0]["content"]["parts"]
-            text_parts = [p["text"] for p in parts if "text" in p and not p.get("thought")]
-            if not text_parts:
-                text_parts = [p["text"] for p in parts if "text" in p]
-            return "\n".join(text_parts).strip()
-        except Exception as e:
-            last_err = e
-    raise RuntimeError(f"All Gemini models failed: {last_err}")
+    parts = [
+        {"text": SYSTEM_PROMPT + "\n\nRead and answer ONLY the exact question shown on this screen."},
+        {"inline_data": {"mime_type": "image/jpeg", "data": b64_jpeg}},
+    ]
+    return _gemini_generate(parts, max_tokens=2048, timeout=25)
 
 
 def solve_screenshot(b64_jpeg: str) -> str:
@@ -216,69 +233,45 @@ AUDIO_PROMPT = (
 
 
 def solve_audio_wav(wav_bytes: bytes) -> str:
-    b64_wav = base64.b64encode(wav_bytes).decode("ascii")
     if GEMINI_API_KEY:
-        models = []
-        for m in [GEMINI_MODEL, "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]:
-            if m and m not in models:
-                models.append(m)
-        payload = {
-            "contents": [
-                {
-                    "parts": [
-                        {"text": AUDIO_PROMPT},
-                        {"inline_data": {"mime_type": "audio/wav", "data": b64_wav}},
-                    ]
-                }
-            ],
-            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 3072},
-        }
-        last_err = None
-        for model in models:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
-            try:
-                r = requests.post(url, json=payload, timeout=35)
-                if r.status_code in (404, 503):
-                    last_err = f"{model}: {r.status_code}"
-                    continue
-                r.raise_for_status()
-                parts = r.json()["candidates"][0]["content"]["parts"]
-                text_parts = [p["text"] for p in parts if "text" in p and not p.get("thought")]
-                if not text_parts:
-                    text_parts = [p["text"] for p in parts if "text" in p]
-                return "\n".join(text_parts).strip()
-            except Exception as e:
-                last_err = e
-        if not OPENAI_API_KEY:
-            raise RuntimeError(f"Audio solve failed: {last_err}")
+        b64_wav = base64.b64encode(wav_bytes).decode("ascii")
+        parts = [
+            {"text": AUDIO_PROMPT},
+            {"inline_data": {"mime_type": "audio/wav", "data": b64_wav}},
+        ]
+        try:
+            return _gemini_generate(parts, max_tokens=1536, timeout=35)
+        except Exception as e:
+            if not OPENAI_API_KEY:
+                raise RuntimeError(f"Audio solve failed: {e}")
 
     if OPENAI_API_KEY:
         headers = {"Authorization": f"Bearer {OPENAI_API_KEY}"}
         files = {"file": ("question.wav", wav_bytes, "audio/wav")}
-        tr = requests.post(
+        tr = HTTP_SESSION.post(
             "https://api.openai.com/v1/audio/transcriptions",
             headers=headers,
             files=files,
             data={"model": "whisper-1"},
-            timeout=35,
+            timeout=30,
         )
         tr.raise_for_status()
         transcript = tr.json().get("text", "").strip()
         if not transcript:
             return "Could not hear any clear speech in the audio."
-        chat = requests.post(
+        chat = HTTP_SESSION.post(
             "https://api.openai.com/v1/chat/completions",
             headers={**headers, "Content-Type": "application/json"},
             json={
                 "model": AI_MODEL,
-                "temperature": 0.2,
-                "max_tokens": 1400,
+                "temperature": 0.0,
+                "max_tokens": 1200,
                 "messages": [
                     {"role": "system", "content": AUDIO_PROMPT},
                     {"role": "user", "content": f"Spoken question transcript:\n{transcript}"},
                 ],
             },
-            timeout=35,
+            timeout=30,
         )
         chat.raise_for_status()
         ans = chat.json()["choices"][0]["message"]["content"].strip()
@@ -304,7 +297,10 @@ class SolverOverlayApp:
         self.root.attributes("-topmost", True)
         self.opacity_levels = [0.76, 0.58, 0.90, 1.0]
         self.opacity_idx = 0
-        self.root.attributes("-alpha", self.opacity_levels[self.opacity_idx])
+        self.font_size = 10
+        self.opacity_val = 0.76
+        self.custom_fs_mode = "full"  # "full" or "WxH+X+Y"
+        self.root.attributes("-alpha", self.opacity_val)
 
         # Frameless floating window (hidden from taskbar & hidden from screen share)
         self.root.overrideredirect(True)
@@ -432,20 +428,86 @@ class SolverOverlayApp:
             padx=8,
             cursor="hand2",
         )
-        self.fs_btn.pack(side="right", padx=3, pady=4)
-
-        self.opac_btn = tk.Button(
+        self.fs_size_btn = tk.Button(
             self.header,
-            text="Opacity 76%",
-            command=self.cycle_opacity,
+            text="⚙ Size",
+            command=self.set_custom_fullscreen_size,
             bg="#3b4c6b",
             fg="#f8fafc",
             font=("Segoe UI", 8),
             bd=0,
-            padx=8,
+            padx=6,
             cursor="hand2",
         )
-        self.opac_btn.pack(side="right", padx=3, pady=4)
+        self.fs_size_btn.pack(side="right", padx=2, pady=4)
+
+        self.fs_btn.pack(side="right", padx=3, pady=4)
+
+        # Custom opacity slider (15% - 100%)
+        self.opac_lbl = tk.Label(
+            self.header,
+            text=f"{int(self.opacity_val * 100)}%",
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            font=("Segoe UI", 8),
+            width=4,
+        )
+        self.opac_lbl.pack(side="right", padx=(0, 3), pady=4)
+
+        self.opac_slider = tk.Scale(
+            self.header,
+            from_=15,
+            to=100,
+            orient="horizontal",
+            showvalue=False,
+            length=68,
+            sliderlength=12,
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            troughcolor="#1e293b",
+            highlightthickness=0,
+            bd=0,
+            command=self.set_opacity_percent,
+        )
+        self.opac_slider.set(int(self.opacity_val * 100))
+        self.opac_slider.pack(side="right", padx=(2, 0), pady=4)
+
+        # Text size controls (A- / size / A+)
+        self.font_plus_btn = tk.Button(
+            self.header,
+            text="A+",
+            command=lambda: self.change_font_size(1),
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            font=("Segoe UI", 8, "bold"),
+            bd=0,
+            padx=5,
+            cursor="hand2",
+        )
+        self.font_plus_btn.pack(side="right", padx=1, pady=4)
+
+        self.font_lbl = tk.Label(
+            self.header,
+            text=f"{self.font_size}pt",
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            font=("Segoe UI", 8),
+            width=4,
+        )
+        self.font_lbl.pack(side="right", padx=1, pady=4)
+
+        self.font_minus_btn = tk.Button(
+            self.header,
+            text="A-",
+            command=lambda: self.change_font_size(-1),
+            bg="#3b4c6b",
+            fg="#f8fafc",
+            font=("Segoe UI", 8, "bold"),
+            bd=0,
+            padx=5,
+            cursor="hand2",
+        )
+        self.font_minus_btn.pack(side="right", padx=1, pady=4)
 
         self.lock_btn = tk.Button(
             self.header,
@@ -537,7 +599,7 @@ class SolverOverlayApp:
             bg="#1e293b",
             fg="#f8fafc",
             insertbackground="#38bdf8",
-            font=("Consolas", 10),
+            font=("Consolas", self.font_size),
             bd=0,
             padx=12,
             pady=10,
@@ -571,12 +633,68 @@ class SolverOverlayApp:
         nh = max(200, self._res_h + (event.y_root - self._res_y))
         self.root.geometry(f"{nw}x{nh}")
 
+    def change_font_size(self, delta: int):
+        self.font_size = max(8, min(28, self.font_size + delta))
+        self.text_area.config(font=("Consolas", self.font_size))
+        self.font_lbl.config(text=f"{self.font_size}pt")
+        self.set_status(f"Text size: {self.font_size}pt")
+
+    def set_opacity_percent(self, val):
+        pct = max(15, min(100, int(float(val))))
+        self.opacity_val = pct / 100.0
+        self.root.attributes("-alpha", self.opacity_val)
+        self.opac_lbl.config(text=f"{pct}%")
+
     def cycle_opacity(self):
         self.opacity_idx = (self.opacity_idx + 1) % len(self.opacity_levels)
-        val = self.opacity_levels[self.opacity_idx]
-        self.root.attributes("-alpha", val)
-        self.opac_btn.config(text=f"Opacity {int(val * 100)}%")
+        pct = int(self.opacity_levels[self.opacity_idx] * 100)
+        self.opac_slider.set(pct)
+        self.set_opacity_percent(pct)
         self._hide_from_taskbar()
+
+    def set_custom_fullscreen_size(self):
+        """Set custom fullscreen dimensions (e.g. 100%, 80%, or 1200x700)."""
+        from tkinter import simpledialog
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        cur = self.custom_fs_mode
+        val = simpledialog.askstring(
+            "Custom Fullscreen Size",
+            f"Enter fullscreen size:\n- Percentage (e.g. 100%, 85%, 70%)\n- OR exact WxH (e.g. 1200x700)\nScreen: {sw}x{sh} | Current: {cur}",
+            parent=self.root,
+        )
+        if not val:
+            return
+        val = val.strip().lower()
+        if val.endswith("%"):
+            try:
+                pct = max(30, min(100, int(val[:-1].strip())))
+                w = int(sw * pct / 100)
+                h = int(sh * pct / 100)
+                x = (sw - w) // 2
+                y = (sh - h) // 2
+                self.custom_fs_mode = f"{w}x{h}+{x}+{y}"
+            except Exception:
+                self.set_status("Invalid % (example: 85%)")
+                return
+        elif "x" in val:
+            try:
+                w_s, h_s = val.split("x", 1)
+                w = max(340, min(sw, int(w_s.strip())))
+                h = max(200, min(sh, int(h_s.strip())))
+                x = (sw - w) // 2
+                y = (sh - h) // 2
+                self.custom_fs_mode = f"{w}x{h}+{x}+{y}"
+            except Exception:
+                self.set_status("Invalid size (example: 1200x700)")
+                return
+        else:
+            self.set_status("Use e.g. 85% or 1200x700")
+            return
+        self.set_status(f"Custom Fullscreen set: {self.custom_fs_mode}")
+        if self.is_fullscreen:
+            self.root.geometry(self.custom_fs_mode)
+            self._hide_from_taskbar()
 
     def _focus_window_behind(self, user32, kernel32, own_hwnd):
         """Pass keyboard focus to the first visible window behind the overlay."""
@@ -617,7 +735,10 @@ class SolverOverlayApp:
                 self._pre_fs_geo = self.root.geometry()
                 sw = self.root.winfo_screenwidth()
                 sh = self.root.winfo_screenheight()
-                self.root.geometry(f"{sw}x{sh}+0+0")
+                if self.custom_fs_mode and self.custom_fs_mode != "full":
+                    self.root.geometry(self.custom_fs_mode)
+                else:
+                    self.root.geometry(f"{sw}x{sh}+0+0")
                 self.fs_btn.config(text="🗗 Restore")
                 self.is_fullscreen = True
             else:
@@ -753,8 +874,13 @@ class SolverOverlayApp:
 
             with sd.InputStream(samplerate=samplerate, channels=1, dtype="int16", callback=callback):
                 t0 = time.time()
-                while self.is_recording and self.running and (time.time() - t0 < 45):
-                    time.sleep(0.1)
+                last_sec = -1
+                while self.is_recording and self.running:
+                    elapsed = int(time.time() - t0)
+                    if elapsed != last_sec:
+                        last_sec = elapsed
+                        self.set_status(f"🔴 Listening... {elapsed}s (Ctrl+Alt+A to stop & solve)")
+                    time.sleep(0.05)
             self.is_recording = False
             self.root.after(0, lambda: self.audio_btn.config(
                 text="🎤 Listen (+A)",
