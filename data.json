@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-28T13:29:53.253Z",
+      "lastSyncAt": "2026-12-29T04:29:53.282Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-28T13:29:53.257Z",
+      "lastSyncAt": "2026-12-29T04:29:53.285Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -559,10 +559,10 @@
         },
         "1352602479228882967": {
           "username": "xddemon0352",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": "2026-11-28T07:10:17.206Z",
-          "removedAt": null
+          "removedAt": "2026-12-28T17:19:53.701Z"
         },
         "1463220387004289129": {
           "username": "imaginist_ray",
@@ -643,10 +643,10 @@
         },
         "880153412182896661": {
           "username": "ur.griffith",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": "2026-12-16T16:27:48.460Z",
-          "removedAt": null
+          "removedAt": "2026-12-28T18:39:53.740Z"
         },
         "800344217914179604": {
           "username": "isliar",
@@ -2094,6 +2094,24 @@
           "username": "kachimasu_",
           "tag": "rain",
           "source": "live"
+        },
+        {
+          "at": "2026-12-28T17:19:53.701Z",
+          "action": "removed",
+          "userId": "1352602479228882967",
+          "username": "xddemon0352",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "sweep"
+        },
+        {
+          "at": "2026-12-28T18:39:53.740Z",
+          "action": "removed",
+          "userId": "880153412182896661",
+          "username": "ur.griffith",
+          "tag": "rain",
+          "reason": "tag-removed",
+          "source": "sweep"
         }
       ]
     },
@@ -2107,7 +2125,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-28T13:29:53.258Z",
+      "lastSyncAt": "2026-12-29T04:29:53.285Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2126,7 +2144,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-28T13:29:53.258Z",
+      "lastSyncAt": "2026-12-29T04:29:53.285Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2145,7 +2163,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-28T13:29:53.258Z",
+      "lastSyncAt": "2026-12-29T04:29:53.285Z",
       "config": {
         "roleIds": [],
         "channelId": null,
