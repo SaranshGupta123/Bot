@@ -542,16 +542,18 @@ client.on('interactionCreate', async (i) => {
   try {
     if (!i.guildId) return;
     if (i.isAutocomplete()) {
+      if (i.commandName !== 'panel') return;
       if (!perms.hasTier("whitelist", i.member, i.user?.id, i.guild)) {
-        return i.respond([]);
+        return i.respond([]).catch(() => {});
       }
       const typed = i.options.getFocused().toLowerCase();
       return i.respond(Object.values(getDb(i.guildId).panels)
         .filter((p) => p.title.toLowerCase().includes(typed)).slice(0, 25)
-        .map((p) => ({ name: p.title.slice(0, 100), value: p.id })));
+        .map((p) => ({ name: p.title.slice(0, 100), value: p.id }))).catch(() => {});
     }
     if (i.isChatInputCommand()) {
       if (await roleMod.handleRoleSlashInteraction(i)) return;
+      if (i.commandName !== 'panel') return;
       return await handleCommand(i);
     }
     if (i.isButton() || i.isStringSelectMenu() || i.isModalSubmit()) return await handleComponent(i);

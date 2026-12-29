@@ -61,3 +61,13 @@ try {
 } catch (err) {
   console.error("  ❌ Failed loading ./modules/resumeBot.js:", err?.message || err);
 }
+
+try {
+  const nqnMod = require("./modules/nqnBot.js");
+  if (typeof nqnMod.startStandalone === "function") {
+    nqnMod.startStandalone();
+    console.log("  ✅ Loaded ./modules/nqnBot.js (cross-server emoji & sticker NQN dual-bot)");
+  }
+} catch (err) {
+  console.error("  ❌ Failed loading ./modules/nqnBot.js:", err?.message || err);
+}

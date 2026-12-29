@@ -519,6 +519,20 @@
     return null;
   }
 
+  function isElTrulyVisible(el) {
+    if (!el || !el.isConnected) return false;
+    let cur = el;
+    for (let i = 0; i < 6 && cur && cur !== document.body; i++) {
+      if (cur.getAttribute && cur.getAttribute("aria-hidden") === "true") return false;
+      const st = window.getComputedStyle(cur);
+      if (st.display === "none" || st.visibility === "hidden" || parseFloat(st.opacity || "1") < 0.25) {
+        return false;
+      }
+      cur = cur.parentElement;
+    }
+    return true;
+  }
+
   function isLargeContentImg(img) {
     if (!img) return false;
     const alt = (img.alt || "").toLowerCase();
@@ -527,6 +541,7 @@
     if (r.width < 180 || r.height < 180) return false;
     // Ignore tiny hidden/offscreen carousel slides
     if (r.right <= 0 || r.left >= window.innerWidth || r.bottom <= 0 || r.top >= window.innerHeight) return false;
+    if (!isElTrulyVisible(img)) return false;
     return true;
   }
 
@@ -549,6 +564,7 @@
 
     for (const el of candidates) {
       const isVid = el.tagName === "VIDEO";
+      if (!isElTrulyVisible(el)) continue;
       if (!isVid && !isLargeContentImg(el)) continue;
 
       const r = el.getBoundingClientRect();
@@ -566,10 +582,11 @@
       const elCx = (r.left + r.right) / 2;
       const elCy = (r.top + r.bottom) / 2;
       const dist = Math.hypot(elCx - cx, elCy - cy);
-      const centerFactor = 1 / (1 + dist / 260);
+      // Strongly prefer the slide closest to center (prevents picking previous/next preloaded carousel slides!)
+      const centerFactor = 1 / (1 + Math.pow(dist / 160, 2));
 
       // Playing video beats its own underlying poster <img> at the same spot
-      const typeBonus = isVid ? (!el.paused ? 2.4 : 1.45) : 1.0;
+      const typeBonus = isVid ? (!el.paused ? 2.8 : 1.6) : 1.0;
       const score = visArea * centerFactor * typeBonus;
       if (score > bestScore) {
         bestScore = score;
@@ -590,19 +607,12 @@
     const activeDialog = !scopeEl ? document.querySelector('div[role="dialog"]') : null;
     const root = scopeEl || activeDialog || document;
 
-    // 1. Story / Highlight viewer: check exact numeric mediaId in URL path first (/stories/<user>/<mediaId>/)
+    // 1. Story / Highlight viewer: ALWAYS match the ACTUAL visible DOM slide first (handles rapid Next/Prev before URL updates!)
     if (location.pathname.startsWith("/stories/")) {
       const segs = location.pathname.split("/").filter(Boolean);
       const isHlPath = segs[1] === "highlights";
       const urlMediaId = !isHlPath && segs[2] && /^\d{6,}$/.test(segs[2]) ? segs[2] : "";
       const shPool = allItems.filter((it) => it.category === "story" || it.category === "highlight");
-
-      if (urlMediaId) {
-        const exactById = shPool.find(
-          (it) => it.mediaId === urlMediaId || String(it.id || "").split("_")[0] === urlMediaId,
-        );
-        if (exactById) return exactById;
-      }
 
       const visEl = getMostCenteredVisibleMedia(document.querySelector("section") || document);
       if (visEl?.tagName === "VIDEO") {
@@ -644,6 +654,14 @@
             thumb: src,
           };
         }
+      }
+
+      // Secondary fallback: match numeric mediaId in URL path ONLY if DOM match failed
+      if (urlMediaId) {
+        const exactById = shPool.find(
+          (it) => it.mediaId === urlMediaId || String(it.id || "").split("_")[0] === urlMediaId,
+        );
+        if (exactById) return exactById;
       }
     }
 
@@ -692,9 +710,11 @@
         if (scVid) return scVid;
       }
 
-      // 2d. Final fallback for single /reel/ page
-      if (location.pathname.includes("/reel") && videoItems.length > 0) {
-        return [...videoItems].sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0))[0];
+      // 2d. Strict shortcode fallback ONLY for single /reel/<code>/ page (never grab wrong preloaded reel!)
+      const singleReelMatch = location.pathname.match(/^\/(?:reel|reels)\/([^/?#]+)/);
+      if (singleReelMatch && videoItems.length > 0) {
+        const byUrlSc = videoItems.find((it) => it.shortcode === singleReelMatch[1]);
+        if (byUrlSc) return byUrlSc;
       }
       return null;
     }
@@ -776,10 +796,11 @@
       if (m) return m;
     }
 
-    // 4. On single /reel/<code>/ or /p/<code>/ page, pick most recently captured video
-    if (location.pathname.includes("/reel") && videoItems.length > 0) {
-      const sorted = [...videoItems].sort((a, b) => (b.capturedAt || 0) - (a.capturedAt || 0));
-      return sorted[0];
+    // 4. Strict shortcode match ONLY for single /reel/<code>/ page (never download a wrong preloaded reel!)
+    const singleReelMatch = location.pathname.match(/^\/(?:reel|reels)\/([^/?#]+)/);
+    if (singleReelMatch && videoItems.length > 0) {
+      const exactReel = videoItems.find((it) => it.shortcode === singleReelMatch[1]);
+      if (exactReel) return exactReel;
     }
 
     return null;
@@ -855,18 +876,21 @@
       }
     }
 
-    if (location.pathname.startsWith("/stories/") && bucket) {
-      const isHlPath = location.pathname.startsWith("/stories/highlights/");
-      const pool = Array.from(bucket.values()).filter((it) =>
-        isHlPath ? it.category === "highlight" || it.category === "story" : it.category === "story" || it.category === "highlight",
-      );
-      const visImg = el.querySelector("img");
-      if (visImg?.src) {
-        const k = normalizeKey(visImg.src);
-        const exact = pool.find((s) => normalizeKey(s.url) === k || normalizeKey(s.thumb) === k);
-        if (exact) return exact;
+    if (location.pathname.startsWith("/stories/")) {
+      const exactVis = findExactCurrentVisibleMedia(el);
+      if (exactVis) return exactVis;
+      if (bucket) {
+        const isHlPath = location.pathname.startsWith("/stories/highlights/");
+        const pool = Array.from(bucket.values()).filter((it) =>
+          isHlPath ? it.category === "highlight" || it.category === "story" : it.category === "story" || it.category === "highlight",
+        );
+        const visImg = el.querySelector("img");
+        if (visImg?.src) {
+          const k = normalizeKey(visImg.src);
+          const exact = pool.find((s) => normalizeKey(s.url) === k || normalizeKey(s.thumb) === k);
+          if (exact) return exact;
+        }
       }
-      if (pool.length > 0) return pool[0];
     }
 
     const vid = findBestVideoForElement(el);
