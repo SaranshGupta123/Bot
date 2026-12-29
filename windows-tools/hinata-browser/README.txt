@@ -1,30 +1,16 @@
-=== HINATA BROWSER ===
-Lightweight, Chrome/Brave-style desktop browser with built-in Ad/Tracker Shields & RAM Saver.
+=== HINATA BROWSER v2.0 ===
+Lightweight, Chrome/Brave-style desktop browser with Hinata taskbar icon, multi-profile picker,
+custom profile colors/photos, browser data importer, account sign-in/backup, Ad Shields & RAM Saver.
 
 Quick Start (Windows):
-  Double-click RUN_HINATA.bat
-  (First run automatically installs PyQt6, PyQt6-WebEngine, and psutil.)
+  1. Double-click RUN_HINATA.bat  (auto-installs PyQt6, PyQt6-WebEngine & psutil on first run)
+  2. Optional: Double-click CREATE_SHORTCUT.bat to put a Hinata icon shortcut on Desktop (pin to taskbar!)
 
 Features:
-  - Chrome / Brave style tab bar, omnibox, bookmarks bar & dark Hinata Midnight Purple theme
-  - Hinata Shields: Built-in ad & tracker blocker with live blocked counter (Brave-style)
-  - RAM Saver: Low-memory Chromium flags + auto-sleep for inactive tabs + live RAM meter
-  - Private / Incognito windows (zero history, zero cookies persisted)
-  - Search engines: Google, Brave Search, DuckDuckGo (selectable in Settings)
-  - Full browsing: Bookmarks, History, Downloads manager, Find-in-Page, Zoom, Fullscreen, DevTools
-
-Keyboard Shortcuts:
-  Ctrl + T           New Tab
-  Ctrl + W           Close Current Tab
-  Ctrl + Shift + N   New Private / Incognito Window
-  Ctrl + L           Focus Address Bar (Omnibox)
-  Ctrl + R / F5      Reload Page
-  Ctrl + F           Find in Page
-  Ctrl + D           Bookmark Current Page
-  Ctrl + H           Open History
-  Ctrl + J           Open Downloads
-  Ctrl + Shift + B   Toggle Bookmarks Bar
-  Ctrl + + / - / 0   Zoom In / Out / Reset
-  Ctrl + Tab         Next Tab
-  F11                Toggle Fullscreen
-  F12                Open DevTools
+  - Windows Taskbar Icon: Uses your uploaded photo (assets/hinata_icon.ico & default_avatar_cropped.jpg)
+  - Profile Picker on Launch: Choose which profile to open, add/delete profiles
+  - Customize Profile: Change profile Name, Theme Accent Color, and Profile Photo anytime
+  - Import from Other Browsers: Chrome, Brave, Edge, Opera, Firefox (bookmarks, history, whole profile, or ALL at once) + HTML bookmarks import
+  - Account Sign-In & Backup/Sync: Sign in locally (hashed password), Backup/Restore (.hinatabak ZIP), and Auto-Backup to OneDrive / Google Drive
+  - Brave-style Menu (⋮) & Full 12-Section Settings Window
+  - Hinata Shields (Ad & Tracker Blocker) + RAM Saver (auto tab sleeping + live RAM meter)
