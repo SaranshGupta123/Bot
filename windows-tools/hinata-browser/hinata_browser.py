@@ -131,22 +131,30 @@ PROFILES_INDEX = DATA_DIR / "profiles.json"
 ACCOUNT_FILE = DATA_DIR / "account.json"
 
 SEARCH_ENGINES = {
-    "Brave": "https://search.brave.com/search?q={q}",
     "Google": "https://www.google.com/search?q={q}",
     "DuckDuckGo": "https://duckduckgo.com/?q={q}",
+    "Bing": "https://www.bing.com/search?q={q}",
 }
 
 DEFAULT_SETTINGS = {
-    "search_engine": "Brave",
+    "search_engine": "Google",
     "shields_enabled": True,
+    "shields_level": "Standard",   # Standard | Aggressive | Off
+    "show_blocked_badge": True,
+    "block_fingerprinting": True,
+    "block_third_party_cookies": True,
+    "dnt_enabled": False,
     "ram_saver_enabled": True,
     "sleep_minutes": 5,
     "show_bookmarks_bar": True,
-    "startup_mode": "newtab",  # newtab | continue | custom
+    "show_home_button": True,
+    "compact_mode": False,
+    "startup_mode": "newtab",      # newtab | continue | custom
     "startup_url": "https://www.google.com",
     "download_dir": str(Path.home() / "Downloads"),
     "ask_download_location": True,
     "language": "English (United States)",
+    "spellcheck_enabled": True,
     "default_zoom": 100,
     "auto_backup_dir": "",
     "blocked_total": 0,
@@ -529,13 +537,13 @@ def restore_profile_backup(src_zip: Path, target_prof: dict) -> bool:
 def build_newtab_html(prof: dict, search_engine: str, blocked_total: int, bookmarks: list[dict]) -> str:
     accent = prof.get("color", "#a855f7")
     pname = html_lib.escape(prof.get("name", "Hinata"))
-    action_url = SEARCH_ENGINES.get(search_engine, SEARCH_ENGINES["Brave"]).replace("{q}", "")
+    action_url = SEARCH_ENGINES.get(search_engine, SEARCH_ENGINES["Google"]).replace("{q}", "")
 
-    # Embed subtle profile avatar background banner if available
-    avatar_data_uri = ""
+    # Use FULL original landscape portrait on New Tab so head & face are NEVER cropped!
     bg_path = Path(prof.get("avatar", ""))
-    if not bg_path.exists():
-        bg_path = DEFAULT_BANNER_PATH
+    if not bg_path.exists() or bg_path.resolve() == DEFAULT_AVATAR_PATH.resolve():
+        bg_path = DEFAULT_BANNER_PATH if DEFAULT_BANNER_PATH.exists() else DEFAULT_AVATAR_PATH
+    avatar_data_uri = ""
     if bg_path.exists():
         try:
             b64 = base64.b64encode(bg_path.read_bytes()).decode("ascii")
@@ -545,128 +553,162 @@ def build_newtab_html(prof: dict, search_engine: str, blocked_total: int, bookma
             pass
 
     tiles_html = ""
-    for bm in bookmarks[:8]:
-        title = html_lib.escape((bm.get("title") or "Site")[:18])
+    for i, bm in enumerate(bookmarks[:6]):
+        title = html_lib.escape((bm.get("title") or "Site")[:14])
         url = html_lib.escape(bm.get("url") or "https://www.google.com")
         letter = html_lib.escape((title[:1] or "H").upper())
+        delay = 0.08 + i * 0.05
         tiles_html += f"""
-        <a class="tile" href="{url}">
+        <a class="tile" href="{url}" style="animation-delay:{delay:.2f}s">
             <div class="tile-icon">{letter}</div>
             <div class="tile-label">{title}</div>
         </a>"""
 
-    bg_css = (
-        f"background: linear-gradient(rgba(15,12,24,0.68), rgba(15,12,24,0.82)), url('{avatar_data_uri}') center/cover no-repeat fixed;"
+    bg_layer = (
+        f'<div class="bg" style="background-image:url(\'{avatar_data_uri}\');"></div>'
         if avatar_data_uri
-        else "background: radial-gradient(circle at 18% 20%, #3b1d68 0%, #191326 48%, #0f0c18 100%);"
+        else '<div class="bg bg-fallback"></div>'
     )
 
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>New Tab — Hinata Browser</title>
+<title>New Tab — Hinata</title>
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  html, body {{ width: 100%; height: 100%; overflow: hidden; }}
   body {{
     font-family: "Segoe UI", system-ui, sans-serif;
-    min-height: 100vh;
-    color: #f4f1ff;
-    {bg_css}
+    color: #f8f6ff;
+    background: #0d0a14;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 32px 20px;
+    padding: 32px 24px;
+    position: relative;
+  }}
+  .bg {{
+    position: fixed; inset: -16px;
+    background-size: cover;
+    background-position: 62% 10%;
+    background-repeat: no-repeat;
+    filter: brightness(0.62) saturate(1.08);
+    animation: kenburns 22s ease-in-out infinite alternate;
+    z-index: 0;
+  }}
+  .bg-fallback {{
+    background: radial-gradient(circle at 22% 18%, #4c1d95 0%, #191326 48%, #0d0a14 100%);
+  }}
+  .scrim {{
+    position: fixed; inset: 0;
+    background: radial-gradient(circle at 50% 45%, rgba(13,10,20,0.22) 0%, rgba(10,8,16,0.72) 100%);
+    z-index: 1;
+  }}
+  .wrap {{
+    position: relative; z-index: 2;
+    display: flex; flex-direction: column; align-items: center;
+    width: min(720px, 94vw);
   }}
   .clock {{
-    font-size: 66px;
-    font-weight: 700;
-    letter-spacing: -2px;
-    text-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
-    margin-bottom: 4px;
+    font-size: 76px; font-weight: 700; letter-spacing: -2.5px;
+    text-shadow: 0 10px 36px rgba(0,0,0,0.65);
+    animation: fadeUp 0.55s cubic-bezier(.22,.9,.32,1) both;
+    line-height: 1.02;
   }}
-  .brand {{
-    font-size: 13px;
-    letter-spacing: 3px;
-    text-transform: uppercase;
-    color: {accent};
-    margin-bottom: 28px;
-    font-weight: 600;
+  .date {{
+    font-size: 13px; letter-spacing: 2.2px; text-transform: uppercase;
+    color: {accent}; font-weight: 600; margin: 8px 0 30px 0;
+    text-shadow: 0 4px 16px rgba(0,0,0,0.65);
+    animation: fadeUp 0.65s cubic-bezier(.22,.9,.32,1) both;
   }}
   .search-box {{
-    width: min(640px, 92vw);
-    display: flex;
-    align-items: center;
-    background: rgba(16, 12, 26, 0.72);
-    border: 1px solid {accent}88;
+    width: min(620px, 92vw);
+    display: flex; align-items: center;
+    background: rgba(16, 12, 26, 0.64);
+    border: 1px solid rgba(255,255,255,0.18);
     border-radius: 999px;
-    padding: 6px 10px 6px 22px;
-    backdrop-filter: blur(14px);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-    margin-bottom: 32px;
+    padding: 6px 8px 6px 24px;
+    backdrop-filter: blur(18px);
+    box-shadow: 0 14px 40px rgba(0,0,0,0.42);
+    margin-bottom: 30px;
+    transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+    animation: fadeUp 0.72s cubic-bezier(.22,.9,.32,1) both;
+  }}
+  .search-box:focus-within {{
+    border-color: {accent};
+    box-shadow: 0 14px 44px {accent}44;
+    transform: translateY(-1px);
   }}
   .search-box input {{
     flex: 1; background: transparent; border: none; outline: none;
-    color: #fff; font-size: 16px; padding: 10px 0;
+    color: #fff; font-size: 15px; padding: 10px 0;
   }}
-  .search-box input::placeholder {{ color: rgba(244, 241, 255, 0.65); }}
+  .search-box input::placeholder {{ color: rgba(248,246,255,0.68); }}
   .search-box button {{
     background: {accent}; border: none; color: #fff; font-weight: 600;
-    padding: 10px 20px; border-radius: 999px; cursor: pointer;
+    padding: 10px 22px; border-radius: 999px; cursor: pointer;
+    transition: filter .18s ease, transform .18s ease;
   }}
+  .search-box button:hover {{ filter: brightness(1.14); transform: scale(1.03); }}
   .tiles {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-    gap: 14px;
-    width: min(640px, 92vw);
-    margin-bottom: 30px;
+    display: flex; justify-content: center; flex-wrap: nowrap;
+    gap: 14px; width: 100%;
   }}
   .tile {{
-    text-decoration: none; color: #ede9fe;
-    background: rgba(18, 14, 28, 0.66);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 16px; padding: 16px 10px;
+    width: 96px; flex-shrink: 0;
+    text-decoration: none; color: #f3efff;
+    background: rgba(18, 14, 28, 0.56);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 18px; padding: 16px 8px;
     display: flex; flex-direction: column; align-items: center; gap: 8px;
-    backdrop-filter: blur(10px);
-    transition: transform 0.15s ease, border-color 0.15s ease;
+    backdrop-filter: blur(14px);
+    transition: transform .2s cubic-bezier(.22,.9,.32,1), border-color .2s ease, background .2s ease;
+    animation: fadeUp 0.65s cubic-bezier(.22,.9,.32,1) both;
   }}
-  .tile:hover {{ transform: translateY(-3px); border-color: {accent}; }}
+  .tile:hover {{
+    transform: translateY(-5px) scale(1.04);
+    border-color: {accent};
+    background: rgba(28, 20, 44, 0.78);
+  }}
   .tile-icon {{
-    width: 42px; height: 42px; border-radius: 12px;
-    background: {accent};
+    width: 44px; height: 44px; border-radius: 14px;
+    background: linear-gradient(135deg, {accent}, #4c1d95);
     display: flex; align-items: center; justify-content: center;
     font-weight: 700; font-size: 18px; color: #fff;
+    box-shadow: 0 6px 18px {accent}44;
   }}
-  .tile-label {{ font-size: 12px; text-align: center; }}
-  .stats {{
-    display: flex; gap: 18px; flex-wrap: wrap; justify-content: center;
-    background: rgba(16, 12, 26, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 14px; padding: 12px 22px; font-size: 13px; color: #e9e2ff;
-    backdrop-filter: blur(10px);
+  .tile-label {{ font-size: 12px; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 82px; }}
+  @keyframes fadeUp {{
+    from {{ opacity: 0; transform: translateY(18px); }}
+    to   {{ opacity: 1; transform: translateY(0); }}
   }}
-  .stats strong {{ color: {accent}; }}
+  @keyframes kenburns {{
+    from {{ transform: scale(1.0); }}
+    to   {{ transform: scale(1.055); }}
+  }}
 </style>
 </head>
 <body>
-  <div class="clock" id="clk">--:--</div>
-  <div class="brand">{pname} · HINATA BROWSER</div>
-  <form class="search-box" action="{action_url}" method="get">
-    <input name="q" type="text" placeholder="Search with {search_engine} or type a URL..." autofocus />
-    <button type="submit">Search</button>
-  </form>
-  <div class="tiles">{tiles_html}</div>
-  <div class="stats">
-    <span>🛡 Trackers Blocked: <strong>{blocked_total}</strong></span>
-    <span>⚡ Low-RAM Engine: <strong>Active</strong></span>
-    <span>🔍 Search: <strong>{search_engine}</strong></span>
+  {bg_layer}
+  <div class="scrim"></div>
+  <div class="wrap">
+    <div class="clock" id="clk">--:--</div>
+    <div class="date" id="dt">{pname}</div>
+    <form class="search-box" action="{action_url}" method="get">
+      <input name="q" type="text" placeholder="Search or enter web address..." autofocus />
+      <button type="submit">Search</button>
+    </form>
+    <div class="tiles">{tiles_html}</div>
   </div>
   <script>
     function tick() {{
       const d = new Date();
       document.getElementById('clk').textContent =
         String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+      document.getElementById('dt').textContent =
+        d.toLocaleDateString(undefined, {{ weekday: 'long', month: 'short', day: 'numeric' }}) + ' · {pname}';
     }}
     tick(); setInterval(tick, 10000);
   </script>
@@ -801,7 +843,7 @@ class ProfilePickerDialog(QDialog):
         title = QLabel("Who's using Hinata Browser?")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setStyleSheet("font-size:24px;font-weight:700;color:#fff;margin-top:10px;")
-        sub = QLabel("Choose a profile, customize color & photo, or import your Chrome / Brave / Edge profile.")
+        sub = QLabel("Choose a profile, customize your theme color & photo, or import your saved bookmarks.")
         sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
         sub.setStyleSheet("font-size:12px;color:#b8aed1;margin-bottom:12px;")
         self.root_layout.addWidget(title)
@@ -819,7 +861,7 @@ class ProfilePickerDialog(QDialog):
         bottom = QHBoxLayout()
         add_btn = QPushButton("+ Add Profile")
         add_btn.clicked.connect(self._add_profile)
-        import_btn = QPushButton("⬇ Import Browser Profile (Chrome / Brave / Edge)")
+        import_btn = QPushButton("⬇ Import Browser Profile")
         import_btn.clicked.connect(self._quick_import_dialog)
         bottom.addWidget(add_btn)
         bottom.addWidget(import_btn)
@@ -1195,7 +1237,7 @@ class BraveStyleSettingsDialog(QDialog):
         b_prof = QPushButton("Profile name, color and photo")
         b_prof.clicked.connect(self.browser._edit_current_profile)
         p0.addWidget(b_prof)
-        b_imp = QPushButton("Import bookmarks and history from Chrome / Brave / Edge / Firefox")
+        b_imp = QPushButton("Import bookmarks and history from another browser")
         b_imp.clicked.connect(lambda: BrowserImporterDialog(self.browser, self).exec())
         p0.addWidget(b_imp)
         p0.addWidget(QLabel("<b>On startup</b>"))
@@ -1251,7 +1293,7 @@ class BraveStyleSettingsDialog(QDialog):
         p5 = self._page("Search engine")
         self.cb_engine = QComboBox()
         self.cb_engine.addItems(list(SEARCH_ENGINES.keys()))
-        self.cb_engine.setCurrentText(s.get("search_engine", "Brave"))
+        self.cb_engine.setCurrentText(s.get("search_engine", "Google"))
         p5.addWidget(QLabel("Search engine used in the address bar:"))
         p5.addWidget(self.cb_engine)
         p5.addStretch()
@@ -1445,20 +1487,27 @@ class HinataBrowser(QMainWindow):
 
     def _apply_theme(self):
         accent = "#ef4444" if self.incognito else self.profile_data.get("color", "#a855f7")
-        bg_main = "#18111a" if self.incognito else "#130f1e"
-        bg_bar = "#221626" if self.incognito else "#1c162b"
-        bg_input = "#120c14" if self.incognito else "#100c1a"
+        bg_main = "#18111a" if self.incognito else "#100c18"
+        bg_bar = "#221626" if self.incognito else "#181326"
+        bg_input = "#120c14" if self.incognito else "#0d0914"
         self.setStyleSheet(f"""
             QMainWindow, QWidget {{ background-color: {bg_main}; color: #f3efff; font-family: "Segoe UI", system-ui, sans-serif; }}
-            QTabWidget::pane {{ border: none; background: {bg_main}; }}
-            QTabBar {{ background: {bg_main}; }}
-            QTabBar::tab {{ background: {bg_bar}; color: #b8aed1; padding: 8px 14px; margin: 4px 2px 0 2px; border-top-left-radius: 9px; border-top-right-radius: 9px; min-width: 120px; max-width: 220px; }}
-            QTabBar::tab:selected {{ background: #2b2142; color: #fff; border-bottom: 2px solid {accent}; }}
-            QTabBar::tab:hover:!selected {{ background: #251c39; color: #ede9fe; }}
-            QToolBar {{ background: {bg_bar}; border: none; border-bottom: 1px solid rgba(255,255,255,0.06); spacing: 4px; padding: 4px 8px; }}
-            QToolBar QPushButton {{ background: transparent; color: #e9e2ff; border: none; border-radius: 8px; padding: 5px 8px; font-size: 13px; }}
-            QToolBar QPushButton:hover {{ background: {accent}33; }}
-            QLineEdit#omnibox {{ background: {bg_input}; color: #f8f6ff; border: 1px solid {accent}55; border-radius: 17px; padding: 6px 16px; font-size: 13px; selection-background-color: {accent}; }}
+            QWidget#tabStrip {{ background: {bg_main}; padding: 4px 8px 0 8px; }}
+            QTabBar {{ background: transparent; qproperty-drawBase: 0; }}
+            QTabBar::tab {{ background: transparent; color: #b5a9cf; padding: 7px 14px; margin-right: 3px; border-top-left-radius: 10px; border-top-right-radius: 10px; min-width: 110px; max-width: 220px; font-size: 12px; }}
+            QTabBar::tab:selected {{ background: {bg_bar}; color: #ffffff; font-weight: 600; border-top: 2px solid {accent}; }}
+            QTabBar::tab:hover:!selected {{ background: rgba(255,255,255,0.06); color: #ede9fe; }}
+            QPushButton#plusTabBtn {{ background: transparent; color: #ddd6fe; border: none; border-radius: 14px; font-size: 16px; font-weight: 600; min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px; margin-left: 2px; }}
+            QPushButton#plusTabBtn:hover {{ background: {accent}44; color: #fff; }}
+            QWidget#navBar {{ background: {bg_bar}; border-bottom: 1px solid rgba(255,255,255,0.06); }}
+            QWidget#navBar QPushButton {{ background: transparent; color: #e9e2ff; border: none; border-radius: 8px; padding: 5px 8px; font-size: 13px; }}
+            QWidget#navBar QPushButton:hover {{ background: {accent}33; }}
+            QPushButton#signInBtn {{ background: {accent}; color: #fff; border-radius: 13px; padding: 5px 12px; font-size: 12px; font-weight: 600; }}
+            QPushButton#signInBtn:hover {{ background: {accent}; border: 1px solid #fff; }}
+            QWidget#bmBar {{ background: {bg_bar}; border-bottom: 1px solid rgba(255,255,255,0.05); }}
+            QWidget#bmBar QPushButton {{ background: transparent; color: #cfc6e6; border: none; border-radius: 6px; padding: 3px 10px; font-size: 12px; }}
+            QWidget#bmBar QPushButton:hover {{ background: rgba(255,255,255,0.09); color: #fff; }}
+            QLineEdit#omnibox {{ background: {bg_input}; color: #f8f6ff; border: 1px solid rgba(255,255,255,0.12); border-radius: 17px; padding: 6px 16px; font-size: 13px; selection-background-color: {accent}; }}
             QLineEdit#omnibox:focus {{ border: 1px solid {accent}; }}
             QProgressBar {{ border: none; background: transparent; max-height: 2px; }}
             QProgressBar::chunk {{ background: {accent}; }}
@@ -1466,10 +1515,42 @@ class HinataBrowser(QMainWindow):
         """)
 
     def _build_ui(self):
-        nav = QToolBar("Navigation")
-        nav.setMovable(False)
-        nav.setIconSize(QSize(18, 18))
-        self.addToolBar(nav)
+        from PyQt6.QtWidgets import QTabBar
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        # ROW 1: Tab Strip with + button DIRECTLY right of the current/last tab!
+        tab_strip = QWidget()
+        tab_strip.setObjectName("tabStrip")
+        tr = QHBoxLayout(tab_strip)
+        tr.setContentsMargins(6, 4, 8, 0)
+        tr.setSpacing(2)
+
+        self.tab_bar = QTabBar()
+        self.tab_bar.setExpanding(False)
+        self.tab_bar.setElideMode(Qt.TextElideMode.ElideRight)
+        self.tab_bar.setTabsClosable(True)
+        self.tab_bar.setMovable(True)
+        self.tab_bar.tabCloseRequested.connect(self._close_tab)
+        self.tab_bar.currentChanged.connect(self._on_tab_changed)
+        tr.addWidget(self.tab_bar)
+
+        self.new_tab_btn = QPushButton("+")
+        self.new_tab_btn.setObjectName("plusTabBtn")
+        self.new_tab_btn.setToolTip("New Tab (Ctrl+T)")
+        self.new_tab_btn.clicked.connect(lambda: self.add_new_tab())
+        tr.addWidget(self.new_tab_btn, alignment=Qt.AlignmentFlag.AlignVCenter)
+        tr.addStretch(1)
+        layout.addWidget(tab_strip)
+
+        # ROW 2: Navigation Bar (Back, Forward, Reload, Home, Omnibox, Star, Shields, Sign In, Avatar, Menu)
+        nav_widget = QWidget()
+        nav_widget.setObjectName("navBar")
+        nav = QHBoxLayout(nav_widget)
+        nav.setContentsMargins(8, 5, 8, 5)
+        nav.setSpacing(4)
 
         for txt, tip, fn in (
             ("←", "Back", lambda: self.current_view().back()),
@@ -1486,7 +1567,7 @@ class HinataBrowser(QMainWindow):
         self.url_bar.setObjectName("omnibox")
         self.url_bar.setPlaceholderText("Search or enter web address...")
         self.url_bar.returnPressed.connect(self._navigate_from_omnibox)
-        nav.addWidget(self.url_bar)
+        nav.addWidget(self.url_bar, 1)
 
         self.star_btn = QPushButton("☆")
         self.star_btn.setToolTip("Bookmark this page (Ctrl+D)")
@@ -1504,47 +1585,48 @@ class HinataBrowser(QMainWindow):
         self.sleep_btn.clicked.connect(self._sleep_inactive_tabs_now)
         nav.addWidget(self.sleep_btn)
 
+        self.signin_btn = QPushButton("Sign In")
+        self.signin_btn.setObjectName("signInBtn")
+        self.signin_btn.setToolTip("Sign in to Hinata Account / Sync & Backup")
+        self.signin_btn.clicked.connect(self._open_account_dialog)
+        self._refresh_signin_button()
+        nav.addWidget(self.signin_btn)
+
         self.avatar_btn = QPushButton()
-        self.avatar_btn.setToolTip(f"Profile: {self.profile_data.get('name')} — Click to edit / switch / sign in")
+        self.avatar_btn.setToolTip(f"Profile: {self.profile_data.get('name')} — Click to edit / switch")
         self._refresh_avatar_button()
         self.avatar_btn.clicked.connect(self._open_profile_menu)
         nav.addWidget(self.avatar_btn)
-
-        self.new_tab_btn = QPushButton("+")
-        self.new_tab_btn.setToolTip("New Tab (Ctrl+T)")
-        self.new_tab_btn.clicked.connect(lambda: self.add_new_tab())
-        nav.addWidget(self.new_tab_btn)
 
         self.menu_btn = QPushButton("⋮")
         self.menu_btn.setToolTip("Menu")
         self.menu_btn.clicked.connect(self._open_main_menu)
         nav.addWidget(self.menu_btn)
+        layout.addWidget(nav_widget)
 
-        self.bm_bar = QToolBar("Bookmarks")
-        self.bm_bar.setMovable(False)
-        self.addToolBarBreak()
-        self.addToolBar(self.bm_bar)
+        # ROW 3: Bookmarks Bar (right below Navigation Bar!)
+        self.bm_bar = QWidget()
+        self.bm_bar.setObjectName("bmBar")
+        self.bm_layout = QHBoxLayout(self.bm_bar)
+        self.bm_layout.setContentsMargins(8, 3, 8, 3)
+        self.bm_layout.setSpacing(4)
         self._rebuild_bookmarks_bar()
         self.bm_bar.setVisible(bool(self.settings.get("show_bookmarks_bar", True)))
+        layout.addWidget(self.bm_bar)
 
-        container = QWidget()
-        layout = QVBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-
+        # Progress bar
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
         self.progress.setMaximum(100)
         self.progress.setVisible(False)
         layout.addWidget(self.progress)
 
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        self.tabs.setTabsClosable(True)
-        self.tabs.setMovable(True)
-        self.tabs.tabCloseRequested.connect(self._close_tab)
-        self.tabs.currentChanged.connect(self._on_tab_changed)
-        layout.addWidget(self.tabs, 1)
+        # Main stacked web pages synced with tab_bar
+        self.web_stack = QStackedWidget()
+        layout.addWidget(self.web_stack, 1)
+
+        # Compatibility shim so existing tab code works seamlessly
+        self.tabs = self._TabAdapter(self.tab_bar, self.web_stack)
 
         self.find_bar = QWidget()
         self.find_bar.setVisible(False)
@@ -1564,9 +1646,55 @@ class HinataBrowser(QMainWindow):
         self.status = QStatusBar()
         self.setStatusBar(self.status)
         self.ram_label = QLabel("RAM: -- MB")
-        self.mode_label = QLabel("🛡 Private" if self.incognito else f"● {self.profile_data.get('name', 'Hinata')}")
+        self.mode_label = QLabel("Private" if self.incognito else self.profile_data.get("name", "Hinata"))
         self.status.addPermanentWidget(self.mode_label)
         self.status.addPermanentWidget(self.ram_label)
+
+    class _TabAdapter:
+        """Minimal shim keeping QTabBar + QStackedWidget in sync with QTabWidget API."""
+        def __init__(self, bar, stack):
+            self._bar = bar
+            self._stack = stack
+        def addTab(self, widget, label):
+            self._stack.addWidget(widget)
+            return self._bar.addTab(label)
+        def setCurrentIndex(self, idx):
+            if 0 <= idx < self._stack.count():
+                self._bar.setCurrentIndex(idx)
+                self._stack.setCurrentIndex(idx)
+        def currentIndex(self):
+            return self._bar.currentIndex()
+        def currentWidget(self):
+            return self._stack.currentWidget()
+        def widget(self, idx):
+            return self._stack.widget(idx)
+        def indexOf(self, widget):
+            return self._stack.indexOf(widget)
+        def count(self):
+            return self._stack.count()
+        def removeTab(self, idx):
+            w = self._stack.widget(idx)
+            if w:
+                self._stack.removeWidget(w)
+            self._bar.removeTab(idx)
+        def setTabText(self, idx, text):
+            self._bar.setTabText(idx, text)
+        def tabText(self, idx):
+            return self._bar.tabText(idx)
+        def setTabIcon(self, idx, icon):
+            self._bar.setTabIcon(idx, icon)
+
+    def _refresh_signin_button(self):
+        acc = _load_json(ACCOUNT_FILE, {})
+        if acc.get("signed_in") and acc.get("email"):
+            short = acc["email"].split("@")[0][:12]
+            self.signin_btn.setText(f"✓ {short}")
+        else:
+            self.signin_btn.setText("Sign In")
+
+    def _open_account_dialog(self):
+        AccountBackupDialog(self, self).exec()
+        self._refresh_signin_button()
 
     def _refresh_avatar_button(self):
         pix = make_circular_pixmap(self.profile_data.get("avatar", ""), 26, self.profile_data.get("color", "#a855f7"), 2)
@@ -1627,7 +1755,7 @@ class HinataBrowser(QMainWindow):
 
     def _load_newtab_html(self, view: QWebEngineView):
         total = int(self.settings.get("blocked_total", 0)) + self.shields.session_blocked
-        view.setHtml(build_newtab_html(self.profile_data, self.settings.get("search_engine", "Brave"), total, self.bookmarks), QUrl("hinata://newtab"))
+        view.setHtml(build_newtab_html(self.profile_data, self.settings.get("search_engine", "Google"), total, self.bookmarks), QUrl("hinata://newtab"))
 
     def current_view(self) -> QWebEngineView:
         return self.tabs.currentWidget()
@@ -1648,6 +1776,8 @@ class HinataBrowser(QMainWindow):
             self.tabs.setCurrentIndex((self.tabs.currentIndex() + 1) % self.tabs.count())
 
     def _on_tab_changed(self, idx: int):
+        if idx >= 0 and idx < self.web_stack.count():
+            self.web_stack.setCurrentIndex(idx)
         view = self.tabs.widget(idx) if idx >= 0 else None
         if not view:
             return
@@ -1670,7 +1800,7 @@ class HinataBrowser(QMainWindow):
         elif "." in raw and " " not in raw:
             url = "https://" + raw
         else:
-            tmpl = SEARCH_ENGINES.get(self.settings.get("search_engine", "Brave"), SEARCH_ENGINES["Brave"])
+            tmpl = SEARCH_ENGINES.get(self.settings.get("search_engine", "Google"), SEARCH_ENGINES["Google"])
             url = tmpl.format(q=urllib.parse.quote_plus(raw))
         self.current_view().setUrl(QUrl(url))
 
@@ -1771,13 +1901,17 @@ class HinataBrowser(QMainWindow):
             self.ram_label.setText("RAM: Active")
 
     def _rebuild_bookmarks_bar(self):
-        self.bm_bar.clear()
+        while self.bm_layout.count():
+            it = self.bm_layout.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
         for bm in self.bookmarks[:12]:
             btn = QPushButton((bm.get("title") or "Site")[:18])
             u = bm.get("url") or "https://www.google.com"
             btn.setToolTip(u)
             btn.clicked.connect(lambda _=False, url=u: self.current_view().setUrl(QUrl(url)))
-            self.bm_bar.addWidget(btn)
+            self.bm_layout.addWidget(btn)
+        self.bm_layout.addStretch(1)
 
     def _update_star_button(self):
         u = self.current_view().url().toString()
