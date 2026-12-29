@@ -592,9 +592,9 @@ def build_newtab_html(prof: dict, search_engine: str, blocked_total: int, bookma
   .bg {{
     position: fixed; inset: -16px;
     background-size: cover;
-    background-position: 62% 10%;
+    background-position: 78% 10%;
     background-repeat: no-repeat;
-    filter: brightness(0.62) saturate(1.08);
+    filter: brightness(0.72) saturate(1.06);
     animation: kenburns 22s ease-in-out infinite alternate;
     z-index: 0;
   }}
@@ -603,13 +603,15 @@ def build_newtab_html(prof: dict, search_engine: str, blocked_total: int, bookma
   }}
   .scrim {{
     position: fixed; inset: 0;
-    background: radial-gradient(circle at 50% 45%, rgba(13,10,20,0.22) 0%, rgba(10,8,16,0.72) 100%);
+    background: linear-gradient(90deg, rgba(10,8,18,0.82) 0%, rgba(10,8,18,0.48) 52%, rgba(10,8,18,0.12) 100%);
     z-index: 1;
   }}
   .wrap {{
     position: relative; z-index: 2;
-    display: flex; flex-direction: column; align-items: center;
-    width: min(720px, 94vw);
+    display: flex; flex-direction: column; align-items: flex-start;
+    width: min(640px, 60vw);
+    margin-right: auto;
+    margin-left: 6vw;
   }}
   .clock {{
     font-size: 76px; font-weight: 700; letter-spacing: -2.5px;
@@ -653,8 +655,8 @@ def build_newtab_html(prof: dict, search_engine: str, blocked_total: int, bookma
   }}
   .search-box button:hover {{ filter: brightness(1.14); transform: scale(1.03); }}
   .tiles {{
-    display: flex; justify-content: center; flex-wrap: nowrap;
-    gap: 14px; width: 100%;
+    display: flex; justify-content: flex-start; flex-wrap: nowrap;
+    gap: 12px; width: 100%;
   }}
   .tile {{
     width: 96px; flex-shrink: 0;
@@ -1067,89 +1069,275 @@ class AccountBackupDialog(QDialog):
     def __init__(self, browser: "HinataBrowser", parent=None):
         super().__init__(parent)
         self.browser = browser
-        self.setWindowTitle("Hinata Account, Sign-In & Backup/Sync")
+        self.setWindowTitle("Sign in with Google & Cloud Backup — Hinata Browser")
         self.setWindowIcon(get_app_icon())
-        self.resize(460, 400)
+        self.resize(510, 490)
         self.setStyleSheet("QDialog{background:#191326;color:#f3efff;} QLabel{color:#e9e2ff;} QLineEdit{background:#100c1a;color:#fff;border:1px solid #4c1d95;border-radius:8px;padding:7px;} QPushButton{background:#2b2142;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:600;} QPushButton:hover{background:#7c3aed;}")
 
         lay = QVBoxLayout(self)
         acc = _load_json(ACCOUNT_FILE, {})
-        hdr = QLabel("Hinata Account & Cloud/File Sync")
+        oauth_cfg = _load_json(DATA_DIR / "google_oauth.json", {})
+        hdr = QLabel("Google Account & Real Drive Sync")
         hdr.setStyleSheet("font-size:18px;font-weight:700;")
         lay.addWidget(hdr)
 
         self.status_lbl = QLabel(
-            f"Signed in as: {acc.get('email')}" if acc.get("signed_in") else "Not signed in — create or sign in to back up bookmarks, history & settings."
+            f"✅ Signed in with Google: {acc.get('name', '')} ({acc.get('email', '')})"
+            if acc.get("signed_in") and acc.get("access_token")
+            else "Sign in with your real Google account to sync bookmarks, history & settings to your private Google Drive."
         )
         self.status_lbl.setWordWrap(True)
         self.status_lbl.setStyleSheet("color:#c084fc;margin-bottom:6px;")
         lay.addWidget(self.status_lbl)
 
-        self.email_edit = QLineEdit(acc.get("email", ""))
-        self.email_edit.setPlaceholderText("Email or username")
-        self.pass_edit = QLineEdit()
-        self.pass_edit.setPlaceholderText("Password")
-        self.pass_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        lay.addWidget(self.email_edit)
-        lay.addWidget(self.pass_edit)
+        self.cid_edit = QLineEdit(oauth_cfg.get("client_id", ""))
+        self.cid_edit.setPlaceholderText("Google OAuth Client ID (Desktop app, ends in .apps.googleusercontent.com)")
+        self.csec_edit = QLineEdit(oauth_cfg.get("client_secret", ""))
+        self.csec_edit.setPlaceholderText("Google OAuth Client Secret (optional for PKCE)")
+        self.csec_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        lay.addWidget(QLabel("One-time Google Cloud Desktop OAuth Setup:"))
+        lay.addWidget(self.cid_edit)
+        lay.addWidget(self.csec_edit)
 
         row_acc = QHBoxLayout()
-        btn_in = QPushButton("Sign In / Create Account")
+        btn_in = QPushButton("Sign in with Google")
         btn_in.setStyleSheet("background:#a855f7;color:#fff;")
-        btn_in.clicked.connect(self._sign_in)
+        btn_in.clicked.connect(self._google_oauth_sign_in)
         btn_out = QPushButton("Sign Out")
         btn_out.clicked.connect(self._sign_out)
         row_acc.addWidget(btn_in)
         row_acc.addWidget(btn_out)
         lay.addLayout(row_acc)
 
+        btn_gweb = QPushButton("🌐 Open Google Sign-In in Browser Tab (Gmail / YouTube)")
+        btn_gweb.clicked.connect(lambda: (self.browser.add_new_tab("https://accounts.google.com/"), self.accept()))
+        lay.addWidget(btn_gweb)
+
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
         sep.setStyleSheet("color:#3b2d5a;margin:8px 0;")
         lay.addWidget(sep)
 
-        btn_bak = QPushButton("💾 Backup Profile Now (.hinatabak)")
+        btn_gup = QPushButton("☁ Backup Now to My Google Drive")
+        btn_gup.clicked.connect(self._gdrive_upload)
+        lay.addWidget(btn_gup)
+
+        btn_gdown = QPushButton("⬇ Restore Latest Backup from Google Drive")
+        btn_gdown.clicked.connect(self._gdrive_restore)
+        lay.addWidget(btn_gdown)
+
+        btn_bak = QPushButton("💾 Export Local Backup (.hinatabak)")
         btn_bak.clicked.connect(self._backup_now)
         lay.addWidget(btn_bak)
 
-        btn_res = QPushButton("📂 Restore Profile from Backup (.hinatabak)")
+        btn_res = QPushButton("📂 Restore Local Backup (.hinatabak)")
         btn_res.clicked.connect(self._restore_now)
         lay.addWidget(btn_res)
 
-        btn_auto = QPushButton("☁ Set Auto-Backup Folder (OneDrive / Google Drive)")
-        btn_auto.clicked.connect(self._set_auto_backup_dir)
-        lay.addWidget(btn_auto)
-
-        self.auto_lbl = QLabel(f"Auto-backup folder: {self.browser.settings.get('auto_backup_dir') or 'Off'}")
-        self.auto_lbl.setWordWrap(True)
-        self.auto_lbl.setStyleSheet("color:#9e93ba;font-size:11px;")
-        lay.addWidget(self.auto_lbl)
+        note = QLabel("Tip: In Google Cloud Console → APIs & Services → Credentials → Create OAuth Client ID (Desktop app) and enable Google Drive API. Backups save privately to your Drive appDataFolder.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#9e93ba;font-size:11px;margin-top:4px;")
+        lay.addWidget(note)
         lay.addStretch()
 
-    def _sign_in(self):
-        email = self.email_edit.text().strip()
-        pw = self.pass_edit.text()
-        if not email or len(pw) < 4:
-            self.status_lbl.setText("Enter an email/username and password (4+ chars).")
+    def _google_oauth_sign_in(self):
+        import http.server, socket, urllib.request, webbrowser
+        client_id = self.cid_edit.text().strip()
+        client_secret = self.csec_edit.text().strip()
+        if not client_id:
+            self.status_lbl.setText("Paste your Google Cloud Desktop OAuth Client ID first (free in Google Cloud Console).")
             return
+        _save_json(DATA_DIR / "google_oauth.json", {"client_id": client_id, "client_secret": client_secret})
+
+        # Pick free loopback port & generate PKCE pair
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        redirect_uri = f"http://127.0.0.1:{port}/callback"
+        verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+        state = secrets.token_hex(12)
+
+        auth_code_box = {}
+
+        class CallbackHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self_h):
+                parsed = urllib.parse.urlparse(self_h.path)
+                qs = urllib.parse.parse_qs(parsed.query)
+                if qs.get("state", [""])[0] == state and "code" in qs:
+                    auth_code_box["code"] = qs["code"][0]
+                    self_h.send_response(200)
+                    self_h.send_header("Content-Type", "text/html")
+                    self_h.end_headers()
+                    self_h.wfile.write(b"<h2>Signed in to Hinata Browser!</h2><p>You can close this tab now.</p>")
+                else:
+                    self_h.send_response(400)
+                    self_h.end_headers()
+                    self_h.wfile.write(b"OAuth state mismatch or missing code.")
+            def log_message(self_h, *args):
+                pass
+
+        params = urllib.parse.urlencode({
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "openid email profile https://www.googleapis.com/auth/drive.appdata",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "access_type": "offline",
+            "prompt": "consent",
+            "state": state,
+        })
+        auth_url = f"https://accounts.google.com/o/oauth2/v2/auth?{params}"
+        self.status_lbl.setText("Opening Google Sign-In... Complete sign-in in your browser.")
+        QApplication.processEvents()
+        webbrowser.open(auth_url)
+
+        try:
+            httpd = http.server.HTTPServer(("127.0.0.1", port), CallbackHandler)
+            httpd.timeout = 120
+            httpd.handle_request()
+            httpd.server_close()
+        except Exception as e:
+            self.status_lbl.setText(f"❌ OAuth callback failed: {e}")
+            return
+
+        code = auth_code_box.get("code")
+        if not code:
+            self.status_lbl.setText("❌ Sign-in cancelled or timed out.")
+            return
+
+        # Exchange code for real Google OAuth tokens
+        try:
+            token_data = {
+                "client_id": client_id,
+                "code": code,
+                "code_verifier": verifier,
+                "grant_type": "authorization_code",
+                "redirect_uri": redirect_uri,
+            }
+            if client_secret:
+                token_data["client_secret"] = client_secret
+            req = urllib.request.Request(
+                "https://oauth2.googleapis.com/token",
+                data=urllib.parse.urlencode(token_data).encode("utf-8"),
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                tok = json.loads(resp.read().decode("utf-8"))
+            access_token = tok["access_token"]
+            refresh_token = tok.get("refresh_token", "")
+
+            # Fetch real Google profile info
+            ureq = urllib.request.Request(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            with urllib.request.urlopen(ureq, timeout=15) as uresp:
+                uinfo = json.loads(uresp.read().decode("utf-8"))
+
+            acc = {
+                "signed_in": True,
+                "email": uinfo.get("email", ""),
+                "name": uinfo.get("name", ""),
+                "picture": uinfo.get("picture", ""),
+                "access_token": access_token,
+                "refresh_token": refresh_token,
+            }
+            _save_json(ACCOUNT_FILE, acc)
+            self.status_lbl.setText(f"✅ Signed in with Google: {acc['name']} ({acc['email']})")
+        except Exception as e:
+            self.status_lbl.setText(f"❌ Google token exchange failed: {e}")
+
+    def _get_valid_access_token(self) -> str | None:
+        import urllib.request
         acc = _load_json(ACCOUNT_FILE, {})
-        if acc.get("email") == email and acc.get("salt") and acc.get("hash"):
-            _, digest = _hash_password(pw, acc["salt"])
-            if digest != acc["hash"]:
-                self.status_lbl.setText("❌ Incorrect password for this account.")
+        oauth_cfg = _load_json(DATA_DIR / "google_oauth.json", {})
+        if not acc.get("signed_in"):
+            return None
+        rt = acc.get("refresh_token")
+        cid = oauth_cfg.get("client_id")
+        if rt and cid:
+            try:
+                body = {"client_id": cid, "refresh_token": rt, "grant_type": "refresh_token"}
+                if oauth_cfg.get("client_secret"):
+                    body["client_secret"] = oauth_cfg["client_secret"]
+                req = urllib.request.Request(
+                    "https://oauth2.googleapis.com/token",
+                    data=urllib.parse.urlencode(body).encode("utf-8"),
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    tok = json.loads(resp.read().decode("utf-8"))
+                acc["access_token"] = tok["access_token"]
+                _save_json(ACCOUNT_FILE, acc)
+            except Exception:
+                pass
+        return acc.get("access_token")
+
+    def _gdrive_upload(self):
+        import urllib.request
+        tok = self._get_valid_access_token()
+        if not tok:
+            self.status_lbl.setText("Sign in with Google first.")
+            return
+        tmp = Path(tempfile.gettempdir()) / "hinata_gdrive_backup.hinatabak"
+        if not export_profile_backup(self.browser.profile_data, tmp):
+            self.status_lbl.setText("❌ Failed to build backup zip.")
+            return
+        try:
+            boundary = "hinata_boundary_" + secrets.token_hex(6)
+            meta = json.dumps({"name": f"hinata_{self.browser.profile_data['id']}.hinatabak", "parents": ["appDataFolder"]}).encode("utf-8")
+            blob = tmp.read_bytes()
+            body = (
+                f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode()
+                + meta + b"\r\n"
+                + f"--{boundary}\r\nContent-Type: application/zip\r\n\r\n".encode()
+                + blob + f"\r\n--{boundary}--\r\n".encode()
+            )
+            req = urllib.request.Request(
+                "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+                data=body,
+                headers={"Authorization": f"Bearer {tok}", "Content-Type": f"multipart/related; boundary={boundary}"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                resp.read()
+            self.status_lbl.setText("✅ Backed up to your Google Drive (appDataFolder)!")
+        except Exception as e:
+            self.status_lbl.setText(f"❌ Google Drive upload failed: {e}")
+
+    def _gdrive_restore(self):
+        import urllib.request
+        tok = self._get_valid_access_token()
+        if not tok:
+            self.status_lbl.setText("Sign in with Google first.")
+            return
+        try:
+            q = urllib.parse.urlencode({"spaces": "appDataFolder", "q": "name contains 'hinata_'", "orderBy": "createdTime desc", "pageSize": 1, "fields": "files(id,name,createdTime)"})
+            req = urllib.request.Request(f"https://www.googleapis.com/drive/v3/files?{q}", headers={"Authorization": f"Bearer {tok}"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                files = json.loads(resp.read().decode("utf-8")).get("files", [])
+            if not files:
+                self.status_lbl.setText("No Hinata backup found in your Google Drive yet.")
                 return
-            acc["signed_in"] = True
-        else:
-            salt, digest = _hash_password(pw)
-            acc = {"email": email, "salt": salt, "hash": digest, "signed_in": True, "created": int(time.time())}
-        _save_json(ACCOUNT_FILE, acc)
-        self.status_lbl.setText(f"✅ Signed in as {email}")
+            fid = files[0]["id"]
+            dreq = urllib.request.Request(f"https://www.googleapis.com/drive/v3/files/{fid}?alt=media", headers={"Authorization": f"Bearer {tok}"})
+            tmp = Path(tempfile.gettempdir()) / "hinata_gdrive_restore.hinatabak"
+            with urllib.request.urlopen(dreq, timeout=30) as dresp:
+                tmp.write_bytes(dresp.read())
+            if restore_profile_backup(tmp, self.browser.profile_data):
+                self.browser.reload_profile_data()
+                self.status_lbl.setText(f"✅ Restored from Google Drive: {files[0]['name']}")
+            else:
+                self.status_lbl.setText("❌ Failed to restore downloaded backup.")
+        except Exception as e:
+            self.status_lbl.setText(f"❌ Google Drive restore failed: {e}")
 
     def _sign_out(self):
-        acc = _load_json(ACCOUNT_FILE, {})
-        acc["signed_in"] = False
-        _save_json(ACCOUNT_FILE, acc)
-        self.status_lbl.setText("Signed out.")
+        _save_json(ACCOUNT_FILE, {"signed_in": False})
+        self.status_lbl.setText("Signed out of Google.")
 
     def _backup_now(self):
         pname = re.sub(r"[^a-zA-Z0-9_-]+", "_", self.browser.profile_data.get("name", "hinata"))
@@ -1171,13 +1359,6 @@ class AccountBackupDialog(QDialog):
             self.status_lbl.setText("✅ Profile restored! Bookmarks, history & settings reloaded.")
         else:
             self.status_lbl.setText("❌ Restore failed.")
-
-    def _set_auto_backup_dir(self):
-        d = QFileDialog.getExistingDirectory(self, "Select Auto-Backup Folder (e.g. OneDrive / Google Drive)")
-        if d:
-            self.browser.settings["auto_backup_dir"] = d
-            _save_json(self.browser.settings_file, self.browser.settings)
-            self.auto_lbl.setText(f"Auto-backup folder: {d}")
 
 
 # ---------------------------------------------------------------------------
