@@ -747,9 +747,62 @@ class HinataWebPage(QWebEnginePage):
     def __init__(self, profile, browser_window, parent=None):
         super().__init__(profile, parent)
         self.browser_window = browser_window
+        self.featurePermissionRequested.connect(self._on_permission_requested)
 
     def createWindow(self, _type):
         return self.browser_window.add_new_tab().page()
+
+    def _on_permission_requested(self, origin: QUrl, feature: QWebEnginePage.Feature):
+        feat_names = {
+            QWebEnginePage.Feature.MediaAudioCapture: "Microphone",
+            QWebEnginePage.Feature.MediaVideoCapture: "Camera",
+            QWebEnginePage.Feature.MediaAudioVideoCapture: "Camera and Microphone",
+            QWebEnginePage.Feature.DesktopVideoCapture: "Screen Share",
+            QWebEnginePage.Feature.DesktopAudioVideoCapture: "Screen Share & Audio",
+            QWebEnginePage.Feature.Notifications: "Notifications",
+            QWebEnginePage.Feature.Geolocation: "Location",
+        }
+        label = feat_names.get(feature)
+        if not label:
+            self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
+            return
+
+        host = origin.host() or origin.toString()
+        perm_key = f"{host}|{int(feature.value)}"
+        perm_file = self.browser_window.pdir / "site_permissions.json"
+        saved = _load_json(perm_file, {})
+
+        if not self.browser_window.incognito and perm_key in saved:
+            policy = (
+                QWebEnginePage.PermissionPolicy.PermissionGrantedByUser
+                if saved[perm_key] == "allow"
+                else QWebEnginePage.PermissionPolicy.PermissionDeniedByUser
+            )
+            self.setFeaturePermission(origin, feature, policy)
+            return
+
+        box = QMessageBox(self.browser_window)
+        box.setWindowTitle("Site Permission Request — Hinata Browser")
+        box.setWindowIcon(get_app_icon())
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText(f"{host} wants to use your {label}.")
+        box.setInformativeText("Choose whether to allow access (required for Google Meet, Zoom, Discord, etc.).")
+        btn_always = box.addButton("Always Allow", QMessageBox.ButtonRole.AcceptRole)
+        btn_allow = box.addButton("Allow Once", QMessageBox.ButtonRole.YesRole)
+        btn_block = box.addButton("Block", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+
+        if clicked in (btn_always, btn_allow):
+            if clicked == btn_always and not self.browser_window.incognito:
+                saved[perm_key] = "allow"
+                _save_json(perm_file, saved)
+            self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionGrantedByUser)
+        else:
+            if clicked == btn_block and not self.browser_window.incognito:
+                saved[perm_key] = "block"
+                _save_json(perm_file, saved)
+            self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
 
 
 # ---------------------------------------------------------------------------
@@ -1917,6 +1970,7 @@ class HinataBrowser(QMainWindow):
         s.setAttribute(QWebEngineSettings.WebAttribute.ScrollAnimatorEnabled, True)
         s.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, False)
         s.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        s.setAttribute(QWebEngineSettings.WebAttribute.ScreenCaptureEnabled, True)
         s.setAttribute(QWebEngineSettings.WebAttribute.DnsPrefetchEnabled, True)
 
         view.setZoomFactor(int(self.settings.get("default_zoom", 100)) / 100.0)
