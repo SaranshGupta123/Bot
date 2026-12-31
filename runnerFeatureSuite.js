@@ -71,3 +71,13 @@ try {
 } catch (err) {
   console.error("  ❌ Failed loading ./modules/nqnBot.js:", err?.message || err);
 }
+
+try {
+  const pingMod = require("./modules/pingBot.js");
+  if (typeof pingMod.startStandalone === "function") {
+    pingMod.startStandalone();
+    console.log("  ✅ Loaded ./modules/pingBot.js (dual-bot %ping & /ping monitor)");
+  }
+} catch (err) {
+  console.error("  ❌ Failed loading ./modules/pingBot.js:", err?.message || err);
+}

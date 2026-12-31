@@ -10,7 +10,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-29T15:20:15.337Z",
+      "lastSyncAt": "2026-12-31T06:50:15.499Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -29,7 +29,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-29T15:20:15.339Z",
+      "lastSyncAt": "2026-12-31T06:50:15.503Z",
       "config": {
         "roleIds": [
           "1544995466171645993",
@@ -496,10 +496,10 @@
         },
         "1412887894368063619": {
           "username": "kie.as",
-          "hasTag": true,
+          "hasTag": false,
           "tag": "rain",
           "adoptedAt": "2026-11-18T10:25:27.853Z",
-          "removedAt": null
+          "removedAt": "2026-12-30T10:33:30.615Z"
         },
         "1008239210706239538": {
           "username": "shivagamerz283",
@@ -681,6 +681,20 @@
           "hasTag": true,
           "tag": "rain",
           "adoptedAt": "2026-12-27T17:12:39.945Z",
+          "removedAt": null
+        },
+        "891585283735322664": {
+          "username": "rainfall_xd",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-29T17:09:51.283Z",
+          "removedAt": null
+        },
+        "1454063719473614879": {
+          "username": "demonic_soul_007",
+          "hasTag": true,
+          "tag": "rain",
+          "adoptedAt": "2026-12-30T17:07:56.006Z",
           "removedAt": null
         }
       },
@@ -2112,6 +2126,31 @@
           "tag": "rain",
           "reason": "tag-removed",
           "source": "sweep"
+        },
+        {
+          "at": "2026-12-29T17:09:51.283Z",
+          "action": "adopted",
+          "userId": "891585283735322664",
+          "username": "rainfall_xd",
+          "tag": "rain",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-30T10:33:30.615Z",
+          "action": "removed",
+          "userId": "1412887894368063619",
+          "username": "kie.as",
+          "tag": "rain",
+          "reason": "left-server",
+          "source": "live"
+        },
+        {
+          "at": "2026-12-30T17:07:56.006Z",
+          "action": "adopted",
+          "userId": "1454063719473614879",
+          "username": "demonic_soul_007",
+          "tag": "rain",
+          "source": "live"
         }
       ]
     },
@@ -2125,7 +2164,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-29T15:20:15.340Z",
+      "lastSyncAt": "2026-12-31T06:50:15.504Z",
       "config": {
         "roleIds": [],
         "channelId": null,
@@ -2163,7 +2202,7 @@
         "source": "audit-log"
       },
       "initialized": true,
-      "lastSyncAt": "2026-12-29T15:20:15.340Z",
+      "lastSyncAt": "2026-12-31T06:50:15.504Z",
       "config": {
         "roleIds": [],
         "channelId": null,
